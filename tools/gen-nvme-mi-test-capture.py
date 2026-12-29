@@ -9,15 +9,13 @@ each builder's own frame map numbers its frames from 1.  The first two
 builders of nvme-mi-types.pcapng are mapped here:
 
 nvme-mi-types.pcapng F108-F114  (build_pcapng, 7 frames)
-  Exercises the core request/response matching and MPR slot-tracking fix:
   1. Basic MI request/response (CSI=0)
   2. Admin command with More Processing Required (MPR) then final response (CSI=0)
   3. Concurrent MI command on the second slot (CSI=1), interleaved with the MPR sequence
 
 nvme-mi-types.pcapng F1-F107  (build_comprehensive_pcapng)
-  Comprehensive coverage across all NVMe-MI message types and edge cases:
-  - Orphan response (response before any request on that slot; simulates capture
-    started mid-conversation — the dissector must not crash or mislink)
+  All NVMe-MI message types and edge cases:
+  - Orphan response (no request before it on that slot)
   - MI opcodes 0x00-0x07 and 0x0C with realistic command dwords and response
     payloads (Port/Subsystem Information, Controller List, command lists,
     NSHDS, CHDS entries, Configuration Set/Get per-CONFIGID fields,
@@ -28,40 +26,24 @@ nvme-mi-types.pcapng F1-F107  (build_comprehensive_pcapng)
   - Multiple consecutive MPR responses (2 interim) before the final response
   - Control primitives (type=0x0) — Pause, Get State, Abort, Replay with
     per-opcode CPSP/CPSR payloads
-  - PCIe command (type=0x4) — a Configuration Read and its Success response
-  - Two unanswered requests (no response before capture end): one on CSI=1, one on CSI=0
-  - A second MCTP conversation (different BMC EID=0x09) to verify per-conversation
-    slot isolation
-  - Different MCTP tag values (tag=0 and tag=1) — each tag creates a separate
-    Wireshark conversation (separate nvme_mi_conv_info) so slot tracking is
-    independent; tested with an Admin command pending on tag=0 while a Control
-    primitive on tag=1 opens and closes without disturbing the tag=0 slot
-  - MI request with non-zero CDW0 and CDW1 (exercises nvme-mi.mi.cdw0 / nvme-mi.mi.cdw1)
-  - MI response with trailing data bytes (exercises nvme-mi.mi.data on the response path)
+  - PCIe command (type=0x4)
+  - Two unanswered requests: one on CSI=1, one on CSI=0
+  - A second MCTP conversation (BMC EID=0x09)
+  - Two MCTP tags, each its own conversation with its own slots
+  - MI request with non-zero CDW0 and CDW1
+  - MI response with trailing data bytes
   - Admin request with DOFF-only flags (0x02) and a non-zero doff value
-  - Admin response shorter than 16 bytes (CQE dword fields absent — exercises the < 16 branch)
+  - Admin response shorter than 16 bytes
   - Non-success Admin status code (0x03 Invalid Command Opcode)
   - Non-success MI status code (0x06 Invalid Command Input Data Size)
-  - MI request with MEB bit set (exercises nvme-mi.meb)
-  - Control Primitive interleaved with an in-flight Admin command on the SAME
-    conversation and slot (CSI=0): per NVMe-MI 2.1 a Control Primitive may be
-    issued while a command is outstanding, so it must not displace the pending
-    command transaction (separate per-slot CP tracking in the dissector)
-  - Malformed-frame fixtures (the dissector must flag these with expert info,
-    show leftover bytes as raw data, and keep request/response tracking
-    intact — never throw mid-tree or corrupt the slot state):
-    * Truncated (2-byte) Control Primitive request followed by its complete
-      response: the response keeps its link but must not fabricate an opcode
-      or a spurious tag-mismatch warning
-    * Truncated (8-byte) Admin request followed by a complete response: the
-      opcode is still recorded and propagated to the response
-    * IC bit set on a frame too short to hold a MIC (trailing bytes kept as
-      payload, MIC verification skipped, expert added)
-    * 1-byte MI MPR interim response: the status byte alone must keep the
-      command slot open so the final response still links to the request
-    * Sliced MPR interim response (caplen cut right after the NVMe-MI
-      header): the status byte is unverifiable, so the framing layer must
-      leave the slot open rather than mislink the request to the interim
+  - MI request with MEB bit set
+  - Control Primitive while an Admin command is outstanding on its slot
+  - Malformed frames, flagged without losing the request/response tracking:
+    * Truncated (2-byte) Control Primitive request and its complete response
+    * Truncated (8-byte) Admin request and its complete response
+    * IC bit set on a frame too short to hold a MIC
+    * 1-byte MI MPR interim response: the slot stays open
+    * MPR interim response cut right after the NVMe-MI header: the same
 
 Wire format layers (outer to inner):
   Linux SLL cooked capture header (16 bytes, DLT=113)
@@ -146,16 +128,9 @@ def mctp_header(is_request, host_eid=HOST_EID, bmc_eid=BMC_EID, tag=0,
 # ---------------------------------------------------------------------------
 # Why IC = 1 is the default for every message this file builds
 # ---------------------------------------------------------------------------
-# NVMe-MI 2.1 3.1.1: "The IC bit is set to '1' in all NVMe-MI Messages in the
-# out-of-band mechanism", and the Figure 20 IC row repeats it as a shall for
-# out-of-band Response Messages and Asynchronous Event Messages.  Every frame
-# in this corpus is out-of-band by construction -- the NVMe-MI dissector is
-# registered on "mctp.type" alone, so nothing reaches it any other way.
-#
-# IC = 1 is therefore the default, and a real CRC-32C MIC is computed and
-# appended for it.  IC = 0 is still reachable, but only by asking for it
-# explicitly, and only where a frame is a deliberate negative vector (see
-# nvme-mi-types.pcapng F179-F202).
+# IC = 1 is the default: NVMe-MI 2.2 section 3.1.1 sets it in every out-of-band
+# message, and the MIC is computed and appended.  IC = 0 is only for deliberate
+# negative vectors (nvme-mi-types.pcapng F179-F202).
 
 NVME_MI_TYPE_CONTROL = 0x0
 NVME_MI_TYPE_MI      = 0x1
@@ -177,26 +152,9 @@ def nvme_mi_message(msg_type, csi, is_response, payload, ic=True, meb=False,
                     ciap=False, mic=None):
     """One complete NVMe-MI message: header + payload + MIC when IC = 1.
 
-    The MIC covers the header and the payload -- everything ahead of it -- and
-    the canonical CRC-32C result is serialised least-significant octet first,
-    like every other NVMe-MI field (libnvme: cpu_to_le32 on transmit,
-    le32_to_cpu on verify).  `struct.pack('<I', crc32c(...))` below is that
-    serialisation and must not change: it is what an endpoint puts on the
-    wire, and every committed capture's MIC bytes depend on it.
-
-    Which integer the dissector's nvme-mi.mic field *shows* is a separate
-    question, and it has been answered both ways.  It now shows the canonical
-    CRC value -- the number Figure 21's parameters produce, Appendix B
-    publishes and a CRC tool reports -- read little-endian like every other
-    NVMe-MI field (3.2.1).  Only the field and filter representation has ever
-    moved; these bytes did not.  So for nvme-mi-types.pcapng F41 the wire bytes
-    are still d2 d4 77 36 and nvme-mi.mic reads their canonical value,
-    0x3677d4d2.
-
-    `mic`, when given, overrides the computed value.  It is still a canonical
-    CRC integer, packed the same way, and it exists for the deliberately
-    corrupt MIC integrity vectors (nvme-mi-types.pcapng F179-F202) and for
-    nothing else.
+    The MIC covers the header and the payload and is sent least-significant
+    octet first. `mic` overrides the computed value, for the deliberately
+    corrupt MICs of nvme-mi-types.pcapng F179-F202.
     """
     hdr = nvme_mi_header(msg_type, csi, is_response, ic=ic, meb=meb, ciap=ciap)
     if not ic:
@@ -220,7 +178,7 @@ def mi_response_payload(status, nmresp=0):
 
 def pcie_request_payload(opcode, ctlid=0, nmd0=0, nmd1=0, nmd2=0, data=b'',
                          rsvd=0):
-    """PCIe command request (NVMe-MI 2.1 Figure 147): OPC, Reserved, CTLID,
+    """PCIe command request (NVMe-MI 2.2 Figure 150): OPC, Reserved, CTLID,
     NMD0-NMD2, then optional Request Data."""
     return (bytes([opcode, rsvd]) + struct.pack('<HIII', ctlid, nmd0, nmd1, nmd2)
             + data)
@@ -238,22 +196,12 @@ def mi_response_payload_with_data(status, data, nmresp=0):
     return bytes([status]) + struct.pack('<I', nmresp)[:3] + data
 
 # ---------------------------------------------------------------------------
-# AE Occurrence List (NVMe-MI 2.1 Figures 61 and 62)
+# AE Occurrence List (NVMe-MI 2.2 Figures 61 and 62)
 # ---------------------------------------------------------------------------
 #
-# One structure with two call sites, which is why it is built here rather than
-# inside one capture:
-#
-#   * the entire body of an Asynchronous Event Message -- Figure 60 gives an
-#     AEM only a header, an Asynchronous Event Data field and a MIC, and 4.4.4
-#     says "The AE Occurrence List data structure shall start at offset 0h of
-#     the Asynchronous Event Data field"; and
-#   * the Response Data of a Configuration Set of the Asynchronous Event
-#     configuration, i.e. the Response Message to an AEM Ack or an AE Sync
-#     (5.2.4).
-#
-# The AEM Transmission Info byte is the one field that means different things
-# on the two paths, so aeo_list() takes AEMGN and AEMRC separately.
+# The body of an Asynchronous Event Message (Figure 60) and the Response Data
+# of an AEM Ack or an AE Sync (section 5.2.4). The AEM Transmission Info byte
+# differs between the two, so aeo_list() takes AEMGN and AEMRC separately.
 
 AEO_LIST_HDR_LEN  = 7      # AEOLHL "shall be set to 7h" (Figure 61)
 AEO_ENTRY_HDR_LEN = 9      # AELHLEN "shall be set to 9h" (Figure 62)
@@ -269,10 +217,8 @@ AEO_SCOPE_ENDURANCE_GRP = 0x5
 def aeo_entry(ae_id, scope, scope_id=0, specific=b'', vendor=b''):
     """One AE Occurrence data structure (Figure 62).
 
-    A 9-byte header -- AELHLEN, AEOSIL, AEOVSIL, then the 6-byte AE Occurrence
-    Unique ID (AE Occurrence ID, the scope-selected 4-byte Scope ID Info and
-    the Scope Info byte) -- followed by the two optional payloads, whose
-    lengths the header declares.
+    A 9-byte header (AELHLEN, AEOSIL, AEOVSIL, AE Occurrence Unique ID), then
+    the two optional payloads whose lengths it declares.
     """
     return (bytes([AEO_ENTRY_HDR_LEN, len(specific), len(vendor), ae_id])
             + struct.pack('<I', scope_id) + bytes([scope & 0x0F])
@@ -282,14 +228,9 @@ def aeo_list(entries, aemgn=0, aemrc=0, overflow=False, aelver=0,
              hdr_len=AEO_LIST_HDR_LEN, numaeo=None, total_len=None):
     """An AE Occurrence List data structure (Figure 61).
 
-    Every field defaults to the conformant value derived from `entries`, so a
-    caller names only the deviation it wants.  Byte 6 is AEMTI, built from the
-    AEM Generation Number and AEM Retry Count: it "shall be cleared to 0h" in
-    the Response Message to an AEM Ack or an AE Sync, and carries the
-    generation and retry counts in an AEM.
-
-    An overflow list carries the header and no body (4.4.4), so pass
-    entries=[] with overflow=True; AEOLTL is then cleared to 0h as required.
+    Every field defaults to the conformant value. Byte 6 is AEMTI: 0h in the
+    Response Message to an AEM Ack or an AE Sync. For an overflow list, which
+    has no body (4.4.4), pass entries=[] and overflow=True.
     """
     body = b''.join(entries)
     if numaeo is None:
@@ -302,7 +243,7 @@ def aeo_list(entries, aemgn=0, aemrc=0, overflow=False, aelver=0,
             + bytes([hdr_len, aemti]) + body)
 
 # ---------------------------------------------------------------------------
-# MI command response data structures (NVMe-MI 2.1 §5)
+# MI command response data structures (NVMe-MI 2.2 §5)
 # ---------------------------------------------------------------------------
 
 def port_info_pcie():
@@ -326,9 +267,7 @@ def port_info_twire(prtcap=0x01):
     """Port Information data structure with 2-Wire-specific data
     (Figure 119), 32 bytes.
 
-    Bit 0 of `prtcap` is the bit that MI 2.2 Figure 117 redefines -- CIAPS in
-    2.1, "obsolete, shall be set to 1" in 2.2 -- so a version-context fixture
-    has to be able to vary it independently of the rest of the structure.
+    Bit 0 of `prtcap` is CIAPS in 2.1 and "obsolete, shall be set to 1" in 2.2.
     """
     return (bytes([
         0x02,                       # PRTTYP = 2-Wire
@@ -346,15 +285,9 @@ def port_info_twire(prtcap=0x01):
 def subsys_info(mjr=0x02, mnr=0x01, nnsc=0x01, nump=0x01):
     """NVM Subsystem Information data structure (Figure 115), 32 bytes.
 
-    Bytes 01 and 02 are the only place an NVM Subsystem advertises which
-    revision of NVMe-MI it implements (Figure 112 in NVMe-MI 2.1, Figure 115
-    in 2.2 -- the offsets did not move), and Figure 113 / Figure 116 map them
-    onto published versions: 2h/1h is 2.1 and 2h/2h is 2.2, the row 2.2 added.
-    Neither table has a catch-all Reserved row, so a pair that appears in
-    neither must not be diagnosed as reserved or invalid -- but neither is it
-    proof of a later publication.  Such a tuple has uncertain provenance and
-    is carried as the bytes it is.  The defaults are MJR 2 / MNR 1 / NNSC
-    bit 0 set.
+    Bytes 01 and 02 are the NVMe-MI version (Figure 115; Figure 112 in 2.1):
+    2h/1h is 2.1 and 2h/2h is 2.2 (Figure 116). The defaults are MJR 2, MNR 1
+    and NNSC bit 0 set.
     """
     return bytes([
         nump,                       # NUMP (0's based -> nump + 1 ports)
@@ -379,7 +312,7 @@ def chds(ctlid, csts, ctemp, pdlu, spare, cwarn, chsc):
                        cwarn, chsc) + b'\x00' * 5
 
 # ---------------------------------------------------------------------------
-# NVMe-MI Control Primitive payload (NVMe-MI 2.1 §4.2.1, Figures 37/39)
+# NVMe-MI Control Primitive payload (NVMe-MI 2.2 §4.2.1, Figures 37/39)
 # ---------------------------------------------------------------------------
 # Request layout :  CPO(1) + TAG(1) + CPSP(2)
 # Response layout:  STATUS(1) + TAG(1) + CPSR(2)
@@ -402,26 +335,23 @@ def cp_response_payload(status, tag=0, cpsr=0):
 # ---------------------------------------------------------------------------
 
 def admin_request_payload(opcode, ctrl_id=0x0000, cns=0x00, flags=0x01, doff=0, dlen=0x1000,
-                          cdw11=0, cdw14=0, lpo=0, cdw12=None):
+                          cdw11=0, cdw14=0, lpo=0, cdw12=None, numd_as_given=False):
     """Admin request SQE (64 bytes).
 
     flags byte:
       bit 0 (0x1) = DLEN: use data length field
       bit 1 (0x2) = DOFF: use data offset field
 
-    cns is CDW10 (named for the Identify CNS selector, the original use); cdw11
-    and cdw14 fill the command dwords that the other opcode decoders read
-    (e.g. Firmware Image Download OFST, Sanitize Overwrite Pattern, Lockdown
-    UUID Index).  lpo is the Get Log Page Log Page Offset (CDW12/13, NVMe
-    Base 2.3 Figure 203/204) -- byte offset into the log page applied by the
-    controller *before* DOFST/DLEN slice the NVMe-MI response (NVMe-MI 2.2
-    Figure 142/143); combined with a nonzero doff to test that both layers
-    are added together by dissect_nvme_get_logpage_resp().
-
-    cdw12, when given, fills CDW12 (and clears CDW13) instead of lpo -- the
-    same dword pair, but Set Features reads CDW12 as a per-FID field rather
-    than a Log Page Offset (e.g. Window Select for FID 14h).
+    cns is CDW10. lpo is the Get Log Page Log Page Offset (CDW12/13, NVMe Base
+    2.3 Figures 203 and 204), applied before DOFST and DLEN (NVMe-MI 2.2
+    Figures 142 and 143). cdw12, when given, fills CDW12 and clears CDW13
+    instead. A Get Log Page with NUMD 0h gets the NUMD that covers DOFST +
+    DLEN, unless numd_as_given.
     """
+    if opcode == 0x02 and not numd_as_given and not cns >> 16 and not cdw11 & 0xFFFF:
+        numd = max((doff + dlen + 3) // 4 - 1, 0)
+        cns |= (numd & 0xFFFF) << 16
+        cdw11 |= numd >> 16
     payload  = bytes([opcode, flags]) + struct.pack('<H', ctrl_id)
     payload += b'\x00' * 20          # SQE1-SQE5
     payload += struct.pack('<I', doff)  # data offset
@@ -466,10 +396,11 @@ def admin_cqe3(status_word, cid=0):
     Over NVMe-MI the CID half is meaningless but the status half is decoded."""
     return ((status_word & 0xffff) << 16) | (cid & 0xffff)
 
-def admin_resp_with_data(data, status=STATUS_SUCCESS):
-    """Admin success response: 16-byte status+CQE block then inline data."""
+def admin_resp_with_data(data, status=STATUS_SUCCESS, cqe1=0):
+    """Admin success response: 16-byte status+CQE block then inline data.
+    cqe1 is completion Dword 0."""
     cqe3 = admin_cqe3(cqe_status_word(phase=1))
-    return admin_response_payload(status, cqe1=0, cqe3=cqe3) + data
+    return admin_response_payload(status, cqe1=cqe1, cqe3=cqe3) + data
 
 # The four Identify Controller bytes a DLEN of 4 selects: VID, SSVID.  A
 # Success Response to a Response-Data command owes exactly DLEN bytes
@@ -492,22 +423,10 @@ def aem_packet(payload, tag=0, ciap=False, ic=True, mic=None, to=True):
     """One Asynchronous Event Message (NMIMT 5h) carrying `payload` as its
     Asynchronous Event Data.
 
-    make_packet() cannot build one, because an AEM is neither a Request nor a
-    Response Message: NVMe-MI 2.1 4.4.4 has it travel from the Management
-    Endpoint to the Management Controller while *owning* the MCTP tag ("the Msg
-    tag shall be selected by the Management Endpoint and the Tag Owner bit
-    shall be set to '1' since the AEM originates from the Management Endpoint",
-    with the Destination Endpoint ID set to the entity that most recently
-    caused an AE Arm) -- device to host, yet TO=1, which no request/response
-    direction produces.  In the NVMe-MI header the ROR bit "is not applicable"
-    to an AEM and is cleared to '0', as is CSI (Figure 20).
-
-    IC follows the same rule it does everywhere else here: Figure 20's IC row
-    names the Asynchronous Event Message explicitly among the out-of-band
-    messages in which the bit "shall be set to '1'".
-
-    `to` is the MCTP Tag Owner bit of 4.4.4 (a) quoted above; False builds
-    the one AEM the corpus needs that violates it.
+    An AEM goes from the Management Endpoint to the Management Controller but
+    owns its MCTP tag (NVMe-MI 2.2 section 4.4.4), which make_packet() cannot
+    build. ROR and CSI are 0 and IC is 1 (Figure 20). `to` is the MCTP Tag
+    Owner bit; False breaks the 4.4.4 rule.
     """
     sll  = sll_header(BMC_EID, outgoing=False)
     mctp = bytes([0x01, HOST_EID, BMC_EID,
@@ -528,15 +447,6 @@ def aem_packet(payload, tag=0, ciap=False, ic=True, mic=None, to=True):
 #   5  BMC ->Host  ADM Response CSI=0  status=0x01 (MPR)                -> interim #3
 #   6  BMC ->Host  MI  Response CSI=1  status=0x00 (Success)            -> #4
 #   7  BMC ->Host  ADM Response CSI=0  status=0x00 (Success)            -> final #3
-#
-# Expected behaviour:
-#   F1: Response In -> F2
-#   F2: Request In  -> F1
-#   F3: Response In -> F7
-#   F4: Response In -> F6
-#   F5: Request In  -> F3, 'More Processing Required' flag set
-#   F6: Request In  -> F4
-#   F7: Request In  -> F3
 
 packets_req_resp = [
     # Frame 1: MI Request, CSI=0, opcode=0x01 (Health Status Poll)
@@ -628,19 +538,10 @@ def build_pcapng(output_path):
 #   F29: ADM Resp CSI=0 status=0x00                           -> F28
 #
 # Conversation isolation under interleaving:
-#   Conv1 opens a new Admin request while Conv2 starts AND finishes completely:
-#   F30: Conv1 ADM Req  CSI=0 opcode=0x06 ctrl_id=0x0004  [slot open, Conv1 pending]
-#   F31: Conv2 ADM Req  CSI=0 opcode=0x06 ctrl_id=0x0002  [Conv2 opens, BMC=0x09]
-#   F32: Conv2 ADM Resp CSI=0 status=0x00                  -> F31 [Conv2 closes]
-#   F33: Conv1 ADM Resp CSI=0 status=0x00                  -> F30 [Conv1 closes]
-#   F32 must NOT close Conv1's slot; F30 must show response_in=33 (not 32).
-#
-# Expected response_in (with tshark -2):
-#   F2->3, F4->5, F6->7, F8->9, F10->11, F12->13, F14->15, F16->17,
-#   F18->21, F22->23, F24->25, F26=none, F27=none, F28->29, F30->33, F31->32
-#
-# MPR flag present on: F19, F20 only.
-# Orphan F1: no response_to field.
+#   F30: Conv1 ADM Req  CSI=0 opcode=0x06 ctrl_id=0x0004
+#   F31: Conv2 ADM Req  CSI=0 opcode=0x06 ctrl_id=0x0002
+#   F32: Conv2 ADM Resp CSI=0 status=0x00                  -> F31
+#   F33: Conv1 ADM Resp CSI=0 status=0x00                  -> F30
 
 def _packets_comprehensive():
     p = []
@@ -669,10 +570,11 @@ def _packets_comprehensive():
                          mi_response_payload_with_data(STATUS_SUCCESS,
                                                        nshds())))
 
-    # F6-F7: Controller Health Status Poll: ALL=1, MAXRENT=1 (0's based -> 2),
+    # F6-F7: Controller Health Status Poll: ALL=1, INCF=1, MAXRENT=1 (0's based ->
+    # 2),
     # CCF=1 + CSTS selection.  Response: RENT=2 + two CHDS entries.
     p.append(make_packet(True,  NVME_MI_TYPE_MI, 0,
-                         mi_request_payload(0x02, cdw0=0x80010000,
+                         mi_request_payload(0x02, cdw0=0x81010000,
                                             cdw1=0x80000001)))
     chds_pair = (chds(1, 0x0001, 0x0136, 3, 100, 0x00, 0x0001)
                  + chds(2, 0x0083, 0x0140, 7, 0x5A, 0x02, 0x1002))
@@ -723,7 +625,7 @@ def _packets_comprehensive():
 
     # F22-F23: Control Primitive — Pause (opcode 0x00) on tag=0, CSI=0.
     # Pause CPSP is reserved (zero); Pause CPSR's low two bits are obsolete
-    # "must be 1" for back-compat (NVMe-MI 2.1 §4.2.1.1) — encode 0x0003.
+    # "must be 1" for back-compat (NVMe-MI 2.2 §4.2.1.1) — encode 0x0003.
     p.append(make_packet(True,  NVME_MI_TYPE_CONTROL, 0,
                          cp_request_payload(CP_OPC_PAUSE, tag=0, cpsp=0x0000)))
     p.append(make_packet(False, NVME_MI_TYPE_CONTROL, 0,
@@ -769,16 +671,10 @@ def _packets_comprehensive():
 
     # F34-F40: MCTP tag isolation.
     #
-    # Different MCTP tags produce different port values in the MCTP dissector
-    # (srcport = tag_bits, destport = tag_bits ^ 0x08), so each tag has its own
-    # Wireshark conversation and its own nvme_mi_conv_info with independent slots.
-    #
-    # Scenario: Admin command on tag=0 (F34) is pending.  While it waits for its
-    # first interim response, a Control primitive on tag=1 (F35/F36) opens and
-    # fully closes.  The tag=0 slot must survive undisturbed: it still receives
-    # an MPR (F37) and then the final response (F38).  Separately, a plain Admin
-    # exchange on tag=1 (F39/F40) confirms that tag=1's own slot tracking works.
-    #
+    # Each MCTP tag has its own Wireshark conversation. An Admin command on tag
+    # 0 (F34) stays pending while a Control Primitive on tag 1 (F35/F36) opens
+    # and closes, then gets an MPR (F37) and its final response (F38). F39/F40
+    # are a plain Admin exchange on tag 1.
     # F34: [tag=0] Admin Req  CSI=0 opcode=0x06 ctrl_id=0x0005 — slot open
     p.append(make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                          admin_request_payload(0x06, ctrl_id=0x0005, cns=0x01, dlen=4),
@@ -814,7 +710,7 @@ def _packets_comprehensive():
     p.append(make_packet(True,  NVME_MI_TYPE_MI, 0, mi_request_payload(0x01), ic=True))
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0, mi_response_payload(STATUS_SUCCESS), ic=True))
 
-    # F43-F44: MI request with non-zero CDW0 and CDW1 — exercises nvme-mi.mi.cdw0/cdw1
+    # F43-F44: MI request with non-zero CDW0 and CDW1 — exercises nvme-mi.mi.nmd0/nmd1
     p.append(make_packet(True,  NVME_MI_TYPE_MI, 0,
                          mi_request_payload(0x00, cdw0=0x12345678, cdw1=0x9ABCDEF0)))
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0, mi_response_payload(STATUS_SUCCESS)))
@@ -872,13 +768,9 @@ def _packets_comprehensive():
                          cp_response_payload(STATUS_SUCCESS, tag=3, cpsr=0x0001),
                          tag=3))
 
-    # F61-F64: Control Primitive interleaved with an in-flight Admin command
-    # on the SAME conversation (MCTP tag=0) and SAME slot (CSI=0).  This is the
-    # normal use of Control Primitives (NVMe-MI 2.1 §4.2.1): they are processed
-    # out-of-band while a command occupies the slot.  The CP exchange must pair
-    # F62<->F63 without displacing the pending Admin transaction, which still
-    # pairs F61<->F64.  The Get State response reports SSTA=10b (Process) —
-    # exactly what an endpoint would say while crunching the Admin command.
+    # F61-F64: a Control Primitive while an Admin command is outstanding on the
+    # same tag and slot (NVMe-MI 2.2 section 4.2.1). F62 pairs with F63 and F61
+    # with F64. The Get State response reports SSTA=10b (Process).
     p.append(make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                          admin_request_payload(0x02, ctrl_id=0x0009)))
     p.append(make_packet(True,  NVME_MI_TYPE_CONTROL, 0,
@@ -1040,13 +932,9 @@ def _packets_comprehensive():
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0,
                          mi_response_payload(STATUS_SUCCESS)))
 
-    # F95-F96: Reset, RSTTYP=00h (Reset NVM Subsystem).  F96 is an *Error*
-    # Response, and must stay one.  NVMe-MI 2.1 section 5: "When a Reset
-    # command that specifies a Reset NVM Subsystem in the Reset Type field
-    # completes successfully... No Success Response is transmitted."  An Error
-    # Response is what a Reset that did not complete successfully returns, so
-    # F96 is the negative control for the Reset conformance expert: a Reset
-    # 00h answered with an error must stay silent.
+    # F95-F96: Reset, RSTTYP=00h (Reset NVM Subsystem), answered with an Error
+    # Response. Only a Success Response is not allowed here (NVMe-MI 2.2
+    # section 5), so no expert.
     p.append(make_packet(True,  NVME_MI_TYPE_MI, 0,
                          mi_request_payload(0x07, cdw0=0x00000000)))
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0,
@@ -1058,25 +946,16 @@ def _packets_comprehensive():
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0,
                          mi_response_payload(STATUS_SUCCESS)))
 
-    # F99-F100: Reset with a reserved RSTTYP=02h — must fire the
-    # reserved-value expert.  F100 stays a Success Response deliberately:
-    # section 5's "no Success Response" promise is made only about a Reset
-    # that specifies Reset NVM Subsystem, so a Success answer to a *Reserved*
-    # Reset Type is odd but not normatively impossible, and it is the
-    # negative control proving the Reset conformance expert keys on RSTTYP
-    # rather than on the opcode.
+    # F99-F100: Reset with a reserved RSTTYP=02h: the reserved-value expert,
+    # but not the one for a Success Response to a Reset NVM Subsystem.
     p.append(make_packet(True,  NVME_MI_TYPE_MI, 0,
                          mi_request_payload(0x07, cdw0=0x02000000)))
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0,
                          mi_response_payload(STATUS_SUCCESS)))
 
-    # F101-F103: sliced MPR interim response.  F102 is an MPR interim whose
-    # capture was cut right after the 4-byte NVMe-MI header (caplen 24 of 32),
-    # so the status byte exists in the reported length but not in the captured
-    # bytes.  The framing layer cannot tell interim from final and must leave
-    # the slot open (treating the response like an interim one) so the real
-    # final response (F103) still links to the request — closing the slot on
-    # the unverifiable status would silently mislink F101 to F102.
+    # F101-F103: F102 is an MPR interim cut after the 4-byte NVMe-MI header
+    # (caplen 24 of 32). Without its status byte the slot must stay open, so
+    # that F103 still links to the request.
     p.append(make_packet(True, NVME_MI_TYPE_MI, 0, mi_request_payload(0x01)))
     full = make_packet(False, NVME_MI_TYPE_MI, 0,
                        mi_response_payload(STATUS_MPR))
@@ -1099,16 +978,9 @@ def _packets_comprehensive():
     p.append(make_packet(False, NVME_MI_TYPE_MI, 0,
                          mi_response_payload(STATUS_SUCCESS)))
 
-    # F106-F107: Configuration Get of the Asynchronous Event configuration.
-    # NMD0 carries only the CONFIGID (the Set-only fields of Figure 90 are
-    # reserved here, Figure 80); the Success Response returns AEELVER in the
-    # NVMe Management Response and an AE Supported List (Figures 82/83) as
-    # Response Data — Composite Temperature (ID 06h) currently enabled,
-    # PCIe Link Active (ID 0Bh) supported but disabled.
-    #
-    # AEELVER (the NMRESP byte) is 0h, as Figure 81 requires: "This field
-    # shall be cleared to 0h."  The deliberate AEELVER=1 fixture lives in
-    # nvme-mi-mi-commands.pcapng F419-F458.
+    # F106-F107: Configuration Get of the Asynchronous Event configuration
+    # (NVMe-MI 2.2 Figures 80 to 83): AEELVER 0h, Composite Temperature (ID
+    # 06h) enabled, PCIe Link Active (ID 0Bh) supported but disabled.
     aes_list = (bytes([2, 0]) + struct.pack('<H', 11) + bytes([5])  # NUMAES=2, ver=0, AESTL=11, AESLHL=5
                 + bytes([3]) + struct.pack('<H', 0x8006)            # AESE=1, ID=06h
                 + bytes([3]) + struct.pack('<H', 0x000B))           # AESE=0, ID=0Bh
@@ -1270,11 +1142,7 @@ def build_comprehensive_pcapng(output_path):
 # nvme-mi-admin-identify.pcapng F29-F41 — Admin SQE CDW10-15 shared-decode coverage
 # ---------------------------------------------------------------------------
 #
-# Standalone admin-request capture exercising nvme_dissect_admin_sqe_cdws()
-# (shared with packet-nvme.c) under the NVMe-MI Admin dissector, plus the
-# prohibited-opcode expert.  Each request rides its own MCTP tag so no two
-# share a command slot (keeps every request independent; no superseded-slot
-# noise).  Responses are omitted: only the request side is decoded.
+# Admin requests only. Each has its own MCTP tag, so no two share a slot.
 #
 #   F1   Identify (06h)        CDW10 CNS=01h Identify Controller, CNTID=0
 #   F2   Get Log Page (02h)    CDW10 LID=02h SMART
@@ -1287,10 +1155,8 @@ def build_comprehensive_pcapng(output_path):
 #   F9   Lockdown (24h)        CDW10=0x950 SCP=0 PRHBT=1 IFC=2 OFI=09h; CDW14 UIDX=1
 #   F10  Sanitize (84h)        CDW10=0x20a SANACT=2 AUSE=1 NDAS=1; CDW11 OVRPAT
 #   F11  Abort (08h)           Prohibited over MI -> prohibited-opcode expert
-#   F12  Directive Send (19h)  Prohibited over MI (Figure 137) -> prohibited-opcode
-#                              expert
-#   F13  Virt Mgmt (1Ch)       Permitted over MI, adjacent to F12 in the opcode
-#                              enum -> must NOT raise the prohibited-opcode expert
+#   F12  Directive Send (19h)  Prohibited over MI (Figure 137) -> the same
+#   F13  Virt Mgmt (1Ch)       Permitted over MI -> no expert
 
 packets_admin_decode = [
     make_packet(True, NVME_MI_TYPE_ADMIN, 0,
@@ -1331,12 +1197,7 @@ def build_admin_decode_pcapng(output_path):
 # nvme-mi-admin-identify.pcapng F42-F51 — Admin response status + CQE DW0 decode
 # ---------------------------------------------------------------------------
 #
-# Paired request/response exchanges exercising the response-side decode shared
-# with packet-nvme.c: the opcode-specific CQE Dword 0 (nvme_dissect_admin_cqe_dw0)
-# and the NVMe status word SCT/SC/M/DNR (nvme_dissect_cqe_status).  Each request
-# opens the CSI=0 command slot and its response closes it before the next pair,
-# so every response recovers its request's opcode/FID from body_ctx.  Request
-# and response share an MCTP tag (TO bit distinguishes direction).
+# The response side: CQE Dword 0 by opcode, and the status word.
 #
 #   F1/F2  Get Features (0Ah) FID=04h Temperature Threshold
 #          -> DW0 TMPTH, bits 31:16 not defined for a completion
@@ -1348,9 +1209,7 @@ def build_admin_decode_pcapng(output_path):
 #   F7/F8  Identify (06h) (success) -> generic DW0; status More + DNR bits
 #   F9/F10 Identify (06h) rejected by Command and Feature Lockdown
 #          -> status SCT=0 (Generic) SC=23h Command Prohibited by Command
-#          and Feature Lockdown (Base 2.3 Figure 102), DNR=1 -- the status
-#          NVMe-MI 2.1 Figure 29's own Access Denied ties to Command and
-#          Feature Lockdown; this is the tunneled-Admin-command side of it.
+#          and Feature Lockdown (Base 2.3 Figure 102), DNR=1
 
 packets_admin_resp = [
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
@@ -1396,25 +1255,16 @@ def build_admin_resp_pcapng(output_path):
 # Build the cross-NMIMT slot-reuse capture (nvme-mi-types.pcapng F119-F124)
 # ---------------------------------------------------------------------------
 #
-# Malformed: a response whose NMIMT differs from the request still occupying
-# the per-CSI command slot.  ADMIN and MI commands share that slot (only
-# Control Primitives are tracked out-of-band), so the framing layer finds the
-# slot's outstanding request regardless of type.  Two things must then follow:
-# the body dissector must NOT read the other type's recorded opcode / body_ctx
-# (it checks the request's NMIMT and treats a cross-type response as an
-# orphan), and the framing layer must not commit the pairing either -- no
-# Request In, no Response Time, and above all no closing of a slot whose real
-# answer has not arrived yet.
+# Malformed: a response whose NMIMT differs from the request in its command
+# slot. It must not take that request's opcode or link to it, and the slot must
+# stay open for the real response.
 #
 #   F1 Admin Identify request (CSI=0) -> opens the CSI=0 slot as ADMIN
-#   F2 MI    success response (CSI=0) -> lands on the ADMIN slot; the MI body
-#                                        must flag orphan, not recover opc 06h,
-#                                        and the frame must take no link
+#   F2 MI    success response (CSI=0) -> orphan
 #   F3 MI    request          (CSI=1) -> opens the CSI=1 slot as MI
-#   F4 Admin success response (CSI=1) -> lands on the MI slot; the Admin body
-#                                        must flag orphan, not recover an opcode
-#   F5 Admin success response (CSI=0) -> the real answer to F1; must link
-#   F6 MI    success response (CSI=1) -> the real answer to F3; must link
+#   F4 Admin success response (CSI=1) -> orphan
+#   F5 Admin success response (CSI=0) -> F1
+#   F6 MI    success response (CSI=1) -> F3
 packets_typemismatch = [
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(0x06, ctrl_id=0x0001, cns=0x01, dlen=4)),
@@ -1443,28 +1293,14 @@ def build_typemismatch_pcapng(output_path):
 # Build the Reserved-message-type capture (nvme-mi-types.pcapng F115-F118)
 # ---------------------------------------------------------------------------
 #
-# NMIMT 3h and 6h-Fh are Reserved (Figure 20): such a request has no defined
-# body format, so the framing layer must flag it, decode nothing from it,
-# and keep it out of the command-slot lifecycle. In particular it must
-# not open a transaction on the slot -- that would supersede an in-flight
-# command and orphan the command's real response.
-#
-# An Asynchronous Event Message (NMIMT=5h) is a *defined* message type, not a
-# Reserved one, so it must not be flagged as Reserved.  But the ROR bit does not
-# apply to an AEM and its CSI bit is always cleared to 0, so it is not a request
-# either: it must equally stay out of the Command Slot lifecycle, or it would
-# open a transaction on Command Slot 0 and supersede the command outstanding
-# there.  Both cases are exercised against the same outstanding Admin command:
+# NMIMT 3h and 6h-Fh are Reserved (NVMe-MI 2.2 Figure 20): such a message is
+# flagged and not decoded. Neither it nor an Asynchronous Event Message (5h)
+# may touch the command slot, where a request is outstanding.
 #
 #   F1 Admin Identify request (CSI=0)  -> opens the CSI=0 command slot
 #   F2 Reserved type (NMIMT=3h, CSI=0) -> flagged; must NOT touch the slot
 #   F3 Asynchronous Event (NMIMT=5h)   -> NOT flagged; must NOT touch the slot
 #   F4 Admin success response (CSI=0)  -> must still pair with F1, opcode 06h
-#
-# F3 carries a well-formed one-occurrence AE Occurrence List rather than filler
-# bytes.  The AEM body is dissected now, so filler would raise a truncation
-# expert here and this fixture is about slot bookkeeping, not about malformed
-# bodies -- nvme-mi-mi-commands.pcapng F459-F481 owns the short-AEM case deliberately.
 packets_reserved_type = [
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(0x06, ctrl_id=0x000B, cns=0x01, dlen=4)),
@@ -1479,21 +1315,10 @@ packets_reserved_type = [
 # Build the MCTP-bridging capture (nvme-mi-transactions.pcapng F247-F258)
 # ---------------------------------------------------------------------------
 #
-# This is the only capture framed over real MCTP-over-SMBus (DLT 209, I2C), so
-# it is also the only one that exercises the conversation keying's
-# physical-address path -- every other fixture is SLL+MCTP, where the transport
-# supplies no physical addresses and the EID path is taken.
-#
-# MCTP bridging puts SEVERAL Management Endpoints behind ONE physical address.
-# OCP Datacenter NVMe SSD 2.7 NVMe-MI-29 requires it, so a Management Controller
-# can manage more than one endpoint on a 2-Wire port.  The endpoints are then
-# distinguished ONLY by EID -- and an MCTP tag is unique only per endpoint pair,
-# so the BMC may legitimately have tag 0 outstanding to both at once.
-#
-# A conversation keyed on the physical address pair + tag alone therefore merges
-# the two endpoints: the command outstanding on Command Slot 0 of ME-A is
-# superseded by the command to ME-B, and their responses cross-match.  The key
-# must also carry the EID pair.
+# MCTP over SMBus (DLT 209), so the conversations have physical addresses. An
+# MCTP bridge puts several Management Endpoints behind one address (OCP
+# Datacenter NVMe SSD 2.7 NVMe-MI-29). Only the EID tells them apart, and a tag
+# is unique only per endpoint pair, so tag 0 may be outstanding to both.
 #
 #   BMC  SMBus 0x10, EID 0x08
 #   ME-A SMBus 0x3A, EID 0x1E   } same physical address, behind an MCTP bridge
@@ -1504,9 +1329,7 @@ packets_reserved_type = [
 #   F3 ME-A -> BMC  Admin response    tag=0              -> must pair with F1
 #   F4 ME-B -> BMC  Admin response    tag=0              -> must pair with F2
 #
-# Plus a pre-EID-assignment exchange on the same bus, to prove the null-EID
-# handling still works when physical addresses ARE present (the EIDs are left
-# out of the key there, because the host has no EID yet):
+# Then an exchange before the host has an EID:
 #
 #   F5 BMC -> dev   MI request  src EID 0, dst EID 0, tag=1
 #   F6 dev -> BMC   MI response src EID 0x1E, dst EID 0 (host still null), tag=1
@@ -1523,14 +1346,9 @@ def smbus_mctp_frame(dst_addr, src_addr, dst_eid, src_eid, tag, is_request,
                      mctp_msg, pec=None, som=True, eom=True, seq=0):
     """MCTP-over-SMBus block write (DSP0237) carrying an MCTP message.
 
-    byte_count counts the source slave address plus the MCTP data.  With
-    `pec=None` the frame carries no PEC (len == byte_count + 3), which
-    packet-mctp-smbus.c accepts; pass pec=True to append the correct PEC,
-    or an integer 0-255 to append a deliberately wrong one.
-
-    som/eom/seq build a multi-packet assembly: DSP0236 8.2 packetizes one
-    MCTP message across packets that share the tag and carry an incrementing
-    packet sequence number, with SOM on the first and EOM on the last.
+    Without `pec` the frame has no PEC; True appends the correct one and an
+    integer 0-255 a wrong one. som/eom/seq build a multi-packet message
+    (DSP0236 section 8.2).
     """
     to = 0x08 if is_request else 0x00          # Tag Owner
     fst = ((0x80 if som else 0x00) | (0x40 if eom else 0x00)
@@ -1587,13 +1405,9 @@ def null_dest_packet(is_request, msg_type, csi, payload, tag, dev_addr,
                      me_eid=None, bus=0):
     """An *assigned* host addressing a peer by physical address alone.
 
-    DSP0236 Table 2's Null Destination EID means "the destination EID value is
-    to be ignored and only physical addressing is used", and it is available to
-    a host that already has an EID of its own -- which is the case null_eid_packet()
-    above does not cover, because there the host is the null EID in both
-    directions.  The request therefore carries a real source EID and a null
-    destination; the response carries the device's real source EID and the
-    host's, so the two frames do not share an EID pair at all.
+    With the Null Destination EID, "only physical addressing is used" (DSP0236
+    Table 2). The request has the host's EID and a null destination; the
+    response has both real EIDs.
     """
     nvme_mi_msg = nvme_mi_message(msg_type, csi, is_response=not is_request,
                                   payload=payload, ic=True)
@@ -1644,21 +1458,9 @@ packets_mctp_bridge = [
                      mi_response_payload(STATUS_SUCCESS), tag=2,
                      dev_addr=BRIDGE_DEV_ADDR + 1, me_eid=BRIDGE_ME_B_EID),
 
-    # F11/F12  a second null-destination exchange on F7/F8's physical pair.
-    #
-    # The endpoint identity of a null-destination *request* is the physical
-    # pair alone -- its destination EID is the null one, so there is no usable
-    # EID pair -- while its *response* carries two real EIDs and therefore a
-    # fuller identity.  For F8 to release the Command Slot F7 took, the
-    # response has to find the endpoint the request created, which is why
-    # nvme_mi_endpoint_for_frame() retries without the EID pair.
-    #
-    # F11 is the witness that it did: another CSI 0 request to the same
-    # endpoint, which finds the slot free and so raises no displacement note.
-    # Had F8 filed its occupancy under a second, EID-bearing endpoint, F7's
-    # would still be occupied here and F11 would report a supersede that never
-    # happened.  A fresh tag, so the proof is about endpoint occupancy and not
-    # about tag reuse.
+    # F11/F12: F7/F8 again with a new tag. The null-destination request F7 is
+    # known by its physical pair only and F8 has real EIDs, but F8 must still
+    # free F7's Command Slot, so F11 raises no displacement note.
     null_dest_packet(True,  NVME_MI_TYPE_MI, 0, mi_request_payload(0x01),
                      tag=3, dev_addr=BRIDGE_DEV_ADDR),
     null_dest_packet(False, NVME_MI_TYPE_MI, 0,
@@ -1679,10 +1481,10 @@ def build_mctp_bridge_pcapng(output_path):
 #
 # A request to the Null Destination EID (DSP0236 Table 2) is keyed without the
 # device EID, and its response comes from the device's real EID, so the
-# response retries that shape.  Two ways it used not to:
+# response is also looked up without it.
 #
 #   F288-F296  build_null_dest_sll2_pcapng: Linux MCTP (SLL2), no physical
-#              addresses.  The retry ran only with them.
+#              addresses
 #     F1/F2  8 -> 0 NSHSP (01h), tag 1; 9 -> 8 answers
 #     F3/F4  8 -> 9 Configuration Get (04h), tag 2, answered
 #     F5/F6  8 -> 0 NSHSP, tag 2: the full key now exists (F3), empty
@@ -1691,15 +1493,14 @@ def build_mctp_bridge_pcapng(output_path):
 #            another bus, so an orphan and F8 stays unanswered
 #
 #   F297-F304  build_null_dest_slot_pcapng: MCTP over SMBus, BMC 10h EID 08h,
-#              ME-A 3Ah EID 1Eh, tag 1, CSI 0.  The retry ran only when the
-#              full key had no conversation.
+#              ME-A 3Ah EID 1Eh, tag 1, CSI 0
 #     F1/F2  null-destination NSHSP, answered
 #     F3/F4  Configuration Get to EID 1Eh, answered
 #     F5/F6  null-destination NSHSP, answered (F3 made the full key)
 #     F7/F8  null-destination NSHSP, answered: F6 freed F5's slot
 #
 #   F305-F311  the same with F4 dropped: F3 is still outstanding when F5 goes
-#              out, and the newer request is the one answered (NVMe-MI 2.1
+#              out, and the newer request is the one answered (NVMe-MI 2.2
 #              section 4.2).  F1/F2, F3, F4/F5 = F5/F6, F6/F7 = F7/F8 above.
 #
 #   F312-F314  build_null_dest_stale_pcapng: the other way round, SMBus as
@@ -1827,7 +1628,7 @@ def build_null_dest_sll2_version_pcapng(output_path):
 # Null-EID message is keyed on the physical pair alone and an EID-addressed
 # one on the physical pair and the EIDs, so one Management Endpoint has two
 # endpoint contexts.  A Replay is matched only on its own context, so a
-# response from the other one is an orphan (NVMe-MI 2.1 sections 4.2 and
+# response from the other one is an orphan (NVMe-MI 2.2 sections 4.2 and
 # 4.2.1.3).
 #
 #   F322-F330  build_replay_alias_pcapng('stale'): the device has no EID yet
@@ -1919,7 +1720,7 @@ def build_replay_alias_pcapng(output_path, variant):
 # Controller List is two packets (94 bytes, 64-byte transmission unit), and
 # only its first packet is sent: the transmission is paused or cut off in the
 # Transmit state, so MCTP never completes the message.  A Replay with RR set
-# then retransmits it on the Replay's own Msg tag (NVMe-MI 2.1 section
+# then retransmits it on the Replay's own Msg tag (NVMe-MI 2.2 section
 # 4.2.1.5, the Transmit state), and that copy is the command's response.
 #
 #   F353-F366  build_replay_lost_original_pcapng('transmit')
@@ -2059,7 +1860,7 @@ def build_replay_lost_original_pcapng(output_path, variant):
 # context, and then a Null-EID command or successful Abort, keyed on the SMBus
 # pair alone, comes into the same Command Slot.  The two contexts are kept
 # apart, so that does not discard the response the Replay would retransmit
-# (NVMe-MI 2.1 sections 4.2 and 4.2.1.3).
+# (NVMe-MI 2.2 sections 4.2 and 4.2.1.3).
 #
 #   F413-F421  build_replay_eid_alias_pcapng('stale')
 #     F1/F2  8 -> 1Eh Read NVMe-MI Data Structure (00h), NVM Subsystem
@@ -2142,6 +1943,897 @@ def build_replay_eid_alias_pcapng(output_path, variant):
     _write_null_dest(output_path, DLT_LINUX_I2C, packets, 700_000_000)
 
 
+# ---------------------------------------------------------------------------
+# nvme-mi-transactions.pcapng F452-F492 - Abort and Replay act on the Command
+# Slot as the primitive found it
+# ---------------------------------------------------------------------------
+#
+# Linux SLL, host EID 0Ah, CSI 0 throughout, one device EID per case. An Abort
+# or a Replay acts on the slot as it is when the primitive is received (NVMe-MI
+# 2.2 sections 4.2.1.3 and 4.2.1.5), so a command sent after it is neither
+# aborted nor replayed. The dissector always takes a replay for the newest
+# command's response, as the bytes do not say whose they are. A request with a
+# bad MIC is discarded (section 3.2.1).
+#
+#   F1-F8    abort_pipelined, EID 90h
+#     F1/F2  NSHSP (01h), tag 0; answered
+#     F3     Abort, tag 2
+#     F4     Configuration Get (04h), tag 1, before the Abort's response
+#     F5     Abort Success, CPAS 00b: F4 is not aborted
+#     F6     NSHSP, tag 3: supersedes F4
+#     F7     F4's response
+#     F8     F6's response
+#   F9-F15   replay_pipelined, EID 91h
+#     F9/F10 NSHSP, tag 0; answered
+#     F11    Replay, RRO 0, tag 2
+#     F12    Configuration Get, tag 1, before the Replay's response
+#     F13    Replay Success, RR set
+#     F14    F10 again on tag 2: the replay of F10, not F12's response
+#     F15    F12's response
+#   F16-F23  appendix_e, EID 92h: Appendix E steps 1, 2, 3b, then 2 again
+#     F16/F17 Configuration Get, tag 0; answered (step 1)
+#     F18    NSHSP with CCF set, tag 1, never answered (step 2)
+#     F19/F20 Replay, RRO 0, tag 2; Success with RR set (step 3)
+#     F21    F17's bytes on tag 2 (step 3b): taken for F18's response
+#     F22/F23 NSHSP with CCF set, tag 3; answered: supersedes nothing
+#   F24-F29  appendix_e_own, EID 93h: the control, step 3a
+#     F24-F28 as F16-F20
+#     F29    an NSHSP response on tag 2: F26's, whose original never arrived
+#   F30-F35  same_command, EID 94h: the older command has the same opcode
+#     F30/F31 NSHSP, tag 0; answered
+#     F32    NSHSP, tag 1
+#     F33/F34 Replay, RRO 0, tag 2; Success with RR set
+#     F35    F31's bytes on tag 2: F32's response
+#   F36-F38  bad_mic_retry, EID 95h
+#     F36    NSHSP, tag 0, bad MIC
+#     F37/F38 NSHSP, tag 1; answered: does not supersede F36
+#   F39-F41  unanswered_retry, EID 96h: the control
+#     F39    NSHSP, tag 0, never answered
+#     F40/F41 NSHSP, tag 1; answered: supersedes F39
+
+BASE_TS_CP_REQUEST_TIME_US = 1736000000 * 1_000_000
+
+def build_cp_request_time_pcapng(output_path):
+    mi, cp = NVME_MI_TYPE_MI, NVME_MI_TYPE_CONTROL
+    nshsp_req, nshsp_rsp = _nshsp_pair()
+    nshsp_ccf_req = mi_request_payload(0x01, cdw1=0x80000000)
+    cfg_req, cfg_rsp = _cfg_get_pair()
+    packets = []
+
+    def p(is_request, msg_type, payload, eid, tag, mic=None):
+        packets.append(make_packet(is_request, msg_type, 0, payload,
+                                   bmc_eid=eid, tag=tag, mic=mic))
+
+    def prim(is_request, opcode, eid, ctl_tag, value=0):
+        p(is_request, cp,
+          cp_request_payload(opcode, tag=ctl_tag, cpsp=value) if is_request
+          else cp_response_payload(STATUS_SUCCESS, tag=ctl_tag, cpsr=value),
+          eid, 2)
+
+    p(True, mi, nshsp_req, 0x90, 0)
+    p(False, mi, nshsp_rsp, 0x90, 0)
+    prim(True, CP_OPC_ABORT, 0x90, 0xC1)
+    p(True, mi, cfg_req, 0x90, 1)
+    prim(False, CP_OPC_ABORT, 0x90, 0xC1)
+    p(True, mi, nshsp_req, 0x90, 3)
+    p(False, mi, cfg_rsp, 0x90, 1)
+    p(False, mi, nshsp_rsp, 0x90, 3)
+
+    p(True, mi, nshsp_req, 0x91, 0)
+    p(False, mi, nshsp_rsp, 0x91, 0)
+    prim(True, CP_OPC_REPLAY, 0x91, 0xC2)
+    p(True, mi, cfg_req, 0x91, 1)
+    prim(False, CP_OPC_REPLAY, 0x91, 0xC2, value=1)
+    p(False, mi, nshsp_rsp, 0x91, 2)
+    p(False, mi, cfg_rsp, 0x91, 1)
+
+    for eid, replayed in ((0x92, cfg_rsp), (0x93, nshsp_rsp)):
+        p(True, mi, cfg_req, eid, 0)
+        p(False, mi, cfg_rsp, eid, 0)
+        p(True, mi, nshsp_ccf_req, eid, 1)
+        prim(True, CP_OPC_REPLAY, eid, eid + 0x31)
+        prim(False, CP_OPC_REPLAY, eid, eid + 0x31, value=1)
+        p(False, mi, replayed, eid, 2)
+        if eid == 0x92:
+            p(True, mi, nshsp_ccf_req, eid, 3)
+            p(False, mi, nshsp_rsp, eid, 3)
+
+    p(True, mi, nshsp_req, 0x94, 0)
+    p(False, mi, nshsp_rsp, 0x94, 0)
+    p(True, mi, nshsp_req, 0x94, 1)
+    prim(True, CP_OPC_REPLAY, 0x94, 0xC5)
+    prim(False, CP_OPC_REPLAY, 0x94, 0xC5, value=1)
+    p(False, mi, nshsp_rsp, 0x94, 2)
+
+    p(True, mi, nshsp_req, 0x95, 0, mic=0)
+    p(True, mi, nshsp_req, 0x95, 1)
+    p(False, mi, nshsp_rsp, 0x95, 1)
+
+    p(True, mi, nshsp_req, 0x96, 0)
+    p(True, mi, nshsp_req, 0x96, 1)
+    p(False, mi, nshsp_rsp, 0x96, 1)
+
+    assert len(packets) == 41, len(packets)
+    write_pcapng(output_path, packets, BASE_TS_CP_REQUEST_TIME_US)
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-transactions.pcapng F493-F524 - a Null Destination EID command holds
+# its responder's Command Slot, and a replayed command's old tag answers
+# nothing more
+# ---------------------------------------------------------------------------
+#
+# Linux SLL, host EID 0Ah, CSI 0 throughout, one device EID per case. A request
+# to the Null Destination EID names no endpoint here; its response shows whose
+# Command Slot it held (NVMe-MI 2.2 section 4.2). Once a replay answers a
+# command, a later response on the command's own tag answers nothing (section
+# 4.2.1.5).
+#
+#   F1-F7    replay_null, EID A0h
+#     F1/F2  Configuration Get (04h), tag 0; answered
+#     F3     NSHSP (01h) to the Null Destination EID, tag 1
+#     F4     A0h answers F3 on tag 1
+#     F5/F6  Replay, RRO 0, tag 2; Success with RR set
+#     F7     F4 again on tag 2: the replay of F4, so F3's, not F1's
+#   F8-F11   mpr_supersede, EID A1h
+#     F8     NSHSP to the Null Destination EID, tag 3
+#     F9     A1h: More Processing Required on tag 3
+#     F10    NSHSP to A1h, tag 0: supersedes F8, still being processed
+#     F11    F10's response
+#   F12-F18  mpr_replay, EID A2h
+#     F12    NSHSP to the Null Destination EID, tag 4
+#     F13    A2h: More Processing Required on tag 4
+#     F14/F15 Replay, RRO 0, tag 5; Success with RR set
+#     F16    the final NSHSP response on tag 5: F12's
+#     F17/F18 NSHSP to A2h, tag 6; answered: supersedes nothing
+#   F19-F25  stale_null, EID A3h: a newer command keeps the slot
+#     F19    NSHSP to the Null Destination EID, tag 7
+#     F20    Configuration Get to A3h, tag 0
+#     F21    A3h answers F19 on tag 7
+#     F22    A3h answers F20 on tag 0
+#     F23/F24 Replay, RRO 0, tag 2; Success with RR set
+#     F25    F22 again on tag 2: the replay of F22, F20 being the last command
+#   F26-F32  old_tag, EID A4h
+#     F26    NSHSP, tag 1; its response is not in the capture
+#     F27/F28 Replay, RRO 0, tag 2; Success with RR set
+#     F29    the NSHSP response on tag 2: F26's
+#     F30    an NSHSP response on tag 1: answers nothing
+#     F31/F32 NSHSP, tag 1; answered
+
+BASE_TS_NULL_DEST_SLOT_US = 1737000000 * 1_000_000
+
+def build_null_dest_slot_owner_pcapng(output_path):
+    mi, cp = NVME_MI_TYPE_MI, NVME_MI_TYPE_CONTROL
+    nshsp_req, nshsp_rsp = _nshsp_pair()
+    cfg_req, cfg_rsp = _cfg_get_pair()
+    mpr_rsp = mi_response_payload(STATUS_MPR)
+    packets = []
+
+    def p(is_request, payload, eid, tag, null_dest=False):
+        packets.append(make_packet(is_request, mi, 0, payload,
+                                   bmc_eid=0 if null_dest else eid, tag=tag))
+
+    def replay(eid, tag):
+        ctl_tag = 0xD0 + (eid & 0x0F)
+        packets.append(make_packet(True, cp, 0,
+                                   cp_request_payload(CP_OPC_REPLAY, tag=ctl_tag),
+                                   bmc_eid=eid, tag=tag))
+        packets.append(make_packet(False, cp, 0,
+                                   cp_response_payload(STATUS_SUCCESS, tag=ctl_tag,
+                                                       cpsr=1),
+                                   bmc_eid=eid, tag=tag))
+
+    p(True, cfg_req, 0xA0, 0)
+    p(False, cfg_rsp, 0xA0, 0)
+    p(True, nshsp_req, 0xA0, 1, null_dest=True)
+    p(False, nshsp_rsp, 0xA0, 1)
+    replay(0xA0, 2)
+    p(False, nshsp_rsp, 0xA0, 2)
+
+    p(True, nshsp_req, 0xA1, 3, null_dest=True)
+    p(False, mpr_rsp, 0xA1, 3)
+    p(True, nshsp_req, 0xA1, 0)
+    p(False, nshsp_rsp, 0xA1, 0)
+
+    p(True, nshsp_req, 0xA2, 4, null_dest=True)
+    p(False, mpr_rsp, 0xA2, 4)
+    replay(0xA2, 5)
+    p(False, nshsp_rsp, 0xA2, 5)
+    p(True, nshsp_req, 0xA2, 6)
+    p(False, nshsp_rsp, 0xA2, 6)
+
+    p(True, nshsp_req, 0xA3, 7, null_dest=True)
+    p(True, cfg_req, 0xA3, 0)
+    p(False, nshsp_rsp, 0xA3, 7)
+    p(False, cfg_rsp, 0xA3, 0)
+    replay(0xA3, 2)
+    p(False, cfg_rsp, 0xA3, 2)
+
+    p(True, nshsp_req, 0xA4, 1)
+    replay(0xA4, 2)
+    p(False, nshsp_rsp, 0xA4, 2)
+    p(False, nshsp_rsp, 0xA4, 1)
+    p(True, nshsp_req, 0xA4, 1)
+    p(False, nshsp_rsp, 0xA4, 1)
+
+    assert len(packets) == 32, len(packets)
+    write_pcapng(output_path, packets, BASE_TS_NULL_DEST_SLOT_US)
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-transactions.pcapng, build_replay_latest_pcapng - a Replay answers
+# the slot's latest command; a request with a bad MIC is not one unless the
+# endpoint answers it
+# ---------------------------------------------------------------------------
+#
+# Linux SLL, host EID 0Ah, CSI 0 throughout, one device EID per case.  Older
+# command on tag 0, newer on tag 1, Replay (RRO 0) and replayed response on
+# tag 2.  NVMe-MI 2.2 sections 3.2.1 (a Request Message whose MIC fails is
+# discarded) and 4.2.1.5 (Replay).  "Bad" is a request with a wrong MIC.
+#
+#   F1-F6    vpd_write, EID B0h
+#     F1/F2  Configuration Set (03h); answered, 00 00 00 00
+#     F3     VPD Write (06h); its response is not in the capture
+#     F4/F5  Replay; Success with RR set
+#     F6     00 00 00 00 on tag 2: F3's response
+#   F7-F12   firmware_commit, EID B1h: the same with Set Features (09h) and
+#            Firmware Commit (10h)
+#   F13-F18  bad_other_type, EID B2h
+#     F13/F14 Configuration Get (04h); answered
+#     F15    bad Identify (06h, NVMe Admin Command)
+#     F16/F17 Replay; Success with RR set
+#     F18    F14 again: the replay of F14
+#   F19-F24  bad_same_opcode, EID B3h: the same, but F21 is a bad
+#            Configuration Get of another Configuration Identifier (03h)
+#   F25-F31  bad_answered, EID B4h
+#     F25/F26 Configuration Get; answered
+#     F27    bad NSHSP (01h), yet the endpoint got it:
+#     F28    F27's response
+#     F29/F30 Replay; Success with RR set
+#     F31    F28 again: the replay of F28
+#   F32-F37  bad_while_pending, EID B5h
+#     F32    NSHSP
+#     F33    bad Configuration Get: does not supersede F32
+#     F34    F32's response
+#     F35/F36 Replay; Success with RR set
+#     F37    F34 again: the replay of F34
+#   F38-F44  bad_answered_late, EID B6h
+#     F38/F39 Configuration Get; answered
+#     F40    bad NSHSP
+#     F41    Replay
+#     F42    F40's response, on its way when the Replay was sent
+#     F43    the Replay's Success with RR set
+#     F44    F42 again: the replay of F42
+#   F45-F48  bad_processing, EID B7h
+#     F45/F46 bad NSHSP; More Processing Required, so it is being processed
+#     F47/F48 Configuration Get; answered: supersedes F45
+
+BASE_TS_REPLAY_LATEST_US = 1738000000 * 1_000_000
+
+def build_replay_latest_pcapng(output_path):
+    mi, cp, admin = NVME_MI_TYPE_MI, NVME_MI_TYPE_CONTROL, NVME_MI_TYPE_ADMIN
+    nshsp, cfg_get = _nshsp_pair(), _cfg_get_pair()
+    ok = mi_response_payload(STATUS_SUCCESS)
+    packets = []
+
+    def req(eid, tag, payload, msg_type=mi, bad=False):
+        packets.append(make_packet(True, msg_type, 0, payload, bmc_eid=eid, tag=tag,
+                                   mic=0 if bad else None))
+
+    def rsp(eid, tag, payload, msg_type=mi):
+        packets.append(make_packet(False, msg_type, 0, payload, bmc_eid=eid, tag=tag))
+
+    def replay_req(eid):
+        req(eid, 2, cp_request_payload(CP_OPC_REPLAY, tag=eid), cp)
+
+    def replay(eid, payload, msg_type=mi):
+        """The Replay's Success with RR set, then the replayed response."""
+        rsp(eid, 2, cp_response_payload(STATUS_SUCCESS, tag=eid, cpsr=1), cp)
+        rsp(eid, 2, payload, msg_type)
+
+    req(0xB0, 0, mi_request_payload(0x03, cdw0=0x0201))
+    rsp(0xB0, 0, ok)
+    req(0xB0, 1, mi_request_payload(0x06, cdw1=4) + bytes(range(1, 5)))
+    replay_req(0xB0)
+    replay(0xB0, ok)
+
+    done = admin_response_payload(STATUS_SUCCESS)
+    req(0xB1, 0, admin_request_payload(0x09, cns=0x04, flags=0, dlen=0, cdw11=0x157), admin)
+    rsp(0xB1, 0, done, admin)
+    req(0xB1, 1, admin_request_payload(0x10, cns=0x0100, flags=0, dlen=0), admin)
+    replay_req(0xB1)
+    replay(0xB1, done, admin)
+
+    for eid, bad_type, bad_payload in (
+            (0xB2, admin, admin_request_payload(0x06, cns=0x01)),
+            (0xB3, mi, mi_request_payload(0x04, cdw0=0x03))):
+        req(eid, 0, cfg_get[0])
+        rsp(eid, 0, cfg_get[1])
+        req(eid, 1, bad_payload, bad_type, bad=True)
+        replay_req(eid)
+        replay(eid, cfg_get[1])
+
+    req(0xB4, 0, cfg_get[0])
+    rsp(0xB4, 0, cfg_get[1])
+    req(0xB4, 1, nshsp[0], bad=True)
+    rsp(0xB4, 1, nshsp[1])
+    replay_req(0xB4)
+    replay(0xB4, nshsp[1])
+
+    req(0xB5, 0, nshsp[0])
+    req(0xB5, 1, cfg_get[0], bad=True)
+    rsp(0xB5, 0, nshsp[1])
+    replay_req(0xB5)
+    replay(0xB5, nshsp[1])
+
+    req(0xB6, 0, cfg_get[0])
+    rsp(0xB6, 0, cfg_get[1])
+    req(0xB6, 1, nshsp[0], bad=True)
+    replay_req(0xB6)
+    rsp(0xB6, 1, nshsp[1])
+    replay(0xB6, nshsp[1])
+
+    req(0xB7, 0, nshsp[0], bad=True)
+    rsp(0xB7, 0, mi_response_payload(STATUS_MPR))
+    req(0xB7, 1, cfg_get[0])
+    rsp(0xB7, 1, cfg_get[1])
+
+    assert len(packets) == 48, len(packets)
+    write_pcapng(output_path, packets, BASE_TS_REPLAY_LATEST_US)
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-transactions.pcapng, build_cp_slots_pcapng - several Control
+# Primitives outstanding on one MCTP tag, to one Command Slot or to both
+# ---------------------------------------------------------------------------
+#
+# Linux SLL, host EID 0Ah, one device EID per case.  Commands to slot 0 are
+# NSHSP (01h) on tag 0, commands to slot 1 Configuration Get (04h) on tag 1,
+# primitives and replayed responses are on tag 2, unless noted.  "s0"/"s1" is
+# the CSI, "ok" a Success Response.  NVMe-MI 2.2 section 4.2.1: a primitive
+# may be sent before the last one is answered; only the last one to a slot is
+# sure to be performed and answered, but a Success says that an earlier one was.
+#
+#   F1-F4    same_tag, EID C0h: both have TAG 07h
+#     F1/F2  Get State s0, s1
+#     F3/F4  ok s0, s1
+#   F5-F8    error_status, EID C1h: a response without a TAG
+#     F5/F6  Abort s0, Get State s1
+#     F7     Invalid Command Size s0: F5's
+#     F8     ok s1
+#   F9-F15   replay_other_slot, EID C2h
+#     F9/F10 command s0; answered
+#     F11/F12 Replay s0, Get State s1
+#     F13/F14 ok s0 (RR set), ok s1
+#     F15    F10 again: the replay
+#   F16-F22  abort_then_state, EID C3h
+#     F16    command s0, never answered
+#     F17/F18 Abort s0, Get State s0
+#     F19/F20 ok (CPAS 01b), ok
+#     F21/F22 command s0; answered: F16 was aborted, not left unanswered
+#   F23-F29  replay_answered_last, EID C4h
+#     F23/F24 command s0; answered
+#     F25/F26 Replay s0, Get State s0
+#     F27/F28 ok to F26, then ok to F25 (RR set)
+#     F29    F24 again: the replay
+#   F30-F41  one_after_another, EID C5h: each primitive is answered before the
+#            next is sent, and both replays come at the end
+#     F30-F33 command s0, command s1; both answered
+#     F34/F35 Replay s0; ok, RR set
+#     F36/F37 Replay s1; ok, RR set
+#     F38/F39 Get State s0; ok
+#     F40/F41 F31 again, F33 again: the replays
+#   F42-F53  all_at_once, EID C6h
+#     F42-F45 command s0, command s1; both answered
+#     F46-F48 Replay s0, Replay s1, Get State s0
+#     F49-F51 ok to each, RR set in F49 and F50
+#     F52/F53 F45 again, F43 again: the replays
+#   F54-F61  abort_ends_replay, EID C7h
+#     F54/F55 command s0; answered
+#     F56/F57 Replay s0, Abort s0
+#     F58    ok to F57: nothing is replayed any more
+#     F59    command s0 on tag 2
+#     F60    ok to F56, RR set, on its way since before the Abort
+#     F61    F59's response, not a replay
+#   F62-F68  abort_answered_last, EID C8h
+#     F62    command s0, never answered
+#     F63/F64 Abort s0, Replay s0
+#     F65/F66 ok to F64 (RR clear), then ok to F63 (CPAS 01b)
+#     F67/F68 command s0; answered: F62 was aborted
+#   F69-F75  command_to_other_slot, EID C9h
+#     F69/F70 command s0; answered
+#     F71/F72 Replay s0; ok, RR set
+#     F73    command s1 on tag 2
+#     F74    F70 again: the replay
+#     F75    F73's response on tag 2
+#   F76-F81  second_replay, EID CAh: Read NVMe-MI Data Structure, whose
+#            response takes two packets
+#     F76/F77 command s0; answered
+#     F78/F79 Replay s0, RRO 0; ok, RR set
+#     F80    Replay s0, RRO 1; its response is not in the capture
+#     F81    F77 from its second packet on: not F78's whole replay
+#   F82-F87  wrong_csi, EID CBh
+#     F82/F83 Get State s0 (TAG 01h), s1 (TAG 02h)
+#     F84    ok s0, but with TAG 02h: F83's
+#     F85    ok s0 with TAG 01h: F82's
+#     F86/F87 Get State s1; Invalid Command Size, but s0: F86's
+#   F88-F91  unable_to_abort, EID CCh
+#     F88/F89 Abort s0, s1
+#     F90/F91 Unable to Abort s0, s1
+#   F92-F99  null_destination, EID CDh, tag 3
+#     F92/F93 Get State s1; ok
+#     F94    Get State s0 to the Null Destination EID
+#     F95    Get State s1
+#     F96/F97 ok s0, ok s1
+#     F98    Get State s1 to the Null Destination EID
+#     F99    ok, but s0: F98's
+#   F100-F107 command_before_success, EID CEh
+#     F100/F101 command s0; answered
+#     F102/F103 Replay s0, Get State s0
+#     F104   command s0 on tag 2: no more wait for the replay
+#     F105   ok to F102, RR set
+#     F106   ok to F103
+#     F107   F104's response, not a replay
+#   F108-F113 replay_before_success, EID CFh: as second_replay, but F111 is
+#            sent before F110 is answered
+#     F108/F109 command s0; answered
+#     F110/F111 Replay s0, RRO 0, then RRO 1
+#     F112   ok to F110, RR set; F111's response is not in the capture
+#     F113   F109 from its second packet on: not F110's whole replay
+#   F114-F120 replays_answered_last_first, EID D0h
+#     F114/F115 command s0; answered
+#     F116/F117 Replay s0, Replay s0
+#     F118/F119 ok to F117, then ok to F116, RR set in both
+#     F120   F115 again: F117's replay
+#
+# From here on, what a response can be told by leaves two requests, or just not.
+#
+#   F121-F124 one_slot_same_tag, EID D1h: both have TAG 07h
+#     F121/F122 Get State s0, s0
+#     F123   ok s0: F122's, or F121's
+#     F124   ok s0
+#   F125-F128 error_two_open, EID D2h
+#     F125/F126 Abort s0, Get State s0
+#     F127   Invalid Command Size, which has no TAG: F126's, or F125's
+#     F128   ok to F125
+#   F129-F134 error_one_open, EID D3h
+#     F129-F131 Abort s0, Get State s0, Get State s1
+#     F132   ok to F130
+#     F133   Invalid Command Size s0: only F129 is left there
+#     F134   ok to F131
+#   F135-F139 two_aborts, EID D4h
+#     F135-F137 Abort s0, Abort s0, Get State s0
+#     F138   Unable to Abort: F136's, or F135's
+#     F139   ok to F137
+#   F140-F145 command_before_replay, EID D5h
+#     F140/F141 command s0; answered
+#     F142/F143 Replay s0, then a command s0 on tag 2
+#     F144   ok to F142, RR set
+#     F145   F143's response, or the replay
+#   F146-F151 command_after_success, EID D6h: as before, but the ok comes first
+#     F148/F149 Replay s0; ok, RR set
+#     F150/F151 command s0 on tag 2; its response, or the replay
+#   F152-F157 other_length, EID D7h: as before, but F153 is longer than F157, so
+#            F157 is no replay
+#   F158-F163 other_part, EID D8h: as F152-F157, but the Replay asks for the
+#            second packet on, whose MIC would not match, so F163 is no replay
+#   F164-F171 abort_discards_replay, EID D9h
+#     F164-F167 command s0; answered; Replay s0; ok, RR set
+#     F168   Abort s0 on tag 3
+#     F169   command s0 on tag 2
+#     F170   ok to F168: no replay any more
+#     F171   F169's response
+#   F172-F178 command_answered_first, EID DAh
+#     F172/F173 command s0; answered
+#     F174/F175 Replay s0, then a command s0 on tag 2
+#     F176   F175's response: before the ok to F174, so not the replay
+#     F177   ok to F174, RR set
+#     F178   F173 again: the replay
+#   F179-F181 bad_mic_last, EID DBh: both have TAG 07h
+#     F179/F180 Abort s0, Get State s0 with a bad MIC, which is discarded
+#     F181   ok: F179's
+#   F182-F187 bad_mic_command, EID DCh
+#     F182/F183 command s0; answered
+#     F184/F185 Replay s0, then a command s0 on tag 2 with a bad MIC
+#     F186   ok to F184, RR set
+#     F187   F183 again: the replay
+#   F188-F194 part_then_response, EID DDh: Read NVMe-MI Data Structure, whose
+#            response takes two packets
+#     F188/F189 command s0; answered
+#     F190/F191 Replay s0, RRO 1, then an NSHSP command s0 on tag 2
+#     F192   ok to F190, RR set
+#     F193   F189 from its second packet on: the replay
+#     F194   F191's response, told by its own good MIC
+#   F195-F201 response_then_part, EID DEh: the same, but F200 is the response
+#            and F201 the replay
+#   F202-F208 damaged_replay, EID DFh
+#     F202-F205 command s0; answered; Replay s0; ok, RR set
+#     F206   F203 again, with a bad MIC: the replay, damaged
+#     F207/F208 command s0 on tag 2; its response, as the replay is over
+#   F209-F215 mpr_to_command, EID E0h, to slot 1
+#     F209-F212 command s1; answered, but captured without the MIC; Replay s1;
+#            ok, RR set
+#     F213   command s1 on tag 2
+#     F214   More Processing Required, unlike F210, so not the replay
+#     F215   F213's response, as F214 says that the command is processed
+#   F216-F222 mpr_replayed, EID E1h, to slot 1
+#     F216/F217 command s1; More Processing Required
+#     F218/F219 Replay s1; ok, RR set
+#     F220   command s1 on tag 2; leaves F216 unanswered
+#     F221   More Processing Required: F220's, or the replay
+#     F222   F220's response
+#   F223-F229 other_type, EID E2h
+#     F223-F225 command s0; answered; Replay s0
+#     F226   Get Features (NVMe Admin Command) s0 on tag 2
+#     F227   ok to F225, RR set
+#     F228   F224 again: the replay, as its NMIMT is not F226's
+#     F229   F226's response
+#
+# A whole replay has the original's MIC (section 4.2.1.5).  "hot" is an NSHSP
+# response with another CTEMP, so of the same length but with another MIC.
+#
+#   F230-F235 other_mic, EID E3h
+#     F230-F233 command s0; answered; Replay s0; ok, RR set
+#     F234/F235 command s0 on tag 2; hot: not the replay
+#   F236-F241 damaged_original, EID E4h: the same, but F237 has a bad MIC, which
+#            proves nothing: F241 may be the replay
+#   F242-F247 cut_original, EID E5h: the same, but F243 is captured without its MIC
+#   F248-F253 cut_response, EID E6h: the same, but F253 is captured without its MIC
+#   F254-F258 no_original, EID E7h
+#     F254/F255 command s0, its response not in the capture; Replay s0
+#     F256/F257 command s0 on tag 2; ok to F255, RR set
+#     F258   hot: F256's, or the replay
+#   F259-F263 other_command, EID E8h: a later command and its response are not in
+#            the capture
+#     F259-F262 command s0; answered; Replay s0; ok, RR set
+#     F263   hot: the replay, but not F260 again
+#   F264-F268 damaged_original_replayed, EID E9h: the same, but F265 has a bad MIC,
+#            so F268 may well be F264's
+#   F269-F273 cut_original_replayed, EID EAh: the same, but F270 is captured
+#            without its MIC
+#   F274-F278 mpr_new_time, EID EBh, to slot 1
+#     F274-F277 command s1; More Processing Required; Replay s1; ok, RR set
+#     F278   F275 again, but with a new time (section 4.2.1.5), so another MIC
+#   F279-F284 cut_other_length, EID ECh: as F152-F157, but F280 is captured without
+#            its MIC; the length is enough
+
+BASE_TS_CP_SLOTS_US = 1739000000 * 1_000_000
+
+def build_cp_slots_pcapng(output_path):
+    mi, cp = NVME_MI_TYPE_MI, NVME_MI_TYPE_CONTROL
+    abort, state, replay = CP_OPC_ABORT, CP_OPC_GET_STATE, CP_OPC_REPLAY
+    pairs = _nshsp_pair(), _cfg_get_pair()      # by Command Slot
+    packets = []
+
+    def cmd(eid, csi=0, tag=None):
+        packets.append(make_packet(True, mi, csi, pairs[csi][0], bmc_eid=eid,
+                                   tag=csi if tag is None else tag))
+
+    def rsp(eid, csi=0, tag=None):
+        packets.append(make_packet(False, mi, csi, pairs[csi][1], bmc_eid=eid,
+                                   tag=csi if tag is None else tag))
+
+    def prim(eid, opcode, ctl_tag, csi=0, tag=2, rro=0):
+        packets.append(make_packet(True, cp, csi,
+                                   cp_request_payload(opcode, tag=ctl_tag, cpsp=rro),
+                                   bmc_eid=eid, tag=tag))
+
+    def ok(eid, ctl_tag, cpsr=0, csi=0, tag=2, status=STATUS_SUCCESS):
+        packets.append(make_packet(False, cp, csi,
+                                   cp_response_payload(status, tag=ctl_tag, cpsr=cpsr),
+                                   bmc_eid=eid, tag=tag))
+
+    prim(0xC0, state, 7, csi=0)
+    prim(0xC0, state, 7, csi=1)
+    ok(0xC0, 7, csi=0)
+    ok(0xC0, 7, cpsr=2, csi=1)
+
+    prim(0xC1, abort, 1, csi=0)
+    prim(0xC1, state, 2, csi=1)
+    ok(0xC1, 0, csi=0, status=0x05)
+    ok(0xC1, 2, csi=1)
+
+    cmd(0xC2)
+    rsp(0xC2)
+    prim(0xC2, replay, 1, csi=0)
+    prim(0xC2, state, 2, csi=1)
+    ok(0xC2, 1, cpsr=1, csi=0)
+    ok(0xC2, 2, csi=1)
+    rsp(0xC2, tag=2)
+
+    cmd(0xC3)
+    prim(0xC3, abort, 1)
+    prim(0xC3, state, 2)
+    ok(0xC3, 1, cpsr=1)
+    ok(0xC3, 2)
+    cmd(0xC3)
+    rsp(0xC3)
+
+    cmd(0xC4)
+    rsp(0xC4)
+    prim(0xC4, replay, 1)
+    prim(0xC4, state, 2)
+    ok(0xC4, 2)
+    ok(0xC4, 1, cpsr=1)
+    rsp(0xC4, tag=2)
+
+    for eid in (0xC5, 0xC6):
+        for csi in (0, 1):
+            cmd(eid, csi)
+            rsp(eid, csi)
+        steps = ((replay, 1, 1, 0), (replay, 2, 1, 1), (state, 3, 0, 0))
+        if eid == 0xC5:
+            for opcode, ctl_tag, cpsr, csi in steps:
+                prim(eid, opcode, ctl_tag, csi)
+                ok(eid, ctl_tag, cpsr, csi)
+        else:
+            for opcode, ctl_tag, _, csi in steps:
+                prim(eid, opcode, ctl_tag, csi)
+            for _, ctl_tag, cpsr, csi in steps:
+                ok(eid, ctl_tag, cpsr, csi)
+        for csi in (0, 1) if eid == 0xC5 else (1, 0):
+            rsp(eid, csi, tag=2)
+
+    cmd(0xC7)
+    rsp(0xC7)
+    prim(0xC7, replay, 1)
+    prim(0xC7, abort, 2)
+    ok(0xC7, 2)
+    cmd(0xC7, tag=2)
+    ok(0xC7, 1, cpsr=1)
+    rsp(0xC7, tag=2)
+
+    cmd(0xC8)
+    prim(0xC8, abort, 1)
+    prim(0xC8, replay, 2)
+    ok(0xC8, 2)
+    ok(0xC8, 1, cpsr=1)
+    cmd(0xC8)
+    rsp(0xC8)
+
+    cmd(0xC9)
+    rsp(0xC9)
+    prim(0xC9, replay, 1)
+    ok(0xC9, 1, cpsr=1)
+    cmd(0xC9, csi=1, tag=2)
+    rsp(0xC9, tag=2)
+    rsp(0xC9, csi=1, tag=2)
+
+    data = mi_struct_ctrl_list(list(range(1, 41)))
+    read_req = mi_request_payload(0x00, cdw0=mi_struct_nmd0(0x02))
+    read_rsp = mi_response_payload_with_data(STATUS_SUCCESS, data, nmresp=len(data))
+    whole = nvme_mi_message(mi, 0, True, read_rsp)
+
+    def read_answered(eid):
+        packets.append(make_packet(True, mi, 0, read_req, bmc_eid=eid))
+        packets.append(make_packet(False, mi, 0, read_rsp, bmc_eid=eid))
+
+    def second_packet_on(eid):
+        packets.append(make_packet(False, mi, 0, whole[64:-4], bmc_eid=eid, tag=2,
+                                   mic=struct.unpack('<I', whole[-4:])[0]))
+
+    read_answered(0xCA)
+    prim(0xCA, replay, 1)
+    ok(0xCA, 1, cpsr=1)
+    prim(0xCA, replay, 2, rro=1)
+    second_packet_on(0xCA)
+
+    prim(0xCB, state, 1, csi=0)
+    prim(0xCB, state, 2, csi=1)
+    ok(0xCB, 2, csi=0)
+    ok(0xCB, 1, csi=0)
+    prim(0xCB, state, 3, csi=1)
+    ok(0xCB, 0, csi=0, status=0x05)
+
+    for csi in (0, 1):
+        prim(0xCC, abort, 1 + csi, csi=csi)
+    for csi in (0, 1):
+        ok(0xCC, 0, csi=csi, status=STATUS_UNABLE_TO_ABORT)
+
+    def null_state(ctl_tag, csi):
+        packets.append(make_packet(True, cp, csi, cp_request_payload(state, tag=ctl_tag),
+                                   bmc_eid=0, tag=3))
+
+    prim(0xCD, state, 1, csi=1, tag=3)
+    ok(0xCD, 1, csi=1, tag=3)
+    null_state(2, csi=0)
+    prim(0xCD, state, 3, csi=1, tag=3)
+    ok(0xCD, 2, csi=0, tag=3)
+    ok(0xCD, 3, csi=1, tag=3)
+    null_state(4, csi=1)
+    ok(0xCD, 4, csi=0, tag=3)
+
+    cmd(0xCE)
+    rsp(0xCE)
+    prim(0xCE, replay, 1)
+    prim(0xCE, state, 2)
+    cmd(0xCE, tag=2)
+    ok(0xCE, 1, cpsr=1)
+    ok(0xCE, 2)
+    rsp(0xCE, tag=2)
+
+    read_answered(0xCF)
+    prim(0xCF, replay, 1)
+    prim(0xCF, replay, 2, rro=1)
+    ok(0xCF, 1, cpsr=1)
+    second_packet_on(0xCF)
+
+    cmd(0xD0)
+    rsp(0xD0)
+    prim(0xD0, replay, 1)
+    prim(0xD0, replay, 2)
+    ok(0xD0, 2, cpsr=1)
+    ok(0xD0, 1, cpsr=1)
+    rsp(0xD0, tag=2)
+
+    prim(0xD1, state, 7)
+    prim(0xD1, state, 7)
+    ok(0xD1, 7)
+    ok(0xD1, 7)
+
+    prim(0xD2, abort, 1)
+    prim(0xD2, state, 2)
+    ok(0xD2, 0, status=0x05)
+    ok(0xD2, 1)
+
+    prim(0xD3, abort, 1)
+    prim(0xD3, state, 2)
+    prim(0xD3, state, 3, csi=1)
+    ok(0xD3, 2)
+    ok(0xD3, 0, status=0x05)
+    ok(0xD3, 3, csi=1)
+
+    prim(0xD4, abort, 1)
+    prim(0xD4, abort, 2)
+    prim(0xD4, state, 3)
+    ok(0xD4, 0, status=STATUS_UNABLE_TO_ABORT)
+    ok(0xD4, 3)
+
+    cmd(0xD5)
+    rsp(0xD5)
+    prim(0xD5, replay, 1)
+    cmd(0xD5, tag=2)
+    ok(0xD5, 1, cpsr=1)
+    rsp(0xD5, tag=2)
+
+    for eid, rro in ((0xD6, 0), (0xD7, 0), (0xD8, 1)):
+        if eid == 0xD6:
+            cmd(eid)
+            rsp(eid)
+        else:
+            read_answered(eid)
+        prim(eid, replay, 1, rro=rro)
+        ok(eid, 1, cpsr=1)
+        cmd(eid, tag=2)
+        rsp(eid, tag=2)
+
+    cmd(0xD9)
+    rsp(0xD9)
+    prim(0xD9, replay, 1)
+    ok(0xD9, 1, cpsr=1)
+    prim(0xD9, abort, 2, tag=3)
+    cmd(0xD9, tag=2)
+    ok(0xD9, 2, tag=3)
+    rsp(0xD9, tag=2)
+
+    cmd(0xDA)
+    rsp(0xDA)
+    prim(0xDA, replay, 1)
+    cmd(0xDA, tag=2)
+    rsp(0xDA, tag=2)
+    ok(0xDA, 1, cpsr=1)
+    rsp(0xDA, tag=2)
+
+    prim(0xDB, abort, 7)
+    packets.append(make_packet(True, cp, 0, cp_request_payload(state, tag=7),
+                               bmc_eid=0xDB, tag=2, mic=0xDEADBEEF))
+    ok(0xDB, 7)
+
+    cmd(0xDC)
+    rsp(0xDC)
+    prim(0xDC, replay, 1)
+    packets.append(make_packet(True, mi, 0, pairs[0][0], bmc_eid=0xDC, tag=2,
+                               mic=0xDEADBEEF))
+    ok(0xDC, 1, cpsr=1)
+    rsp(0xDC, tag=2)
+
+    for eid in (0xDD, 0xDE):
+        read_answered(eid)
+        prim(eid, replay, 1, rro=1)
+        cmd(eid, tag=2)
+        ok(eid, 1, cpsr=1)
+        if eid == 0xDD:
+            second_packet_on(eid)
+            rsp(eid, tag=2)
+        else:
+            rsp(eid, tag=2)
+            second_packet_on(eid)
+
+    cmd(0xDF)
+    rsp(0xDF)
+    prim(0xDF, replay, 1)
+    ok(0xDF, 1, cpsr=1)
+    packets.append(make_packet(False, mi, 0, pairs[0][1], bmc_eid=0xDF, tag=2,
+                               mic=0xDEADBEEF))
+    cmd(0xDF, tag=2)
+    rsp(0xDF, tag=2)
+
+    def mpr(eid, tag):
+        packets.append(make_packet(False, mi, 1, mi_response_payload(0x01, nmresp=5),
+                                   bmc_eid=eid, tag=tag))
+
+    for eid in (0xE0, 0xE1):
+        cmd(eid, csi=1)
+        if eid == 0xE0:
+            packet = make_packet(False, mi, 1, pairs[1][1], bmc_eid=eid, tag=1)
+            packets.append((packet[:-4], len(packet)))
+        else:
+            mpr(eid, tag=1)
+        prim(eid, replay, 1, csi=1)
+        ok(eid, 1, cpsr=1, csi=1)
+        cmd(eid, csi=1, tag=2)
+        mpr(eid, tag=2)
+        rsp(eid, csi=1, tag=2)
+
+    cmd(0xE2)
+    rsp(0xE2)
+    prim(0xE2, replay, 1)
+    packets.append(make_packet(True, NVME_MI_TYPE_ADMIN, 0,
+                               admin_request_payload(0x0A, cns=0x07, flags=0, dlen=0),
+                               bmc_eid=0xE2, tag=2))
+    ok(0xE2, 1, cpsr=1)
+    rsp(0xE2, tag=2)
+    packets.append(make_packet(False, NVME_MI_TYPE_ADMIN, 0,
+                               admin_response_payload(STATUS_SUCCESS), bmc_eid=0xE2, tag=2))
+
+    hot = pairs[0][1][:6] + bytes([70]) + pairs[0][1][7:]
+
+    def answer(eid, tag=0, body=pairs[0][1], mic=None, cut=False):
+        packet = make_packet(False, mi, 0, body, bmc_eid=eid, tag=tag, mic=mic)
+        packets.append((packet[:-4], len(packet)) if cut else packet)
+
+    damaged, uncaptured = {'mic': 0xDEADBEEF}, {'cut': True}
+    for eid, original, last in ((0xE3, {}, {}), (0xE4, damaged, {}),
+                                (0xE5, uncaptured, {}), (0xE6, {}, uncaptured)):
+        cmd(eid)
+        answer(eid, **original)
+        prim(eid, replay, 1)
+        ok(eid, 1, cpsr=1)
+        cmd(eid, tag=2)
+        answer(eid, tag=2, body=hot, **last)
+
+    cmd(0xE7)
+    prim(0xE7, replay, 1)
+    cmd(0xE7, tag=2)
+    ok(0xE7, 1, cpsr=1)
+    answer(0xE7, tag=2, body=hot)
+
+    for eid, original in ((0xE8, {}), (0xE9, damaged), (0xEA, uncaptured)):
+        cmd(eid)
+        answer(eid, **original)
+        prim(eid, replay, 1)
+        ok(eid, 1, cpsr=1)
+        answer(eid, tag=2, body=hot)
+
+    cmd(0xEB, csi=1)
+    mpr(0xEB, tag=1)
+    prim(0xEB, replay, 1, csi=1)
+    ok(0xEB, 1, cpsr=1, csi=1)
+    packets.append(make_packet(False, mi, 1, mi_response_payload(0x01, nmresp=3 << 8),
+                               bmc_eid=0xEB, tag=2))
+
+    packets.append(make_packet(True, mi, 0, read_req, bmc_eid=0xEC))
+    answer(0xEC, body=read_rsp, cut=True)
+    prim(0xEC, replay, 1)
+    ok(0xEC, 1, cpsr=1)
+    cmd(0xEC, tag=2)
+    answer(0xEC, tag=2)
+
+    assert len(packets) == 284, len(packets)
+    write_pcapng(output_path, packets, BASE_TS_CP_SLOTS_US)
+
+
+
 BASE_TS_RESERVED_TYPE_US = 1709292000 * 1_000_000
 
 def build_reserved_type_pcapng(output_path):
@@ -2149,7 +2841,7 @@ def build_reserved_type_pcapng(output_path):
 
 
 def build_nmimt_error_pcapng(output_path):
-    """Reserved-NMIMT error responses (MI 2.1 3.1.1, 4.1.2, Figs 28-32)."""
+    """Reserved-NMIMT error responses (MI 2.2 3.1.1, 4.1.2, Figs 28-32)."""
     invalid = b'\xAA' * 4
     pel_nmimt = bytes.fromhex('04 03 01 00')  # byte 1, bit 3
     reply = make_packet(False, NVME_MI_TYPE_RESERVED, 0, pel_nmimt, tag=1)
@@ -2202,14 +2894,8 @@ def build_nmimt_error_pcapng(output_path):
 # nvme-mi-admin-identify.pcapng — Admin Identify response payload decode
 # ---------------------------------------------------------------------------
 #
-# Paired Identify request/response exchanges exercising the inline response-data
-# decode shared with packet-nvme.c (dissect_nvme_data_response()).  The response
-# carries the 16-byte status + CQE block followed by the Identify data structure
-# at offset 16, byte-for-byte the structure the NVMe transports return.  Each
-# request opens the CSI=0 command slot and its response closes it before the
-# next pair, so every response recovers its request's opcode + CNS + DOFF from
-# body_ctx.  Request and response share an MCTP tag (TO bit distinguishes
-# direction).
+# The response has 16 bytes of status and CQE, then the Identify data structure
+# at offset 16.
 #
 #   F1/F2   Identify Controller (CNS 01h)        -> VID/SSVID/SN/MN/CNTLID
 #   F3/F4   Identify Namespace (CNS 00h)         -> NSZE/NCAP + bytes 103:31
@@ -2223,12 +2909,8 @@ def identify_ctrl_data(vid=0x144d, ssvid=0x1014, sn="SERIAL01234567890123",
                        vwci=0):
     """Partial Identify Controller data structure (NVMe Base 2.3 Fig 328).
 
-    Every field below carries a distinct non-zero value so that a decoder
-    reading at the wrong offset reports a visibly wrong number rather than a
-    plausible zero.  The genuinely-Reserved runs are deliberately left as
-    zeroes, so a Reserved item that is one byte too long picks up a neighbour's
-    non-zero value and the length assertions in suite_dissection_nvme_mi.py
-    catch it.
+    Every field has a distinct non-zero value and the Reserved runs are zero,
+    so a wrong offset or length shows.
     """
     buf = bytearray(total)
     struct.pack_into('<H', buf, 0, vid)
@@ -2294,14 +2976,9 @@ def identify_ns_data(nsze=0x100000, ncap=0x80000, nlbaf=2, nulbaf=47,
                      total=4096):
     """Partial Identify Namespace data structure (NVM Command Set 1.2 Fig 114).
 
-    Every field in bytes 103:31 carries a distinct non-zero value so a
-    decoder reading at the wrong offset reports a visibly wrong number rather
-    than a plausible zero; the three genuinely-Reserved runs (83, 91:88 and 98:96) stay zero-filled, so their
-    lengths are pinned separately in suite_dissection_nvme_mi.py.
-
-    The buffer is filled to byte 383 -- the end of the LBA Format region -- and
-    then truncated to `total`, so a caller modelling a DLEN-truncated transfer
-    (total < 384) still gets the real structure's leading bytes.
+    Every field in bytes 103:31 has a distinct non-zero value; the Reserved
+    runs (83, 91:88 and 98:96) are zero. The structure is cut to `total`, as
+    DLEN does.
     """
     buf = bytearray(max(total, 384))
     struct.pack_into('<Q', buf, 0, nsze)
@@ -2476,13 +3153,9 @@ packets_admin_identify = [
                 admin_request_payload(0x06, ctrl_id=0x0007, cns=0x00, dlen=64), tag=6),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(identify_ns_data(total=64)), tag=6),
-    # F15/F16 Identify Controller (CNS 01h) with the four BASE_CUSTOM-formatted
-    # latency/atomicity fields non-zero (identify_ctrl_data() leaves all four
-    # at 0), so the plural branches of add_ctrl_rtd3() and add_ctrl_lblocks()
-    # run.  Distinct values so a formatter reading the wrong field is visible:
-    #   RTD3R 87:84 = 1500000, RTD3E 91:88 = 2500000 (Base 2.3 Figure 328,
-    #   microseconds), AWUN 527:526 = 1, AWUPF 529:528 = 3 (0's based, so they
-    #   render as 2 and 4 logical blocks).
+    # F15/F16 Identify Controller (CNS 01h; NVMe Base 2.3 Figure 328): RTD3R
+    # 87:84 = 1500000 and RTD3E 91:88 = 2500000 (microseconds), AWUN 527:526 =
+    # 1 and AWUPF 529:528 = 3 (0's based: 2 and 4 logical blocks).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(0x06, ctrl_id=0x0007, cns=0x01), tag=7),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
@@ -2498,13 +3171,9 @@ packets_admin_identify = [
                                       cdw11=0x02000000, dlen=4), tag=8),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(bytes(4)), tag=8),
-    # Identify Namespace (CNS 00h) claiming more LBA Formats than exist.
-    # NLBAF is 0's based, so nlbaf=63 means 64 shared-attribute formats, and
-    # nulbaf=10 adds ten more: 74 in total, where NVM Command Set 1.2 section
-    # 5.5 caps the 383:128 region at 64 entries.  The count is impossible on
-    # its own terms rather than merely unseen -- no transfer window can make it
-    # legitimate -- so it is reported rather than silently clamped, while the
-    # 64 formats that do fit still decode.
+    # Identify Namespace (CNS 00h) with nlbaf=63 (0's based, so 64 formats) and
+    # nulbaf=10: 74 LBA Formats, where the 383:128 region holds 64 (NVM Command
+    # Set 1.2 section 5.5). The count is flagged and 64 formats decode.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(0x06, ctrl_id=0x0007, cns=0x00), tag=9),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
@@ -2551,21 +3220,13 @@ def build_admin_identify_pcapng(output_path):
 # nvme-mi-admin-logpage.pcapng — Admin Get Log Page response payload decode
 # ---------------------------------------------------------------------------
 #
-# Paired Get Log Page (opcode 02h) request/response exchanges.  The MI admin
-# response routes the inline data (offset 16 onward) through the shared
-# packet-nvme.c dissect_nvme_data_response(), which dispatches on the LID the
-# request SQE carried (CDW10, recovered from body_ctx) to the per-log-page
-# decoder.  These three pages are the ones OOB BMC management polls most and
-# that fit the smallest MCTP MTU without windowing (LPO = 0, DOFF = 0):
+# The inline data starts at offset 16 of the response, and the LID of the
+# request selects its decoder.
 #
 #   F1/F2  SMART / Health Information (LID 02h)  -> composite temp, % used, spare
 #   F3/F4  Firmware Slot Information (LID 03h)   -> active slot + slot-1 revision
 #   F5/F6  Error Information (LID 01h)           -> error count, SQID, command ID
 #   F7/F8  Supported Log Pages (LID 00h)         -> per-LID LSUPP/IOS/LIDSP
-#
-# The request reuses admin_request_payload(): the cns argument is CDW10, whose
-# low byte is the Log Page Identifier (dissect_nvme_get_logpage_cmd reads LID
-# from offset 40), so cns=LID selects the page.
 
 NVME_AQ_OPC_GET_LOG_PAGE = 0x02
 
@@ -2577,13 +3238,10 @@ def smart_data(ct=320, asc=100, ast=10, pu=5, poh=12345, total=512, cw=0x00,
                dur=0, duw=0, olec=0, ipm=0):
     """Partial SMART / Health Information log page (NVMe Base 2.3 Fig 210).
 
-    dur/duw are the raw wire values of Data Units Read (bytes 47:32) and Data
-    Units Written (bytes 63:48).  Both count 512-byte data units *in thousands*
-    and are rounded up, so the byte total each implies is value * 512,000.
-
-    olec is Operational Lifetime Energy Consumed (bytes 239:232, watt-hours)
-    and ipm is Interval Power Measurement (bytes 243:240); Reserved starts
-    at 244."""
+    dur/duw are the raw values of Data Units Read (bytes 47:32) and Data Units
+    Written (bytes 63:48), in thousands of 512-byte units.  olec is Operational
+    Lifetime Energy Consumed (bytes 239:232, watt-hours) and ipm Interval Power
+    Measurement (bytes 243:240)."""
     buf = bytearray(total)
     buf[0] = cw                            # 00 Critical Warning (Fig 210)
     struct.pack_into('<H', buf, 1, ct)     # Composite Temperature (Kelvin)
@@ -2616,15 +3274,11 @@ def error_info_data(errcnt=42, sqid=3, cid=0x00ab, vsia=0x81, trtype=0x03,
                     csi=0x02, opc=0x09, csinfo=0x1122334455667788, ttsi=0x1234,
                     lpver=0x01, total=128, pel=0x0000, sts=0x0000):
     """Error Information log: the decoded first 64-byte entry (NVMe Base 2.3
-    Fig 209) plus a second entry, so an entry-1 field that overruns byte 63 is
-    visible.  Every field carries a distinct non-zero value, and the second
-    entry is filled with 0xEE, so an off-by-one offset shows up as a wrong
-    number rather than a plausible zero.
+    Fig 209), every field with a distinct non-zero value, plus a second entry of
+    0xEE, so an entry-1 field that overruns byte 63 is visible.
 
-    Parameters use the spec's abbreviations, which do NOT line up with the
-    display filter names: byte 30 CSI (Command Set Indicator) is filter
-    .cmdset, and byte 32 CSINFO (Command Specific Information) is filter .csi
-    -- the latter was registered upstream in 2021 and cannot be reassigned."""
+    Byte 30 CSI (Command Set Indicator) is filter .cmdset, and byte 32 CSINFO
+    (Command Specific Information) is filter .csi."""
     buf = bytearray(b'\xee' * total)
     buf[0:64] = bytes(64)
     struct.pack_into('<Q', buf, 0, errcnt)   # 07:00 Error Count
@@ -2643,16 +3297,9 @@ def error_info_data(errcnt=42, sqid=3, cid=0x00ab, vsia=0x81, trtype=0x03,
     buf[63] = lpver                          # 63    Log Page Version
     return bytes(buf)
 
-# The Error Information log page is a list, not a single entry: NVMe Base 2.3
-# section 5.2.12.1.2, "The log page is a set of 64-byte entries; the maximum
-# number of entries supported is indicated in the ELPE field in the Identify
-# Controller data structure (refer to Figure 328)".  ELPE is a one-byte 0's
-# based value at byte 262, so a page holds at most 256 entries.
-#
-# Every entry below carries a different Error Count, Submission Queue ID,
-# Command ID, Opcode and Command Specific Information: identical entries would
-# hide a wrong stride and a wrong entry boundary alike, since both would still
-# render the same numbers.
+# The Error Information log page is a set of 64-byte entries, at most 256 (NVMe
+# Base 2.3 section 5.2.12.1.2). Every entry is different, so a wrong stride or
+# entry boundary shows.
 #   (Error Count, SQID, CID, Opcode, Command Specific Information)
 ERRINF_LIST_ENTRIES = (
     (0xAA01, 0x0101, 0x0011, 0x21, 0x1000000000000001),
@@ -2694,21 +3341,10 @@ def egroup_data(cw=0x0c, egfeat=0x01, avsp=100, avspt=10, pused=7, did=0x1234,
                 dur=0, duw=0, muw=0, total=512):
     """Endurance Group Information log page (NVMe Base 2.3 Fig 222).
 
-    Critical Warning deliberately clears bit 0 (EGASB) while Endurance Group
-    Features sets bit 0 (EGRMEDIA), so reading EGRMEDIA one byte early would
-    report '0' instead of '1'.
-
-    TEGCAP (175:160) and UEGCAP (191:176) are 16-byte byte-counts; only the
-    low 8 bytes are set.  Their values are distinct byte patterns with no
-    repeated or zero bytes, so a swapped or shifted offset renders a visibly
-    different hex string rather than another plausible capacity.
-
-    DUR (63:48), DUW (79:64) and MUW (95:80) default to 0h, which Figure 222
-    defines as "the controller does not report" -- not a measurement of zero.
-    All three are reported in billions of *bytes* ("a value of 1 corresponds
-    to 1,000,000,000 bytes read"), unlike SMART's same-named fields, which
-    count thousands of 512-byte units.  MUW carries that sentence word for
-    word, so it must render exactly as its two siblings do."""
+    Critical Warning clears bit 0 (EGASB) while Endurance Group Features sets
+    bit 0 (EGRMEDIA), so the two bytes cannot be confused.  TEGCAP (175:160) and
+    UEGCAP (191:176) count bytes.  DUR (63:48), DUW (79:64) and MUW (95:80)
+    count billions of bytes, unlike SMART's, and 0h is "does not report"."""
     buf = bytearray(total)
     buf[0] = cw                              # 00    Endurance Group Critical Warning
     buf[1] = egfeat                          # 01    Endurance Group Features
@@ -2727,32 +3363,19 @@ def egroup_data(cw=0x0c, egfeat=0x01, avsp=100, avspt=10, pused=7, did=0x1234,
 def cmd_feat_lockdown_data(ss, cs=0, cfil=(0x02, 0x04, 0x06)):
     """Command and Feature Lockdown log page (NVMe Base 2.3 Fig 271).
 
-    CFILA byte 0 carries Scope Selected in bits 3:0 and Contents Selected in
-    bits 5:4, byte 3 is the list length, and the Command and Feature Identifier
-    List follows.  Figure 271 makes the list's contents depend on Scope, so the
-    same byte names an Admin opcode under Scope 0h and a Set Features Feature
-    Identifier under Scope 2h.
-
-    The default list is chosen so every byte resolves to a *different* name in
-    the two tables -- 02h is Get Log Page or Power Management, 04h is Delete CQ
-    or Temperature Threshold, 06h is Identify or Volatile Write Cache -- so a
-    decoder that ignores Scope, or reads it from the wrong place, cannot
-    produce the expected strings by coincidence."""
+    CFILA byte 0 is Scope Selected (3:0) and Contents Selected (5:4), byte 3 the
+    list length, and the Command and Feature Identifier List follows.  Scope says
+    what the list holds; every byte of the default list has a different name as
+    an Admin opcode and as a Feature Identifier."""
     return bytes([(cs & 0x3) << 4 | (ss & 0xf), 0x00, 0x00, len(cfil)]) + bytes(cfil)
 
 
 def pred_lat_data(status=0x01, etype=0xC000, total=512):
     """Predictable Latency Per NVM Set log page (NVMe Base 2.3 Fig 224).
 
-    Figure 224 has no NVM Set Identifier field: the set this page describes is
-    named only by the Log Specific Identifier of the request (Fig 223), so this
-    fixture exists to pin that the label comes from the request.
-
-    status = 01h -> PLMW 001b (Deterministic Window).  etype = C000h sets both
-    DEAT (bit 15) and MVEAT (bit 14), the two highest bits, so an Event Type
-    mask that is one bit short drops a set bit rather than silently agreeing.
-    The five 8-byte estimates use distinct byte patterns with no repeated or
-    zero bytes, so a shifted offset renders a visibly different value."""
+    The page does not name its NVM Set; the request's Log Specific Identifier
+    does (Fig 223).  status = 01h is PLMW 001b (Deterministic Window), and
+    etype = C000h sets DEAT (bit 15) and MVEAT (bit 14)."""
     d = bytearray(total)
     d[0] = status
     struct.pack_into('<H', d, 2, etype)
@@ -2805,13 +3428,8 @@ def selftest_data(nresults=20, tail=36):
     exactly 20 Self-test Result data structures of 28 bytes each (Fig 216) --
     RDS1 at 31:04 through RDS20 at 563:536, so the page ends at 564 bytes.
 
-    Every result carries its own Power On Hours (A000h + index) and Namespace
-    Identifier (100h + index), so a walk whose index never advances, or
-    advances by the wrong amount, renders a visibly wrong number instead of a
-    plausible one.
-
-    `tail` bytes of EEh follow the page; a walk bounded only by the transfer
-    length would mint them into further "results" 28 at a time."""
+    Every result has its own Power On Hours (A000h + index) and Namespace
+    Identifier (100h + index).  `tail` bytes of EEh follow the page."""
     buf = bytearray(4 + nresults * 28 + tail)
     buf[0] = 0x00                              # 00 CDSTO: no operation in progress
     buf[1] = 0x00                              # 01 CDSTC
@@ -2828,14 +3446,9 @@ def selftest_data(nresults=20, tail=36):
 
 def changed_nslist_data(nsids, total=64):
     """Changed Attached Namespace List (LID 04h): a Namespace List (NVMe Base
-    2.3 Fig 139) of four-byte namespace IDs.  Figure 139's list is ordered and
-    "Unused entries are zero filled", so everything past `nsids` is fill that
-    the walk has to stop at rather than render as further namespace 0 entries.
-
-    A first entry of FFFFFFFFh is the 5.2.12.1.5 overflow sentinel ("If more
-    than 1,024 namespaces have changed attributes ... the first entry in the
-    log page shall be set to FFFFFFFFh and the remainder of the list shall be
-    zero filled"), not the broadcast NSID its value would otherwise read as."""
+    2.3 Fig 139) of four-byte namespace IDs; unused entries are zero filled.
+    A first entry of FFFFFFFFh means that more than 1,024 namespaces changed
+    (section 5.2.12.1.5)."""
     buf = bytearray(total)
     for i, nsid in enumerate(nsids):
         struct.pack_into('<I', buf, i * 4, nsid)
@@ -2848,12 +3461,8 @@ def event_aggreg_data(nument, entries):
     both: an 8-byte Number of Entries (NUMENT) at bytes 07:00 then a list of
     2-byte identifiers from byte 8 on, entry N at bytes (2N+7):(2N+6).
 
-    `entries` deliberately runs longer than `nument`: everything past NUMENT is
-    fill the Get Log Page command asked for and the page does not define ("If
-    the number of dwords requested ... includes data beyond the end of the
-    ... log page, then zeros shall be returned"), and neither walk stopped
-    there.  The fill entries are distinct and non-zero so an unbounded walk
-    renders visibly different identifiers rather than more plausible zeros."""
+    `entries` runs past `nument` on purpose: what follows is fill, not
+    identifiers, and is non-zero so that a wrong identifier shows."""
     buf = struct.pack('<Q', nument)
     for ident in entries:
         buf += struct.pack('<H', ident)
@@ -2891,16 +3500,11 @@ packets_admin_logpage = [
                                       ctrl_id=0x0001, cns=0x09), tag=4),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(egroup_data()), tag=4),
-    # F11/F12 SMART (LID 02h) again, but exercising two mask boundaries that
-    # three upstream packet-nvme.c defects straddled:
+    # F11/F12 SMART (LID 02h) with bits set on both sides of a field boundary:
     #   request  CDW10 = FF02h -> LID 02h, LSP 7Fh, RAE 1 (NVMe Base 2.3
-    #            Figure 201: 14:08 LSP).  Bits 14:13 are set, so an LSP mask
-    #            of only 12:08 reports 1Fh and spills the rest into "Reserved",
-    #            and RAE must stay 1.
+    #            Figure 201)
     #   response Critical Warning = E1h -> bit 7 Reserved, bit 6 IPS, bit 5
-    #            PMRRO, bit 0 ASCBT (NVMe Base 2.3 Figure 210).  Bits on both
-    #            sides of the Reserved boundary, so a Reserved mask of E0h
-    #            reports 7 and leaves IPS with no field at all.
+    #            PMRRO, bit 0 ASCBT (Figure 210)
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, cns=0xFF02), tag=5),
@@ -2924,13 +3528,9 @@ packets_admin_logpage = [
                                       ctrl_id=0x0001, cns=0x0c), tag=7),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(ana_data()), tag=7),
-    # F17/F18 SMART (LID 02h) with all three CDW14 sub-fields set at once:
-    # CDW14 = 0280_0045h -> UUID Index 45h (06:00), Offset Type 1 (bit 23),
-    # CSI 02h (31:24), Reserved 22:07 zero (NVMe Base 2.3 Figure 205).
-    # Bit 6 of UIDX (a 0x3f mask would report 45h as 05h) and bits on both
-    # sides of Reserved are set, so any of the three masks being wrong
-    # shows up as a different number rather than a missing field.  The response
-    # is a plain success, so this pair pins the command-side decode alone.
+    # F17/F18 SMART (LID 02h) with CDW14 = 0280_0045h: UUID Index 45h (06:00),
+    # Offset Type 1 (bit 23), CSI 02h (31:24), Reserved 22:07 zero (NVMe Base
+    # 2.3 Figure 205).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, cns=0x02,
@@ -2939,15 +3539,10 @@ packets_admin_logpage = [
                 admin_response_payload(STATUS_SUCCESS,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))),
                 tag=8),
-    # F19/F20 Endurance Group Information (LID 09h) for a *nonzero* Endurance
-    # Group, and F21/F22 Predictable Latency Per NVM Set (LID 0Ah) for a
-    # nonzero NVM Set.  Neither Figure 222 nor Figure 224 contains the
-    # identifier the host asked for -- it appears only in the request's Log
-    # Specific Identifier (CDW11 31:16, Figures 221/223) -- so without carrying
-    # it across, two responses for different groups/sets are byte-identical in
-    # the tree.  The F9/F10 pair above already covers LID 09h but with LSI 0,
-    # which cannot tell "read the LSI" apart from "print a zero"; these use
-    # 0007h and 0003h so the rendered label has to match the request.
+    # F19/F20 Endurance Group Information (LID 09h) for group 7, and F21/F22
+    # Predictable Latency Per NVM Set (LID 0Ah) for set 3. The page does not
+    # hold the identifier; the request's Log Specific Identifier does (CDW11
+    # 31:16, NVMe Base 2.3 Figures 221 and 223).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, cns=0x09,
@@ -2960,15 +3555,9 @@ packets_admin_logpage = [
                                       cdw11=0x00030000), tag=10),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(pred_lat_data()), tag=10),
-    # F23/F24 and F25/F26 Command and Feature Lockdown (LID 14h): two responses
-    # carrying a *byte-identical* Command and Feature Identifier List and
-    # differing only in CFILA's Scope Selected field -- 0h (Admin Command Set
-    # opcodes) then 2h (Set Features Feature Identifiers).
-    #
-    # Figure 271 defines the list's contents in terms of Scope, so those same
-    # three bytes name six different things across the pair.  Any difference
-    # between the two dissections is therefore caused solely by Scope, which is
-    # what makes this a test of the lookup and not of the list walk.
+    # F23/F24 and F25/F26 Command and Feature Lockdown (LID 14h): the same list
+    # with Scope Selected 0h (Admin Command Set opcodes), then 2h (Set Features
+    # Feature Identifiers), which changes the names (NVMe Base 2.3 Figure 271).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, cns=0x14), tag=11),
@@ -3055,19 +3644,9 @@ packets_admin_logpage = [
                                       doff=0, dlen=232), tag=19),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(_errinf_list_data), tag=19),
-    # F41/F42 Endurance Group Information (LID 09h) with a NON-ZERO DUR and
-    # DUW.  Every other Endurance Group frame in the corpus leaves both 0h, so
-    # nothing pinned the reported case: Figure 222 makes 0h "the controller
-    # does not report" and makes a non-zero value a rounded-up ceiling, and
-    # the two must not render alike.  3 and 7 are distinct and small, so they
-    # print in full rather than in scientific notation and a DUR/DUW offset
-    # swap shows up as a different number.
-    #
-    # The values are deliberately tiny: Figure 222 counts billions of BYTES
-    # here (a value of 1 is 1,000,000,000 bytes), unlike SMART's thousands of
-    # 512-byte units, so the wire value is already the magnitude the "(GB)"
-    # label names.  A test asserts 3 and 7 render as 3 and 7 -- if anyone ever
-    # "fixes" these to be scaled like SMART's, that assertion is what fails.
+    # F41/F42 Endurance Group Information (LID 09h) with DUR 3 and DUW 7. They
+    # count billions of bytes (NVMe Base 2.3 Figure 222), which is the "(GB)"
+    # of the label, so they must show as 3 and 7.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, cns=0x09), tag=20),
@@ -3085,12 +3664,8 @@ def build_admin_logpage_pcapng(output_path):
 # nvme-mi-admin-features.pcapng — Admin Get/Set Features payload decode
 # ---------------------------------------------------------------------------
 #
-# The MI admin response routes Get Features inline data (offset 16 onward)
-# through the shared packet-nvme.c dissect_nvme_data_response(), which
-# dispatches on the FID the request SQE carried (CDW10, recovered from
-# body_ctx) to the per-FID structure decoder.  The three Mandatory Management
-# Endpoint metadata FIDs (7Dh/7Eh/7Fh) all return a Host Metadata data
-# structure (NVMe Base 2.3 Figures 461/462).
+# FIDs 7Dh, 7Eh and 7Fh return a Host Metadata data structure (NVMe Base 2.3
+# Figures 461 and 462).
 #
 #   F1/F2  Get Features Controller Metadata (FID 7Eh)  -> 2 descriptors (Fig 463)
 #   F3/F4  Get Features Namespace Metadata  (FID 7Fh)  -> 2 descriptors (Fig 464)
@@ -3104,9 +3679,6 @@ def build_admin_logpage_pcapng(output_path):
 #            -> Figure 199 supported capabilities vs the Feature's own layout
 #   F43/F44  Get Features Temperature Threshold with a CDW11 selector and a
 #            completion whose undefined upper half is non-zero
-#
-# admin_request_payload()'s cns argument is CDW10, whose low byte is the FID
-# (dissect_nvme_get/set_features_cmd reads it from offset 40), so cns=FID.
 
 F_ARBITRATION            = 0x01
 F_ENH_CTRL_METADATA      = 0x7d
@@ -3216,11 +3788,8 @@ packets_admin_features = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS, cqe1=0x0154015E,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=5),
-    # F13..F22: five Set/Get Features group members, each with its own display
-    # name rather than the container's ("DWORD11", "DWORD12" or "DWORD0").
-    # Every value below is non-zero and distinct from its
-    # neighbours, so a member reading the wrong bits is visible in the value as
-    # well as the name.
+    # F13..F22: Set/Get Features fields with their own names; every value is
+    # non-zero and differs from its neighbours'.
     #
     # F13..F16 Set/Get Features LBA Range Type (FID 03h): NUM 05:00 of CDW11
     # (Set, NVM Command Set 1.2 Figure 93) and of CQE DWORD0 (Get, Figure 94).
@@ -3283,26 +3852,11 @@ packets_admin_features = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS, cqe1=0x00101234,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=12),
-    # F27/F28 Set Features Enhanced Controller Metadata (FID 7Dh) again, byte
-    # for byte F5's request except that DOFST is 64 instead of 0.
-    #
-    # doff=64 here is DELIBERATELY non-conformant and must stay that way.
-    # NVMe-MI 2.2 Figure 139 defines DOFST as "the starting offset, in bytes,
-    # of the portion of data contained in the NVMe Admin Command completion
-    # data that shall be returned ... for commands that are defined to
-    # transfer NVMe Response Data", and says it "should be cleared to 0h for
-    # all other commands (i.e., ... commands that are defined to transfer NVMe
-    # Request Data from a Management Controller to a Management Endpoint)".
-    # Set Features transfers Request Data, so DOFST must NOT window the
-    # request payload: the 128 bytes are a whole Host Metadata structure
-    # starting at its NMED byte, and must decode identically to F5's.
-    #
-    # flags=0x00 (rather than F5's 0x01) keeps the obsolete DOFSTV/DLENV
-    # comment off this frame, so the Data Offset note is its only expert and
-    # can be asserted by exact equality.
-    #
-    # Pinned by TestNvmeMiAdminFeatures::test_request_data_ignores_dofst and
-    # ::test_request_side_dofst_is_noted.
+    # F27/F28 are F5's request with DOFST 64 instead of 0, which is wrong on
+    # purpose: DOFST is only for commands that transfer Response Data (NVMe-MI
+    # 2.2 Figure 139). It must not window the request data, so the 128 bytes
+    # decode as F5's do. flags=0x00 keeps the obsolete DOFSTV/DLENV note off
+    # this frame.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_SET_FEATURES, ctrl_id=0x0003,
                                       cns=F_ENH_CTRL_METADATA, flags=0x00,
@@ -3311,20 +3865,10 @@ packets_admin_features = [
                 _hmd_set_features_data, tag=13),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS), tag=13),
-    # F29..F32 Set/Get Features Asynchronous Event Configuration (FID 0Bh).
-    #
-    # NVMe Base 2.3 Figure 409 defines every bit of this dword except 26:22,
-    # including eleven notification-enable bits at 30:27 and 21:15.  Section
-    # 5.2.26.1.5 returns the same figure in Dword 0 of a Get Features
-    # completion, so both paths need a frame.
-    #
-    # Both CDW11 (F29) and CQE DW0 (F31) set all eleven of those bits, so a
-    # missing row or a mask that covers 30:15 cannot pass.  The Reserved
-    # 26:22 run is deliberately non-zero and different in each frame (10101b in F29, 01010b in F31) so a Reserved
-    # mask that is too wide or too narrow shows as a wrong value rather than
-    # as a zero that any mask renders identically.  The already-decoded bits
-    # 14:08 alternate, and alternate in *opposite* phase between the two
-    # frames, so a row reading its neighbour's bit is visible too.
+    # F29..F32 Set/Get Features Asynchronous Event Configuration (FID 0Bh), in
+    # CDW11 and in CQE DW0 (NVMe Base 2.3 Figure 409 and section 5.2.26.1.5).
+    # Neighbouring fields differ, and Reserved 26:22 is non-zero, so a wrong
+    # mask shows.
     #
     #   F29 CDW11   = FD7FD55Ah  SHCW=5Ah, 14:08 = 1010101b, 21:15 all set,
     #                            rsvd 26:22 = 10101b, 31:27 all set
@@ -3343,28 +3887,12 @@ packets_admin_features = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS, cqe1=0xFABFAAA5,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=15),
-    # F33..F36 Get/Set Features Timestamp (FID 0Eh).
-    #
-    # The two directions do not share a data structure.  NVMe Base 2.3
-    # Figure 414 (Set Features) defines bytes 07:06 as Reserved; Figure 415
-    # (Get Features) defines byte 06 as the Timestamp Attribute (TSTMPS) --
-    # 07:04 Reserved, 03:01 Timestamp Origin (TSTMPO), 00 Synch (SYNC) -- and
-    # only byte 07 as Reserved, so the layout depends on the direction.
-    #
-    # F33/F34 is the Get pair and F35/F36 the Set pair, carrying the *same*
-    # eight bytes, so the direction is the only difference between them:
-    #
-    #   bytes 05:00  TSTMP  = 123456789ABCh -- every byte distinct, so a mask
-    #                         shifted by a byte shows a wrong value
-    #   byte  06     TSTMPS = 53h -> Reserved 07:04 = 5h, TSTMPO = 001b
-    #                         ("initialized with a Set Features command"),
-    #                         SYNC = 1b ("may have stopped counting").  The
-    #                         07:04 Reserved run is deliberately non-zero so a
-    #                         too-wide TSTMPO mask shows as a wrong value
-    #                         rather than a zero any mask renders alike.
-    #   byte  07     Reserved = A5h -- differs from byte 06, so the Get side's
-    #                         one-byte Reserved and the Set side's two-byte
-    #                         Reserved (A553h) cannot be confused.
+    # F33..F36 Get/Set Features Timestamp (FID 0Eh), the same eight bytes in each
+    # direction.  Byte 06 is the Timestamp Attribute in a Get (NVMe Base 2.3
+    # Figure 415) and Reserved in a Set (Figure 414):
+    #   bytes 05:00  TSTMP  = 123456789ABCh
+    #   byte  06     TSTMPS = 53h -> Reserved 07:04 = 5h, TSTMPO = 001b, SYNC = 1b
+    #   byte  07     Reserved = A5h
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES, ctrl_id=0x000b,
                                       cns=F_TIMESTAMP), tag=16),
@@ -3378,51 +3906,22 @@ packets_admin_features = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=17),
-    # F37/F38 Get Features Predictable Latency Mode Window (FID 14h).
-    #
-    # NVMe Base 2.3 section 5.2.26.1.13 says a Get Features for this FID
-    # returns Figure 425 -- Command Dword 12, whose only field is Window
-    # Select at 02:00 -- in Dword 0 of the completion.  The CQE group carried
-    # Figure 424 instead (Command Dword 11, NVM Set Identifier 15:00), which
-    # is the *request* dword, so the completion answered "which window is this
-    # NVM Set in" with a plausible-looking NVM Set Identifier.
-    #
+    # F37/F38 Get Features Predictable Latency Mode Window (FID 14h): Dword 0 of the
+    # completion has the layout of Command Dword 12 (NVMe Base 2.3 section
+    # 5.2.26.1.13, Figure 425).
     #   CQE DW0 = A5B6C7D2h  WSEL 02:00 = 010b (Non-Deterministic Window),
     #                        Reserved 31:03 = 14B6D8FAh
-    #
-    # WSEL is NDWIN here where F21's Set-side CDW12 is DTWIN, so the two
-    # cannot be confused, and the Reserved run is non-zero across the whole
-    # dword: under the old layout the same bits rendered NVMSETID = C7D2h and
-    # Reserved = A5B6h, so both fields move.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES, ctrl_id=0x000c,
                                       cns=F_PRED_LAT_MODE_WIND), tag=18),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS, cqe1=0xA5B6C7D2,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=18),
-    # F39..F42 Get Features Arbitration (FID 01h), Select 011b then 000b.
-    #
-    # NVMe Base 2.3 section 5.2.11.1: "A Select field set to 011b (i.e.,
-    # supported capabilities) returns the capabilities supported for this
-    # Feature Identifier ... in Dword 0 of the completion queue entry", laid
-    # out by Figure 199 -- 31:03 Reserved, 02 Changeable (CHANG), 01 NS
-    # Specific (NSSPEC), 00 Saveable (SVBL).  Only when Select is *not* 011b
-    # "may [Dword 0] contain feature-dependent information".  The completion
-    # decoder switched on the Feature Identifier alone and never on Select, so
-    # a capability sweep -- which is the whole point of Select 011b -- came
-    # out in each Feature's own value layout.
-    #
-    # Both pairs carry the same completion Dword 0, 5A493827h, so the Select
-    # field in the request is the only difference between them:
-    #
-    #   F39/F40  SEL=011b: SVBL, NSSPEC and CHANG all set, Reserved 31:03 =
-    #                      0B492704h.  The Reserved run is non-zero so a
-    #                      too-wide or too-narrow mask shows a wrong value
-    #                      rather than a zero any mask renders alike.
-    #   F41/F42  SEL=000b: the control.  The same dword must still decode in
-    #                      the Arbitration layout -- AB=7, Reserved=04h,
-    #                      LPW=38h, MPW=49h, HPW=5Ah -- so "decode Figure 199"
-    #                      cannot silently become "stop decoding the Feature".
+    # F39..F42 Get Features Arbitration (FID 01h), Select 011b then 000b, with the
+    # same completion Dword 0, 5A493827h.  Select 011b returns the supported
+    # capabilities (NVMe Base 2.3 section 5.2.11.1, Figure 199).
+    #   F39/F40  SEL=011b: SVBL, NSSPEC and CHANG set, Reserved 31:03 = 0B492704h
+    #   F41/F42  SEL=000b: AB=7, Reserved=04h, LPW=38h, MPW=49h, HPW=5Ah
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES, ctrl_id=0x000d,
                                       cns=F_ARBITRATION | (0x3 << 8)), tag=19),
@@ -3435,20 +3934,11 @@ packets_admin_features = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS, cqe1=0x5A493827,
                                        cqe3=admin_cqe3(cqe_status_word(phase=1))), tag=20),
-    # F43/F44 Get Features Temperature Threshold with a selector in CDW11 and a
-    # completion whose upper half is non-zero.  Base 2.3 5.2.26.1.3 defines only
-    # bits 15:00 of that dword, so 0012h in 31:16 is undefined content rather
-    # than a violation: the request asks for Temperature Sensor 2's under
-    # temperature threshold (CDW11 THSEL=01b, TMPSEL=2h) and the completion
-    # returns it.  The frame exists so the "not defined" item has something to
-    # render, and so a fix that dropped the upper half entirely is visible.
-    #
-    # dlen=0 unlike F7 and the other scalar-FID Gets above: this Feature
-    # transfers no NVMe Request or Response Data, so Figure 139 wants Data
-    # Length cleared, and the request-side census in this class records the
-    # older frames' 4096 as deliberately retained non-conformance.  A new
-    # frame should not add to that list -- it is here for the completion
-    # dword, and a clean request keeps it saying only that.
+    # F43/F44 Get Features Temperature Threshold for Temperature Sensor 2's
+    # under temperature threshold (CDW11 THSEL=01b, TMPSEL=2h). The completion
+    # has 0012h in bits 31:16, which are not defined (NVMe Base 2.3 section
+    # 5.2.26.1.3). dlen is 0, as this Feature transfers no data (NVMe-MI 2.2
+    # Figure 139).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES, ctrl_id=0x0016,
                                       cns=F_TEMP_THRESHOLD, dlen=0,
@@ -3468,30 +3958,13 @@ def build_admin_features_pcapng(output_path):
 # nvme-mi-admin-logpage.pcapng F43-F170 — multi-window Get Log Page
 # ---------------------------------------------------------------------------
 #
-# NVMe-MI-25 mandates multi-window retrieval for log pages that do not fit
-# one MCTP message, sliced via the Admin request's Data Offset (DOFST).
-# packet-nvme-mi-admin.c hands that offset to nvme_dissect_admin_data_resp()
-# as `off`, and each per-LID decoder in packet-nvme.c indexes its fields by
-# (struct_offset - off) rather than assuming byte 0 of the response is byte 0
-# of the structure.  These fixtures exercise that nonzero-offset path, which
-# mutation fuzzing of single-window captures cannot reach.
+# A log page that does not fit one MCTP message is read in windows with the Data
+# Offset (DOFST; OCP Datacenter NVMe SSD 2.7 NVMe-MI-25).
 #
-# Byte offsets below are cross-checked against NVM Express Base Specification
-# 2.3 Figure 210 (SMART / Health Information Log Page), not just against the
-# dissector's own comments: byte 47:32 = Data Units Read, byte 63:48 = Data
-# Units Written.
-#
-# Two-window retrieval of the SMART / Health Information log page (LID 02h):
-#   F1/F2  Window 1: DOFST=0,  DLEN=32 -> struct bytes [0:32)  (Critical
-#          Warning through Percentage Used/EGCWS — off==0, same as every
-#          existing fixture; a same-capture baseline to compare window 2
-#          against)
-#   F3/F4  Window 2: DOFST=32, DLEN=32 -> struct bytes [32:64), i.e. Data
-#          Units Read (DUR) and Data Units Written (DUW) in full, each given
-#          a distinctive non-zero 16-byte pattern (rather than smart_data()'s
-#          default all-zero DUR/DUW) so the pytest assertion actually proves
-#          the offset arithmetic reconstructs the right bytes at the right
-#          position, rather than merely proving it still shows zero.
+# SMART / Health Information (LID 02h, NVMe Base 2.3 Figure 210) in two windows:
+#   F1/F2  DOFST=0,  DLEN=32 -> bytes 0 to 31
+#   F3/F4  DOFST=32, DLEN=32 -> bytes 32 to 63: Data Units Read and Data Units
+#          Written, both non-zero
 
 _WINDOWED_DUR = bytes(range(0x10, 0x20))  # struct offset 32:47 (Fig 210)
 _WINDOWED_DUW = bytes(range(0x20, 0x30))  # struct offset 48:63 (Fig 210)
@@ -3529,14 +4002,10 @@ _pred_lat_dtwin_rt_data = bytes(range(0x70, 0x78))
 # F21/F22: Reservation Notification (LID 80h) LPT, struct offset 8:8 (1 byte)
 _reserv_notif_lpt_data = bytes([0x07])
 
-# F23/F24: Sanitize Status (LID 81h), off=0, dlen=64 -- ordinary (non-windowed)
-# response with plenty of data, so the trailing "rsvd" field (struct offset
-# 48 onward) must render.  48 bytes of defined fields (0:48) + 16 distinctive
-# trailing bytes.
-#
-# SSTAT carries Sanitize Operation Status = 010b (Sanitizing) with both the
-# Media Verification Canceled and Namespace Data Erased bits set, so the two
-# bits NVMe Base 2.3 Figure 302 defines above Global Data Erased are covered.
+# F23/F24: Sanitize Status (LID 81h), off=0, dlen=64: 48 bytes of defined
+# fields and 16 of the trailing "rsvd" field. SSTAT has Sanitize Operation
+# Status 010b (Sanitizing) with Media Verification Canceled and Namespace Data
+# Erased set (NVMe Base 2.3 Figure 302).
 _sanitize_fixed_fields = (struct.pack('<HH', 0, 0x0602)  # sprog, sstat
                           + bytes(28))                   # scdw10..etcend, zero
 _sanitize_state_fields = (struct.pack('<I', 90)          # etpvds
@@ -3619,16 +4088,10 @@ _fw_slot_rsvd_window = bytes(_fw_slot_rsvd_window)
 # F49..F54: length clamps for the Sanitize Status / Endurance Group /
 # Predictable Latency NVM Set trailing "reserved" fields.
 #
-# Each of these decoders' trailing field is anchored at a tvb-relative
-# position `poff` and its remaining-room cap is (512-off)-poff, so the field
-# stops at the log page's real 512-byte end.  These fixtures pick DLEN so the
-# data runs past that end, and place a distinct sentinel at the cap's last 4
-# bytes (proving the field renders that far) plus a second sentinel just past
-# it (present only if the clamp is missing or off bytes too large).
+# The field ends at the page's 512 bytes, in a transfer that goes on past them.
+# One sentinel is in its last 4 bytes and another just past it.
 #
-# F49/F50 Sanitize Status (LID 81h), DOFST=8, DLEN=508: poff=32-8=24,
-# cap=(512-8)-24=480 (512-24=488 would be off bytes too large);
-# len_after_poff=508-24=484 sits strictly between them.
+# F49/F50 Sanitize Status (LID 81h), DOFST=8, DLEN=508: the field is 480 bytes.
 _sanitize_dim_fixed = bytes(24)               # struct 8:32 (eto..etcend), zero
 _sanitize_dim_filler = bytes(476)             # struct 32:508
 _sanitize_dim_sentinel_a = struct.pack('>I', 0xCAFEBABE)  # struct 508:512 (true end)
@@ -3653,14 +4116,9 @@ assert len(_egroup_dim_data) == 400
 _pred_lat_dim_data = _egroup_dim_data
 assert len(_pred_lat_dim_data) == 400
 
-# F55/F56: LPO 64-bit overflow saturation, Command/Feature Lockdown (LID 14h).
-# LPO=0x1_0000_0000 (2**32) with DOFST=0: the dispatcher saturates a 64-bit
-# combined offset that does not fit 32 bits to UINT32_MAX rather than
-# truncating it to 0, so the decoder's "if (off) return" guard (the
-# variable-length CFIL list decodes only from offset 0) rejects this LPO.
-#
-# lngth (byte 3) is deliberately nonzero (0x02) with 2 real CFIL entries
-# following, so the CFIL field would render if the guard failed to fire.
+# F55/F56: Command and Feature Lockdown (LID 14h), LPO=2**32, DOFST=0. The
+# offset does not fit 32 bits and must not be read as 0, so the two CFIL
+# entries are not decoded.
 _cmd_feat_lockdown_overflow_data = bytes([0x00, 0x00, 0x00, 0x02, 0xAA, 0xBB])
 
 # ---------------------------------------------------------------------------
@@ -3716,30 +4174,18 @@ _fw_slot_afi_exact_data = bytes([0x02])
 # distinctive AGID proves the field decodes rather than merely not throwing.
 _ana_grp_id_only = struct.pack('<I', 0x0000002A)
 
-# F71/F72: Commands Supported and Effects (LID 05h) windowed to LPO=1020,
-# DLEN=16 -- straddling the ACS/IOCS boundary (NVMe Base 2.3 Figure 213:
-# ACS0..255 at bytes [0:1024), IOCS0..255 at [1024:2048)).  That yields
-# exactly one ACS record (ACS255, struct 1020) followed by three IOCS records
-# (IOCS0..2, struct 1024/1028/1032): each record must carry its own index
-# label (ACS255, IOCS0..2) and be a sibling, not a child, of the one before.
-# Each record carries a distinct non-zero CSEDS dword so a wrong offset shows
-# up as a wrong number rather than as another zero.
+# F71/F72: Commands Supported and Effects (LID 05h), LPO=1020, DLEN=16, across
+# the ACS/IOCS boundary (NVMe Base 2.3 Figure 213): ACS255, then IOCS0 to
+# IOCS2, each with its own label and a distinct CSEDS.
 _cmd_sup_and_eff_boundary = (struct.pack('<I', 0x1111FF01)   # ACS255  (struct 1020)
                              + struct.pack('<I', 0x22220001)  # IOCS0   (struct 1024)
                              + struct.pack('<I', 0x33330002)  # IOCS1   (struct 1028)
                              + struct.pack('<I', 0x44440003))  # IOCS2  (struct 1032)
 assert len(_cmd_sup_and_eff_boundary) == 16
 
-# F73/F74: LBA Status Information (LID 0Eh), DOFST=0, DLEN=64 -- one LBA
-# Status Log Namespace Element carrying TWO LBA Range Descriptors.  Layout
-# per NVM Command Set 1.2 Figure 109 (log page header, bytes 15:0),
-# Figure 110 (namespace element: NEID 03:00, NLRD 07:04, RATYPE 08,
-# Reserved 15:09) and Figure 111 (range descriptor: RSLBA 07:00, RNLB 11:08,
-# Reserved 15:12).
-#
-# Two descriptors is the minimum that makes the descriptor loop iterate
-# twice, so the walk must consume each one and stop at the element's end.
-# Both descriptors carry distinct non-zero RSLBA/RNLB values.
+# F73/F74: LBA Status Information (LID 0Eh), DOFST=0, DLEN=64: one LBA Status
+# Log Namespace Element with two LBA Range Descriptors (NVM Command Set 1.2
+# Figures 109 to 111), all with distinct non-zero values.
 _lba_status_page = (
     struct.pack('<I', 64)          # LSLPLEN (03:00)
     + struct.pack('<I', 1)         # NLSLNE  (07:04): one namespace element
@@ -3761,33 +4207,18 @@ _lba_status_page = (
     + bytes(4))                              # Reserved
 assert len(_lba_status_page) == 64
 
-# F75/F76: ANA (LID 0Ch) fetched at DOFST=16 with LPO=0 -- the transport window
-# starts exactly at ANA Group Descriptor 0, so the 16-byte header carrying
-# Number of ANA Group Descriptors (NVMe Base 2.3 Figure 227, bytes 09:08) is not
-# in this message at all, and NVMe-MI builds a freshly zeroed command context
-# per transaction, so the descriptors present must render without a group
-# count.  NVMe-MI 2.2 Figure 139 caps DLEN at 4,096, so an ANA log page
-# larger than that can only be fetched with successive nonzero DOFST -- this is
-# the ordinary Management Controller path, not a corner case.
-#
-# Two descriptors with distinct ANA Group IDs and NSIDs, so the test can tell
-# "both rendered" from "the walk stopped after one".
+# F75/F76: ANA (LID 0Ch), DOFST=16, LPO=0: the window starts at ANA Group
+# Descriptor 0, so the number of descriptors (NVMe Base 2.3 Figure 227, bytes
+# 09:08) is not in it. Both descriptors must still decode.
 _ana_dofst_descs = (ana_data(agid=0x11, grp_chgc=0x21, nsid=0x00000101)[16:]
                     + ana_data(agid=0x22, grp_chgc=0x22, nsid=0x00000202)[16:])
 assert len(_ana_dofst_descs) == 72
 
 # F79/F80 and F81/F82: LBA Status Information (LID 0Eh) windowed.
 #
-# The dispatcher saturates a 64-bit Log Page Offset that will not fit 32 bits
-# to UINT32_MAX, and dissect_nvme_get_logpage_lba_status_resp() is handed that
-# saturated value.  UINT32_MAX is not a multiple of 16, and a Namespace
-# Element is 16 * (NLRD + 1) bytes (NVM CS 1.2 Figure 110), so the window
-# cannot be placed: it must raise the misaligned expert and render nothing,
-# not realign and invent a Namespace Element from the window's bytes.
-#
-# F81/F82 is the control: a real 16-byte-aligned
-# window (DOFST=16, the start of the first Namespace Element) must still
-# decode, so "reject unaligned" cannot degenerate into "reject windowed".
+# F79/F80 has an offset that does not fit 32 bits. It cannot be placed on a
+# Namespace Element (NVM Command Set 1.2 Figure 110), so nothing decodes.
+# F81/F82 has DOFST=16, the first element, and decodes.
 _lba_status_element = (
     struct.pack('<I', 0x0000005B)            # NEID   (03:00)
     + struct.pack('<I', 1)                   # NLRD   (07:04): one descriptor
@@ -3804,32 +4235,12 @@ assert len(_lba_status_element) == 32
 # "the log page from byte 16 on" and both responses carry byte-identical
 # payloads -- they must decode identically (both descriptors, not one).
 
-# F83/F84 and F85/F86: Telemetry Host-Initiated (LID 07h) at offsets only
-# 64-bit arithmetic can carry.
-#
-# NVMe Base 2.3 Figure 218 makes Telemetry Host-Initiated Data Area 4 Last
-# Block a 32-bit block number, and the Telemetry Host-Initiated Log Page text
-# above it ("All Telemetry Data Blocks are 512 bytes in size", block n at
-# (n*512)+511:(n*512)) makes the page run to (2**32-1)*512 bytes.  An offset
-# past 4 GiB into this page is therefore in spec, not an attack, and two
-# separate 32-bit failures live on the way there -- hence two fixtures.
-#
-# F83/F84 -- LPO=2**32 (LPOU=1, LPOL=0), DOFST=0.  Narrowed to 32 bits, 2**32
-# would read as the start of the log page and render the 512-byte header of
-# Figure 218 out of data block bytes; the dispatcher saturates instead, so no
-# header field may render here.  LPOL is a multiple of 512, as the Telemetry
-# Host-Initiated text requires.
-#
-# F85/F86 -- LPO=0xFFFFFE00 (the start of block 8388607) plus DOFST=256.  The
-# combined offset is 0xFFFFFF00, which fits 32 bits exactly: no saturation is
-# involved, so this isolates the second wrap, in "next_block = (off + poff) /
-# 512", where poff is the 256-byte skip to the next block boundary.  That sum
-# is exactly 2**32, so the two blocks here must come out as 8388608 and
-# 8388609, not 0 and 1.
-#
-# Byte 0 is a plausible LID (07h) so a misread renders a Log Identifier that
-# looks real; the rest of each window is a per-block filler so a misplaced
-# block boundary is visible in the rendered bytes.
+# F83/F84 and F85/F86: Telemetry Host-Initiated (LID 07h) at offsets that need
+# 64-bit arithmetic; the page can run to (2**32-1)*512 bytes (NVMe Base 2.3
+# Figure 218).
+#   F83/F84  LPO=2**32, DOFST=0: not the start of the page, so no header
+#   F85/F86  LPO=0xFFFFFE00, DOFST=256: the two blocks are 8388608 and 8388609
+# Byte 0 is a plausible LID (07h), so that a misread header would show.
 _telemetry_lpou_window = (bytes([0x07]) + bytes([0xA5]) * 511
                           + bytes([0x5A]) * 512)
 assert len(_telemetry_lpou_window) == 1024
@@ -3873,17 +4284,11 @@ def _lba_status_ns_element(neid, nlrd, rslba, rnlb, ratype=0x10):
     return out
 
 
-# F95/F96: the Commands Supported and Effects entry's own bit layout (NVMe
-# Base 2.3 Figure 214), LPO=0, DLEN=8 -- two ACS entries, no windowing,
-# covering CSER (bits 15:14) and CSP (bits 31:20).
-#
-#   ACS0 = 03FA4001h  CSUPP=1, CSER=01b, CSE=010b, USS=1, and all six CSP
-#                     scope bits (25:20) set -- CSP reads 03Fh.
-#   ACS1 = FC00AAA3h  CSUPP=1, LBCC=1, Reserved(13:5)=155h (a bit pattern that
-#                     reads differently under a 15:5 mask), CSER=10b,
-#                     and CSP = FC0h: only CSP's own reserved bits 11:6 set.
-#                     Figure 267's FSP (LID 12h) defines CDQSCP at its bit 6;
-#                     Figure 214 does not, so bit 26 must land in Reserved.
+# F95/F96: Commands Supported and Effects entries (NVMe Base 2.3 Figure 214),
+# LPO=0, DLEN=8.
+#   ACS0 = 03FA4001h  CSUPP=1, CSER=01b, CSE=010b, USS=1, CSP=03Fh
+#   ACS1 = FC00AAA3h  CSUPP=1, LBCC=1, Reserved(13:5)=155h, CSER=10b, and
+#                     CSP=FC0h: only its reserved bits 11:6
 _cmd_sup_and_eff_cser_csp = (struct.pack('<I', 0x03FA4001)   # ACS0 (struct 0)
                              + struct.pack('<I', 0xFC00AAA3))  # ACS1 (struct 4)
 assert len(_cmd_sup_and_eff_cser_csp) == 8
@@ -3923,13 +4328,9 @@ assert len(_lba_status_nlslne_bound) == 80
 _lba_status_lslplen_bound = _lba_status_header(48, 2) + _lba_status_two_elements
 assert len(_lba_status_lslplen_bound) == 80
 
-# F99/F100: Error Information (LID 01h) read at DOFST=128, DLEN=136.  NVMe-MI
-# 2.2 Figure 139 caps a transfer at 4,096 bytes, so a full 256-entry Error
-# Information page can only ever be fetched in windows, and the ordinals the
-# tree shows have to come from the window's offset rather than from a position
-# within the transfer: these are entries 2, 3 and the first 8 bytes of 4, not
-# 0, 1 and 2.  8 bytes is exactly the Error Count (07:00), so the remnant
-# renders that field and no other.
+# F99/F100: Error Information (LID 01h) at DOFST=128, DLEN=136: entries 2, 3
+# and the first 8 bytes of 4 (its Error Count), numbered from the window's
+# offset.
 _errinf_window_data = error_info_list_data(
     ((0xBB02, 0x0505, 0x0055, 0x31, 0x5000000000000005),
      (0xBB03, 0x0606, 0x0066, 0x32, 0x6000000000000006),
@@ -3937,15 +4338,9 @@ _errinf_window_data = error_info_list_data(
     tail_len=8)
 assert len(_errinf_window_data) == 2 * 64 + 8
 
-# F101..F108: the Event Aggregate pages (Predictable Latency, LID 0Bh, NVMe
-# Base 2.3 Figure 225; Endurance Group, LID 0Fh, Figure 257) windowed at an odd
-# offset.  Both are one 8-byte NUMENT header followed by 2-byte identifiers
-# from byte 8, so once a window starts past the header its first byte has to be
-# an entry boundary -- an odd combined offset names no entry at all, so the
-# walk must not read 2211h, 4433h and 6655h out of halves of entries.
-#
-# One decoder serves both LIDs, but only the hf pair differs between them, so
-# each is exercised separately.
+# F101..F108: the Event Aggregate pages (LID 0Bh, NVMe Base 2.3 Figure 225; LID
+# 0Fh, Figure 257) at an odd offset. The 2-byte identifiers start at byte 8, so
+# an odd offset is on no entry and nothing decodes.
 _event_aggreg_misaligned = bytes([0x11, 0x22, 0x33, 0x44, 0x55, 0x66])
 
 # F105..F108 are the control: an even offset past the
@@ -3954,25 +4349,15 @@ _event_aggreg_misaligned = bytes([0x11, 0x22, 0x33, 0x44, 0x55, 0x66])
 # the misaligned pair so a test cannot pass by matching the wrong frame.
 _event_aggreg_aligned = bytes([0xAD, 0xDE, 0xEF, 0xBE, 0x0D, 0xF0])
 
-# F109..F112: the scope field of the two Figure 214 siblings, LPO=0, DLEN=12 --
-# three entries each, no windowing, covering the scope bits 31:20 and CDQSCP.
-#
-# The two figures are NOT the same table, which is the whole point of covering
-# both.  Figure 267's FSP (LID 12h) defines Controller Data Queue (CDQSCP) at
-# its bit 6 and reserves only 11:7; Figure 269's CSP (LID 13h) reserves 11:6
-# outright, exactly as Figure 214 does for LID 05h.  Dword bit 26 is therefore
-# a named bit on 12h and Reserved on 13h, and each entry below isolates one
-# part of that so a mask copied from the wrong figure -- or a CDQSCP given a
-# neighbouring bit -- cannot pass:
-#
-#   FIS0  = 04000001h  FSUPP=1, FSP bit 6 alone: CDQSCP and nothing else.
-#   FIS1  = 03F00001h  FSUPP=1, FSP bits 5:0: the six bits 12h shares with
-#                      Figures 214 and 269, with CDQSCP clear.
-#   FIS2  = F8000001h  FSUPP=1, FSP bits 11:7: 12h's own reserved range.
-#   MICS0 = 04000001h  CSUPP=1, the same dword bit 26 -- which 13h has to
-#                      report inside CSP's Reserved item, not as a named bit.
-#   MICS1 = 03F00001h  CSUPP=1, CSP bits 5:0: all six named bits.
-#   MICS2 = FC000001h  CSUPP=1, CSP bits 11:6: 13h's whole reserved range.
+# F109..F112: the scope field (bits 31:20) of LID 12h and LID 13h, LPO=0,
+# DLEN=12.  Bit 26 is CDQSCP on 12h (NVMe Base 2.3 Figure 267) and Reserved on
+# 13h (Figure 269).
+#   FIS0  = 04000001h  FSUPP=1, FSP bit 6: CDQSCP
+#   FIS1  = 03F00001h  FSUPP=1, FSP bits 5:0
+#   FIS2  = F8000001h  FSUPP=1, FSP bits 11:7: Reserved
+#   MICS0 = 04000001h  CSUPP=1, CSP bit 6: Reserved
+#   MICS1 = 03F00001h  CSUPP=1, CSP bits 5:0
+#   MICS2 = FC000001h  CSUPP=1, CSP bits 11:6: Reserved
 _feat_sup_and_eff_fsp = (struct.pack('<I', 0x04000001)     # FIS0 (struct 0)
                          + struct.pack('<I', 0x03F00001)   # FIS1 (struct 4)
                          + struct.pack('<I', 0xF8000001))  # FIS2 (struct 8)
@@ -3983,19 +4368,10 @@ _mi_cmd_sup_and_eff_csp = (struct.pack('<I', 0x04000001)     # MICS0 (struct 0)
                            + struct.pack('<I', 0xFC000001))  # MICS2 (struct 8)
 assert len(_mi_cmd_sup_and_eff_csp) == 12
 
-# F113..F120: the Event Aggregate pages read in more than one window (NVMe
-# Base 2.3 5.2.12.1.12 / Figure 225 and 5.2.12.1.15 / Figure 257).  NUMENT at
-# bytes 07:00 is the only thing that bounds the identifier list, and a read
-# that runs past the list is answered with zeros ("zeros shall be returned for
-# data transferred beyond the end of that log page").  A window that starts
-# past the header carries no NUMENT, so the walk has only the identifiers
-# themselves to go on -- and 0h is not a valid NVM Set or Endurance Group
-# Identifier (3.2.2, 3.2.3), so the first 0000h is where the list can end.
-# A conformant page read in two windows must not draw the 0Bh "shall not
-# contain an entry cleared to 0h" warning on its own fill.
-#
-# One conformant Predictable Latency Event Aggregate page: NUMENT=1, entry 1
-# = NVM Set 5, then the fill that answers a 16-byte read (NUMD 3).
+# F113..F120: the Event Aggregate pages (NVMe Base 2.3 Figures 225 and 257) in
+# more than one window. A window past the header has no NUMENT, and zeros
+# follow the end of the page, so there the first 0000h ends the list without a
+# warning. The page: NUMENT=1, NVM Set 5, then fill.
 _event_aggreg_one_entry_page = struct.pack('<Q', 1) + struct.pack('<H', 5) + bytes(6)
 assert len(_event_aggreg_one_entry_page) == 16
 # The same page's bytes [8:16): what its DOFST=8, DLEN=8 window carries.
@@ -4009,19 +4385,10 @@ assert len(_event_aggreg_zero_inside) == 16
 # what this pins is that its fill stops being rendered as entries too.
 _egroup_aggreg_second_window = struct.pack('<H', 7) + bytes(6)
 
-# F121-F126: Command and Feature Lockdown (LID 14h) windows.  NVMe Base 2.3
-# Figure 271 is a 512-byte page: CFILA at byte 0, LNGTH at 3, an LNGTH-byte
-# list of coded values from byte 4, Reserved to byte 511.  Windows not
-# starting at byte 0 must decode, and the Reserved item is sized to the page,
-# not the transfer.
-#
-# One conformant page: Scope Selected 0h (Admin Command Set opcodes),
-# Contents Selected 00b (able to be prohibited), LNGTH 8, then eight
-# opcodes in the ascending order Figure 271 requires.  It starts with 00h
-# (Delete SQ) on purpose: 00h is a legal coded value here, and OCP 2.7
-# NVMe-AD-15 puts every supported Admin opcode in this list, so a real
-# page's list begins with it -- a window without LNGTH cannot take a 00h as
-# the end of the list.
+# F121-F126: Command and Feature Lockdown (LID 14h) windows. The page is 512
+# bytes (NVMe Base 2.3 Figure 271): CFILA at byte 0, LNGTH at 3, the list from
+# byte 4, then Reserved. The list starts with 00h (Delete SQ), a legal value,
+# so a window without LNGTH cannot take 00h as its end.
 _lockdown_list = bytes([0x00, 0x01, 0x02, 0x04, 0x05, 0x06, 0x08, 0x09])
 _lockdown_page = (bytes([0x00, 0x00, 0x00, len(_lockdown_list)]) + _lockdown_list
                   + bytes(512 - 4 - len(_lockdown_list)))
@@ -4549,14 +4916,10 @@ packets_admin_logpage_windowed = [
     # window -- the list end and the values' names are both unknowable, and
     # the decoder says so rather than guessing or staying silent.
     *_lockdown_pair(4, 8, _lockdown_page[4:12], 62),
-    # F127/F128 Firmware Slot Information (LID 03h) at Log Page Offset 10 --
-    # bits 1:0 set, which NVMe Base 2.3 Figure 203 forbids for a byte offset
-    # ("The offset shall be dword aligned, indicated by bits 1:0 being cleared
-    # to 00b").  A controller that does not abort "shall operate as if bits
-    # 1:0 are cleared to 00b", i.e. as offset 8, so the 8-byte response is
-    # FRS1 (page bytes 15:8) and decodes as such; the request is flagged.
-    # DOFST 0, DLEN 8, NUMD 1 keep the NVMe-MI window conformant so the
-    # alignment expert is the only one on the request.
+    # F127/F128 Firmware Slot Information (LID 03h) at Log Page Offset 10,
+    # which is not dword aligned: flagged, and read as offset 8 (NVMe Base 2.3
+    # Figure 203), so the 8 bytes are FRS1. The NVMe-MI window itself is
+    # conformant.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001, flags=0x00,
@@ -4576,24 +4939,14 @@ def build_admin_logpage_windowed_pcapng(output_path):
 # nvme-mi-admin-features.pcapng F45-F66 — Set/Get Features windowed-transfer fixes
 # ---------------------------------------------------------------------------
 #
-# packets_admin_features above always transfers FID data with DOFST=0 (a
-# single, full-size window).  These frames pass a nonzero transport offset
-# (DOFST) to the APST, Timestamp, PLMC and HBS FID handlers of
-# dissect_nvme_set_features_transfer().  Set/Get Features has no NVMe-level
-# offset field analogous to Get Log Page's LPO, so DOFST is the only offset
-# these decoders need.
+# Feature data at a nonzero DOFST, or cut short.
 #
 #   F1/F2  APST (FID 0Ch), DOFST=8, DLEN=8 -> 2nd Non-Operational Power
 #          State Transition entry (struct offset 8:15)
-#   F3/F4  Timestamp (FID 0Eh), DOFST=0, DLEN=8: a basic single-field
-#          transfer, so `off` and `len` reach the decoder
-#   F5/F6  PLMC (FID 13h), DOFST=0, DLEN=40 (<56): the trailing "rsvd1"
-#          field's length (tvb, 56, len-56) must not underflow `len`
-#   F7/F8  HBS (FID 16h), DOFST=0, DLEN=1: the trailing "rsvd" field
-#          (tvb, 1, len-1) must not underflow for a transfer of only the
-#          1-byte ACRE field
-#   F21/F22 Controller Metadata (FID 7Eh), DOFST=64: the Host Metadata
-#          decoder's own later-window branch, which no other capture reaches
+#   F3/F4  Timestamp (FID 0Eh), DOFST=0, DLEN=8
+#   F5/F6  PLMC (FID 13h), DOFST=0, DLEN=40: ends before "rsvd1" (byte 56)
+#   F7/F8  HBS (FID 16h), DOFST=0, DLEN=1: only the 1-byte ACRE field
+#   F21/F22 Controller Metadata (FID 7Eh), DOFST=64
 
 _apst_entry1_data = bytes(range(0x90, 0x98))  # 2nd APST entry, struct [8:16)
 _tst_data = bytes(range(0xA0, 0xA8))          # Timestamp structure, 8 bytes
@@ -4632,14 +4985,9 @@ _hbs_full_data = (bytes([0x01,   # ACRE
                          0x00])  # HDISNS
                   + struct.pack('<H', 0x000C))  # CDFE: CDF2E | CDF3E
 
-# F19/F20: LBA Range Type (FID 03h), DOFST=0, DLEN=128 -- TWO 64-byte LBA
-# Range Type data structure entries (NVM Command Set 1.2 Figure 95: Type 00,
-# Attributes 01, Reserved 15:02, SLBA 23:16, NLB 31:24, GUID 47:32,
-# Reserved 63:48).  Each "LBA Range Structure N" container item must be
-# anchored at its entry's own offset, not tvb offset 0; that is asserted on
-# the item's PDML pos/size, and it takes two entries to see.  Each entry's
-# Type/SLBA/NLB are distinct and non-zero so a wrong offset shows as a wrong
-# number.
+# F19/F20: LBA Range Type (FID 03h), DOFST=0, DLEN=128: two 64-byte entries
+# (NVM Command Set 1.2 Figure 95) with distinct values. Each entry's item must
+# start at its own offset, which the test checks in PDML.
 def _lbart_entry(type_, attr, slba, nlb, guid):
     return (bytes([type_, attr]) + bytes(14)
             + struct.pack('<Q', slba) + struct.pack('<Q', nlb)
@@ -4650,14 +4998,9 @@ _lbart_two_entries = (
     + _lbart_entry(0x03, 0x01, 0x2000, 0x01FF, bytes(range(0xE0, 0xF0))))
 assert len(_lbart_two_entries) == 128
 
-# F21/F22: Controller Metadata (FID 7Eh), DOFST=64 -- a later window of a
-# Host Metadata structure.  The NMED count and the descriptor list's start
-# are both at the front of the 4 KiB structure, so a chunk beginning
-# mid-list cannot be realigned; dissect_nvme_host_metadata() must render it
-# raw and say so with nvme.window_decode_skipped.  Every other Host Metadata
-# frame in these captures arrives at offset 0, so this branch has no other
-# coverage.  The bytes are a plausible mid-list fragment (UTF-8 Element
-# Value text) rather than zeroes, so a misparse produces visible garbage.
+# F21/F22: Controller Metadata (FID 7Eh), DOFST=64. The descriptors can only be
+# walked from the start of the structure, so this window stays raw, with
+# nvme.window_decode_skipped. The bytes are text, so a misparse would show.
 _hmd_window_data = b'ubuntu-24.04\x00\x00\x00\x00'
 
 packets_features_windowed = [
@@ -4732,12 +5075,13 @@ packets_features_windowed = [
                 admin_resp_with_data(_hbs_full_data), tag=8),
     # F19/F20 LBA Range Type (FID 03h), DOFST=0, DLEN=128: two 64-byte
     # entries, for the container-item offset defect (see block comment above).
+    # Dword 0 NUM 1: both are in use (NVM CS 1.3 Figure 95).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES,
                                       ctrl_id=0x0001, flags=0x03, cns=0x03,
                                       doff=0, dlen=128), tag=9),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
-                admin_resp_with_data(_lbart_two_entries), tag=9),
+                admin_resp_with_data(_lbart_two_entries, cqe1=0x00000001), tag=9),
     # F21/F22 Controller Metadata (FID 7Eh), DOFST=64: a later window of the
     # Host Metadata structure (see block comment above).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
@@ -4757,17 +5101,13 @@ def build_features_windowed_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-features-sel.pcapng — Get Features Select handling and feature units
+# nvme-mi-admin-features.pcapng F67-F110 — Get Features Select handling and feature units
 # ---------------------------------------------------------------------------
 #
-# Base 2.3 Figures 197/199: Select 011b returns supported capabilities in
-# completion Dword 0 and no data structure; 100b-111b are reserved.  The
-# remaining pairs cover the 0's-based Arbitration weights and Arbitration
-# Burst (Figure 404), LBA Range Type NUM/NLB (NVM CS 1.2 Figures 93-95), the
-# Host Identifier completion (Figure 467: data only), the power scale and
-# measurement type tables (Figures 452-454, 679, 681) and the Security
-# Personality data (Figures 450-451).  Each pair is a request then its
-# response; the frame map below lists the response frames.
+# Select 011b returns supported capabilities in Dword 0 and no data structure;
+# 100b-111b are reserved (NVMe Base 2.3 Figures 197 and 199).  The other pairs
+# cover 0's-based counts, units and scales.  Each pair is a request and its
+# response; most rows below name the response frame.
 #
 #   F2   Arbitration SEL 0: AB 3 (8 commands), LPW 38h (57), HPW FFh (256)
 #   F4   Arbitration SEL 1: AB 7 (no limit)
@@ -4776,7 +5116,7 @@ def build_features_windowed_pcapng(output_path):
 #   F9/F10 APST SEL 3, DLEN 16, 16 bytes data: DLEN and data flagged, raw
 #   F12  Timestamp SEL 5 with 8 bytes data: raw
 #   F14  Host Identifier SEL 0: DW0 raw, 8-byte HOSTID
-#   F16  LBA Range Type SEL 2: NUM 0 (1); NLB 0 (1) and all-ones (2^64)
+#   F16  LBA Range Type SEL 2: NUM 1 (2); NLB 0 (1) and all-ones (2^64)
 #   F18  Power Limit: PLV 1234h, PLS 01b (0.0001 W)
 #   F20  Power Threshold: PTS 10b (0.01 W), PMTS Ch (vendor specific)
 #   F21  Set Power Measurement: ACT 1, PMTS 0 (NVM subsystem total power)
@@ -4788,6 +5128,9 @@ def build_features_windowed_pcapng(output_path):
 #   F35  Set Temperature Threshold: TMPSEL 2h, TMPTH 14Bh (Figure 470)
 #   F37  Get Temperature Threshold: TMPSEL 2h
 #   F39  Get Read Recovery Level Config: NVMSETID 3 (Figure 484)
+#   F42  LBA Range Type: NUM 0, two entries: entry 1 is unused
+#   F44  LBA Range Type, DOFST 64: NUM 1 (Reserved 31:06 set), entries 1-2:
+#        entry 2 is unused (NVM CS 1.3 Figure 95)
 
 BASE_TS_FEATURES_SEL_US = 1709392000 * 1_000_000
 F_AUTO_PS_TRANSITION = 0x0c
@@ -4803,12 +5146,12 @@ def features_sel_packets():
     ok = admin_cqe3(cqe_status_word(phase=1))
     pkts = []
 
-    def get(fid, sel, dw0, data=b'', cdw11=0, cdw13=0):
+    def get(fid, sel, dw0, data=b'', cdw11=0, cdw13=0, doff=0):
         tag = (len(pkts) // 2) & 7
         pkts.append(make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                     admin_request_payload(NVME_AQ_OPC_GET_FEATURES, ctrl_id=0x0001,
                                           flags=0x03, cns=fid | (sel << 8),
-                                          doff=0, dlen=len(data), cdw11=cdw11,
+                                          doff=doff, dlen=len(data), cdw11=cdw11,
                                           lpo=cdw13 << 32), tag=tag))
         pkts.append(make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                     admin_response_payload(STATUS_SUCCESS, cqe1=dw0, cqe3=ok) + data,
@@ -4831,7 +5174,7 @@ def features_sel_packets():
     get(F_AUTO_PS_TRANSITION, 3, 0x00000001, bytes(range(1, 17)))
     get(F_TIMESTAMP, 5, 0, bytes(range(0x20, 0x28)))
     get(F_HOST_ID, 0, 0xdeadbeef, bytes(range(0x30, 0x38)))
-    get(F_LBA_RANGE_TYPE, 2, 0x00000000,
+    get(F_LBA_RANGE_TYPE, 2, 0x00000001,
         _lbart_entry(0x01, 0x01, 0x10, 0, bytes(16))
         + _lbart_entry(0x01, 0x01, 0x20, 0xffffffffffffffff, bytes(16)))
     get(F_POWER_LIMIT, 0, 0x00011234)
@@ -4848,6 +5191,13 @@ def features_sel_packets():
     put(F_TEMP_THRESHOLD, cdw11=0x2 << 16 | 0x14b)
     get(F_TEMP_THRESHOLD, 0, 0x14b, cdw11=0x2 << 16)
     get(0x12, 0, 0, cdw11=0x0003)
+    # Dword 0 NUM counts the valid entries (NVM CS 1.3 Figure 95).
+    get(F_LBA_RANGE_TYPE, 0, 0x00000000,
+        _lbart_entry(0x02, 0x01, 0x100, 0x7, bytes(16))
+        + _lbart_entry(0x03, 0x01, 0x200, 0xf, bytes(16)))
+    get(F_LBA_RANGE_TYPE, 0, 0xffffffc1,
+        _lbart_entry(0x03, 0x01, 0x200, 0xf, bytes(16))
+        + _lbart_entry(0x04, 0x01, 0x300, 0x1f, bytes(16)), doff=64)
     return pkts
 
 
@@ -4856,7 +5206,7 @@ def build_features_sel_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-logpage-fixed.pcapng: MI-8a fixed-layout log pages (Base 2.3 LIDs
+# nvme-mi-admin-logpage.pcapng F611-F644: fixed-layout log pages (Base 2.3 LIDs
 # 15h, 16h, 18h, 1Dh, 25h and 7Fh).
 # ---------------------------------------------------------------------------
 BASE_TS_LOGPAGE_FIXED_US = 1709564800 * 1_000_000
@@ -4922,6 +5272,26 @@ def logpage_fixed_vectors():
     # before the two Personalities.
     # Two bytes of padding make the 22 bytes a whole number of Dwords.
     v.append((0x1d, 0, 0, struct.pack('<HBBH', 1, 0, 12, 16) + bytes(6) + dp[6:16] + bytes(2)))
+    # F29/F30 MAT 05h is Reserved (Base 2.4 Figure 284); MAT FFh ends the list.
+    mal_rsvd = bytearray(1024)
+    mal_rsvd[0] = 0x05
+    mal_rsvd[512] = 0xff
+    v.append((0x18, 0, 0, bytes(mal_rsvd)))
+    # F31/F32 Personality 0 with MRSTT 07h, Reserved (Figure 292).
+    dp_rsvd = bytearray(dp)
+    dp_rsvd[8] = 0x07
+    v.append((0x1d, 0, 0, bytes(dp_rsvd)))
+    # F33/F34 SMART / Health Information (Figure 213): every named Critical
+    # Warning and EGCWS bit set, and 16-byte counts on both sides of 2^64.
+    smart = bytearray(512)
+    smart[0] = 0x7f
+    struct.pack_into('<H', smart, 1, 320)
+    smart[6] = 0x0d
+    for pos, count in ((64, 123456789012), (80, 99999999), (96, 10 ** 19),
+                       (112, (1 << 64) + 5), (128, (1 << 128) - 1),
+                       (160, 1 << 64), (176, 5 * 10 ** 19 + 7)):
+        smart[pos:pos + 16] = count.to_bytes(16, 'little')
+    v.append((0x02, 0, 0, bytes(smart)))
     return v
 
 
@@ -4943,7 +5313,7 @@ def build_logpage_fixed_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-logpage-desc.pcapng F1-F24 — MI-8b: descriptor-list log pages
+# nvme-mi-admin-logpage.pcapng F645-F674 — descriptor-list log pages
 # ---------------------------------------------------------------------------
 # Media Unit Status (10h, Base 2.3 Figures 259-260), Supported Capacity
 # Configuration List (11h, Figures 261-265), Dispersed Namespace
@@ -5017,6 +5387,16 @@ def logpage_desc_vectors():
     # F25/F26 the 11h window ends exactly where Channel 1's second Media Unit
     # would start.
     v.append((0x11, 0, 0, scc[:len(scc) - len(mu(2, bytes.fromhex('aabbccdd')))]))
+    # F27/F28 the Figure 267 sentinels (Base 2.4): TEGCAP and SEGCAP 0h are
+    # not reported; EE all-ones means that value and all higher values.
+    eg_s = (le16(1) + le16(2) + bytes(12) + le128(0) + le128(0) + le128((1 << 128) - 1)
+            + bytes(16) + le16(2) + le16(1) + le16(2) + le16(2) + ch0 + ch1)
+    v.append((0x11, 0, 0, bytes([1]) + bytes(15) + le16(1) + le16(0) + le16(1) + bytes(26) + eg_s))
+    # F29/F30 LBA Status Information (LID 0Eh): RNLB is 0's based (NVM CS 1.3
+    # Figure 115), so 0h, 7h and FFFFFFFFh are 1, 8 and 2^32 blocks.
+    v.append((0x0e, 0, 0, _lba_status_header(80, 1) + struct.pack('<IIB7x', 0x5d, 3, 0x10)
+              + b''.join(struct.pack('<QI4x', 0x1000 * (i + 1), rnlb)
+                         for i, rnlb in enumerate((0, 7, 0xffffffff)))))
     return v
 
 
@@ -5046,7 +5426,7 @@ def build_logpage_desc_pcapng(output_path):
 # frame) then response (even frame) carrying the window's bytes.
 
 # ---------------------------------------------------------------------------
-# nvme-mi-identify-win.pcapng F1-F78 — windowed Identify lists and fields
+# nvme-mi-admin-identify.pcapng F362-F445 — windowed Identify lists and fields
 # ---------------------------------------------------------------------------
 BASE_TS_IDENTIFY_WIN_US = 1709478400 * 1_000_000
 
@@ -5218,6 +5598,17 @@ def identify_win_packets():
     dcap[128:192] = (struct.pack('<H14x', 1) + (4096).to_bytes(16, 'little') + bytes(16)
                      + (5 << 64).to_bytes(16, 'little'))
     ident(0x18, window(dcap, 0, 256))
+    # F79-F84 CNS 03h list rules (Base 2.4 5.2.14.2.3, Figure 342); each
+    # list ends with NIDL 0h inside the window.
+    # F79/F80: an RFC 9562 NUUID, then a CSI descriptor.
+    ident(0x03, identify_nsdesc_data(
+        [(3, bytes.fromhex('6ba7b8109dad11d180b400c04fd430c8')), (4, b'\x00')], total=32))
+    # F81/F82: IEUID, NGUID, then NIDT 1h again.
+    ident(0x03, identify_nsdesc_data(
+        [(1, bytes(range(0x30, 0x38))), (2, bytes(range(0x40, 0x50))),
+         (1, bytes(range(0x60, 0x68)))], total=52))
+    # F83/F84: a CSI descriptor alone, so no NIDT 1h, 2h or 3h.
+    ident(0x03, identify_nsdesc_data([(4, b'\x02')], total=16))
     return pkts
 
 
@@ -5344,29 +5735,11 @@ def build_nvme_p2_5_pcapng(output_path):
 # nvme-mi-security.pcapng F1-F24 — Security Send/Receive payload decode
 # ---------------------------------------------------------------------------
 #
-# Paired Security Send (81h) / Security Receive (82h) exchanges exercising the
-# security-protocol payload dispatch shared with packet-nvme.c
-# (dissect_nvme_security_data): the SECP saved from Command Dword 10 on the
-# request pass selects the payload decoder for the Send request data (inline,
-# SQE offset 64 onward) and the Receive response data (offset 16 onward).
-# SECP 00h response data decodes natively in packet-nvme.c
-# (nvme.security.info.*); SECP 01h/02h dispatch through the
-# "nvme.security.secp" dissector table to the TCG Storage dissector
-# (packet-tcg-storage.c).
-#
-# Command Dword 10 layout (NVMe Base 2.3 Figure 394 for Security Receive,
-# Figure 398 for Security Send):
-#   SECP  = bits 31:24, SPSP1 = bits 23:16 (SPSP high byte),
-#   SPSP0 = bits 15:8  (SPSP low byte).
-# admin_request_payload()'s cns argument is CDW10, so cns carries the packed
-# selector.  DOFST = 0 on every request (dissect_nvme_security_data only
-# decodes transfers that start at the beginning of the protocol structure);
-# DLEN = the response data length; CDW11 = TL (Send) / AL (Receive).
-#
-# Per TCG SIIS, an IF-SEND (Security Send) completion never carries data:
-# the host retrieves any result with a follow-up IF-RECV (Security Receive).
-# Every Send here therefore completes with a bare 16-byte status+CQE block
-# (DLEN = 0) and is paired with a Receive on the same SECP/SPSP.
+# The SECP of the request selects the decoder of the data: SECP 00h is decoded
+# in packet-nvme.c, 01h and 02h in packet-tcg-storage.c.  CDW10 (NVMe Base 2.3
+# Figures 394 and 398) is SECP 31:24, SPSP1 23:16 and SPSP0 15:8; CDW11 is TL
+# (Send) or AL (Receive).  A Send's completion carries no data (TCG SIIS), so
+# the result comes with a Receive.
 #
 #   F1/F2   Security Receive SECP=00h SPSP=0000h
 #           -> supported security protocol list [00h, 01h, 02h]
@@ -5495,16 +5868,11 @@ def tcg_level0_discovery_siis_data():
     """48-byte discovery header + the SIIS feature descriptor (0x0005) and a
     Namespace Geometry Reporting descriptor (0x0405).
 
-    SIIS v1.20 §3.6 Table 2 makes 0x0005 Mandatory ("An SD that supports this
-    standard SHALL return the SIIS feature descriptor") with Length 0x0C: data
-    byte 0 is the SIIS Revision Number (Table 3: 0x20 = SIIS v1.20), data byte
-    1 carries Identifier Usage Scope in bits 2:1 (Table 4) and Key Change Zone
-    Behavior in bit 0, and data bytes 2:11 are Reserved.
-
-    0x0405 is the Geometry Reporting layout (CNL 1.00 Table 10, Configurable
-    Locking 1.30 Table 11: Version 1, Length 0x1C): ALIGN set, seven Reserved
-    bytes, LogicalBlockSize 4096, AlignmentGranularity 8, LowestAlignedLBA
-    0."""
+    0x0005 (SIIS v1.20 section 3.6): data byte 0 is the SIIS Revision Number, byte
+    1 Identifier Usage Scope (2:1) and Key Change Zone Behavior (0), bytes 2:11
+    Reserved.  0x0405 (Configurable Locking 1.30 Table 11): ALIGN set, seven
+    Reserved bytes, LogicalBlockSize 4096, AlignmentGranularity 8,
+    LowestAlignedLBA 0."""
     feats = (
         tcg_l0_feature(0x0005, 1,
                        bytes([0x20,   # SIIS Revision Number = v1.20
@@ -5521,13 +5889,9 @@ def tcg_level0_discovery_badlen_data():
     """48-byte discovery header + three descriptors, the middle one declaring
     a Length of 13 while carrying the ordinary 12 data bytes.
 
-    Core Spec §3.3.6.3.1.3: "This field SHALL be an integral multiple of 4."
-    13 is not, so a reader that trusts it starts the next descriptor one byte
-    late and every descriptor after that parses as garbage -- here the third
-    descriptor's Feature Code reads 0x0310 instead of 0x0003.  All the bytes a
-    reader needs are present, so nothing overruns and no length clamp fires:
-    the misalignment is the entire visible symptom, which is why it needs an
-    expert info of its own to be attributable."""
+    A Length must be a multiple of 4 (Core Spec section 3.3.6.3.1.3).  With 13 the
+    next descriptor starts one byte late and its Feature Code reads 0x0310 instead
+    of 0x0003, with no overrun, so the Length needs an expert info of its own."""
     bad = (struct.pack('>HBB', 0x0002, 0x10, 13)   # Locking, version 1, Len 13
            + bytes([0x03]) + b'\x00' * 11)         # 12 data bytes, not 13
     assert len(bad) == 4 + 12, len(bad)
@@ -5570,18 +5934,9 @@ def tcg_short_uint(v, width):
 
 def _tcg_atom_header_selfcheck(header, want_byte_flag, want_sign_flag, want_data_len,
                                want_hdr_len):
-    """Independently re-derive (hdr_len, byte_flag, sign_flag, data_len) from
-    `header` using the exact bit formulas in packet-tcg-storage.c's
-    dissect_tcg_token_stream() Short/Medium/Long Atom branches, and assert
-    they match what the caller intended.
-
-    This exists because the atom classes below (Medium, Long, wide Short
-    integer) are hand-derived from the dissector's bit-packing and never
-    exercised by the existing StartSession/SyncSession fixture -- there is no
-    prior encoder in this file to copy, so a transcription mistake here would
-    silently produce a fixture that parses "successfully" without ever
-    reaching the branch it claims to test.  Fail at generation time instead
-    of only discovering it later via tshark -V.
+    """Check that `header` decodes to the (hdr_len, byte_flag, sign_flag,
+    data_len) the caller meant, with the bit formulas of
+    dissect_tcg_token_stream(), so that a wrong atom fails here.
     """
     b = header[0]
     if b <= 0xBF:
@@ -5913,24 +6268,13 @@ def build_admin_security_pcapng(output_path):
 # nvme-mi-security.pcapng F43-F58 — ComID management response bodies
 # ---------------------------------------------------------------------------
 #
-# SECP 02h / SPSP 1000h Security Receive responses, whose 12-byte header is
-# followed by a request-code-specific body (TCG Core Spec v2.01 §3.3.4.7).
-# packets_admin_security only ever carries the STACK_RESET success body, so
-# every other body layout -- and both of the length edge cases the spec
-# distinguishes -- lives here.
-#
-# Every response carries exactly the Transfer Length the host asked for:
-# Core 2.01 3.3.4.7.2 has the TPer pad shorter response data with zeros and
-# cut longer data at the Transfer Length, and MI 2.2 Figure 139 has the
-# Management Endpoint return DLEN bytes of it.  The two length cases are
-# deliberately separate frames because they look alike and mean opposite
-# things:
-#   - Available Data Length shorter than the layout Tables 33/36 mandate is a
-#     TPer contradicting itself -> truncated expert.
-#   - a Transfer Length that stops at the header is the §3.3.4.7.2
-#     probe-then-refetch flow (the host reads bytes 10-11 first to learn the
-#     length, then repeats the command) -> a declared length with no body
-#     bytes, and no expert.
+# SECP 02h / SPSP 1000h Security Receive responses: a 12-byte header, then a body
+# that depends on the request code (TCG Core Spec v2.01 section 3.3.4.7).  Two
+# short bodies look alike:
+#   - an Available Data Length shorter than Tables 33/36 require is wrong and
+#     raises the truncated expert;
+#   - a Transfer Length that stops at the header is a legal probe for the
+#     length (section 3.3.4.7.2) and raises nothing.
 #
 #   F1/F2   VERIFY COMID VALID (0001h), Available Data Length 0x22, full body
 #           -> ComID State + Time of Allocation/Expiry/Since Last Reset
@@ -5938,21 +6282,17 @@ def build_admin_security_pcapng(output_path):
 #   F3/F4   PROTOCOL STACK RESET (0002h), Available Data Length 0
 #           -> Table 37 Pending: no Stack Reset Result field at all
 #   F5/F6   STACK_RESET, Available Data Length 4, full 4-byte body
-#           -> Success result decodes (the control for F7-F10)
+#           -> Success result decodes
 #   F7/F8   STACK_RESET, Available Data Length 4, Transfer Length 12: the
-#           probe.  The header says 4 bytes are available and the host has
-#           not asked for them yet -> no result, NOT malformed (§3.3.4.7.2)
+#           probe -> no result, not malformed
 #   F9/F10  STACK_RESET, Available Data Length 2 (contradicts Table 36's 4)
 #           -> truncated expert
 #   F11/F12 Request Code 0000h "No Response Available" (Table 31)
 #           -> named in the Info column, and an all-Reserved body
 #   F13/F14 STACK_RESET, Available Data Length 0, but 4 bytes follow the
-#           header -> still Table 37 Pending: no result, no truncation, the
-#           trailing bytes are pad.  F3/F4 cannot show this because it has no
-#           trailing bytes for a length-driven decoder to misread.
+#           header -> Table 37 Pending; the 4 bytes are pad
 #   F15/F16 STACK_RESET, Available Data Length 8 against Table 36's 4, with
-#           all 8 bytes present -> the result decodes and the 4 excess bytes
-#           are Response Data (inside the declared data, so not pad)
+#           all 8 bytes present -> the result and 4 bytes of Response Data
 
 TCG_REQ_NO_RESPONSE        = 0x00000000
 TCG_REQ_VERIFY_COMID_VALID = 0x00000001
@@ -6017,24 +6357,14 @@ def build_tcg_comid_mgmt_pcapng(output_path):
 # nvme-mi-security.pcapng F35-F40 — windowed Security Send/Receive transfers
 # ---------------------------------------------------------------------------
 #
-# dissect_nvme_security_data() can only hand a payload to a security-protocol
-# dissector when the transfer holds the whole structure from its first byte.
-# Later Receive windows remain raw with nvme.window_decode_skipped.
-# Invalid MI Send lengths/offsets remain raw with a contract diagnostic:
+# A payload is decoded only from its first byte.
 #
 #   F1/F2  Security Receive SECP=01h SPSP=0001h, DOFST=32, DLEN=32 of an
-#          Allocation Length of 64 -- a later window.  The 32 response bytes
-#          are the tail of a Level 0 Discovery, which would otherwise be
-#          decoded from its (absent) header.  DOFST is dword-aligned so the
-#          transport's own invalid-DOFST expert stays out of the way.
-#   F3/F4  Security Send SECP=01h SPSP=1000h, DOFST=0 but only 16 of CDW11's
-#          64-byte Transfer Length attached -- an incomplete FIRST window.
-#          The original guard tested only "off != 0", so this half went
-#          straight to the TCG dissector as if it were a whole ComPacket.
-#
-# F5/F6 carries a complete ComPacket but violates Send's DOFST=0 contract.
-# DOFST does not relocate Request Data; MI Fig 139 still rejects a nonzero
-# value for a command not defined to return Response Data.
+#          Allocation Length of 64: a later window, so raw with
+#          nvme.window_decode_skipped
+#   F3/F4  Security Send SECP=01h SPSP=1000h, DOFST=0, 16 of 64 bytes: raw
+#   F5/F6  Security Send, a complete ComPacket with DOFST 32: the DOFST is
+#          flagged (NVMe-MI 2.2 Figure 139) and does not move the data
 
 _sec_window_tail = bytes(range(0x40, 0x60))
 _sec_send_partial = bytes(range(0x80, 0x90))
@@ -6049,18 +6379,9 @@ packets_security_windowed = [
                                       cdw11=64), tag=0),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(_sec_window_tail), tag=0),
-    # F3/F4 Security Send, partial first window (DOFST=0, 16 of TL 64).
-    #
-    # dlen=0 here is DELIBERATELY non-conformant and must stay that way.
-    # Security Send is a Request-Data command, so NVMe-MI 2.2 Figure 139
-    # makes DLEN=0 an Invalid Parameter condition twice over: DLEN must
-    # equal the Request Data length, and it shall not be 0h for a command
-    # defined to transfer Request Data.  The frame carries 16 bytes.
-    # This is the Security-path coverage for the DLEN-versus-bytes-carried
-    # check; the sibling Sends in packets_admin_security and
-    # packets_tcg_atom_classes use dlen=len(payload), so this is the only
-    # Security frame that trips it.  Asserted by
-    # TestNvmeMiSecurityWindowed::test_partial_send_declares_no_request_data.
+    # F3/F4 Security Send, partial first window (DOFST=0, 16 of TL 64). dlen=0
+    # is wrong on purpose: DLEN must be the Request Data length (NVMe-MI 2.2
+    # Figure 139).
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_SECURITY_SEND,
                                       ctrl_id=0x0001, flags=0x00,
@@ -6069,25 +6390,10 @@ packets_security_windowed = [
                 + _sec_send_partial, tag=1),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(b''), tag=1),
-    # F5/F6 Security Send, COMPLETE first window carrying a non-zero DOFST.
-    #
-    # doff=32 here is DELIBERATELY non-conformant and must stay that way.
-    # NVMe-MI 2.2 Figure 139 defines DOFST only for "commands that are defined
-    # to transfer NVMe Response Data from a Management Endpoint to a
-    # Management Controller", and says it "should be cleared to 0h for all
-    # other commands (i.e., ... commands that are defined to transfer NVMe
-    # Request Data from a Management Controller to a Management Endpoint)".
-    # Security Send transfers Request Data, so DOFST describes nothing here
-    # and must not be applied as a window: the 88 bytes are a whole
-    # SyncSession ComPacket starting at byte 0 and must reach the TCG
-    # dissector.  This is the counterpart to F1/F2, where the same offset on a
-    # Security *Receive* is a genuine response-side window that must be
-    # honoured.  DLEN and CDW11 (Transfer Length) both equal the 88 bytes
-    # carried, so neither the DLEN reconciliation nor the partial-window guard
-    # has anything to say about this frame.
-    #
-    # Pinned by TestNvmeMiSecurityWindowed::test_request_data_ignores_dofst
-    # and ::test_request_side_dofst_is_noted.
+    # F5/F6 Security Send, complete, with DOFST 32, which is wrong on purpose:
+    # DOFST is only for commands that transfer Response Data (NVMe-MI 2.2
+    # Figure 139). The 88 bytes are a whole SyncSession ComPacket and must be
+    # decoded as one.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_SECURITY_SEND,
                                       ctrl_id=0x0001, flags=0x00,
@@ -6110,40 +6416,19 @@ def build_security_windowed_pcapng(output_path):
 # short of the Allocation Length
 # ---------------------------------------------------------------------------
 #
-# A Security Receive whose transfer delivers fewer bytes than Command Dword 11
-# (Allocation Length) asked for is still handed to the security-protocol
-# dissector, so the prefix that did arrive decodes.  What must not happen is
-# the TCG dissector blaming the TPer for it: a declared length that runs past
-# the bytes present but ends inside the Allocation Length is not
-# over-declaring, it is cut off by the transfer.  Blaming the length field
-# there points the analyst at the one field that is not wrong.
+# The bytes that did arrive are decoded.  A declared length that runs past them
+# but ends inside the Allocation Length (AL) was cut by the transfer:
+# tcg-storage.transfer_short, not tcg-storage.length_overrun.
 #
-#   F1/F2  Security Receive SECP=01h SPSP=1000h, AL=88 (the whole SyncSession
-#          ComPacket) with only 64 bytes delivered.  Every declared length in
-#          the ComPacket / Packet / Subpacket chain is self-consistent and
-#          ends at byte 88, so none of them may raise
-#          tcg-storage.length_overrun -- each raises
-#          tcg-storage.transfer_short on the structure it cut instead.
-#   F3/F4  the control that keeps the overrun expert honest: AL=40 and 40
-#          bytes delivered, a COMPLETE transfer, carrying a ComPacket that
-#          declares 68 bytes of payload.  68 runs past even the 40 the host
-#          allocated, so this Length field really is wrong and must still be
-#          flagged as an overrun, on the Length field.
-#   F5/F6  the same cut applied to a Level 0 Discovery (SPSP 0001h), whose
-#          Length of Parameter Data is checked by a different function than
-#          the ComPacket's Length and needed the same treatment.  Its MI DLEN
-#          (64) selects exactly the bytes delivered, so the Level 0 decoder
-#          treats it as a legal prefix rather than a short transfer.
-#   F7/F8  the same 88-byte ComPacket cut at 30 bytes instead of 64, so the
-#          cut lands inside the 24-byte Packet header rather than on a
-#          boundary.  The ten bytes left over are too short to hold the next
-#          header, which is a different code path from a declared length that
-#          overruns: it rendered them raw and called the frame Malformed, even
-#          though the bytes are missing for exactly the reason F2's are.
-#   F9/F10 the same cut applied to the Level 0 Discovery: 50 of 136 bytes, so
-#          the two bytes after the 48-byte header cannot hold a feature
-#          descriptor header.  DLEN 50 selects them, so this too is a selected
-#          prefix (though DLEN 50 is not dword aligned MI traffic).
+#   F1/F2  SECP=01h SPSP=1000h, AL=88 (the whole SyncSession ComPacket), 64
+#          bytes delivered -> transfer_short on each structure it cut
+#   F3/F4  AL=40 and 40 bytes delivered, but the ComPacket declares 68 bytes of
+#          payload -> length_overrun on the Length field
+#   F5/F6  F1's cut on a Level 0 Discovery (SPSP 0001h); DLEN 64 asks for just
+#          these bytes, so it is a legal prefix
+#   F7/F8  the 88-byte ComPacket cut at 30 bytes, inside the Packet header
+#   F9/F10 the Level 0 Discovery cut at 50 of 136 bytes, inside a feature
+#          descriptor header; DLEN 50 (not dword aligned) asks for just these
 
 # 64 of the SyncSession ComPacket's 88 bytes: the header and part of the
 # Packet it frames.
@@ -6225,24 +6510,11 @@ def build_security_short_xfer_pcapng(output_path):
 # Measurement log page (LID 19h)
 # ---------------------------------------------------------------------------
 #
-# LID 19h is defined by the NVMe over PCIe Transport Specification (Revision
-# 1.4, section 3.9.1.1, Figures 71-76), not by NVMe Base -- Base's Get Log Page
-# LID table just says "refer to the applicable NVM Express Transport
-# specification".  Reachable out-of-band: libnvme exposes
-# nvme_mi_admin_get_log_phy_rx_eom().
-#
-# Layout: an EOM Header of HSIZE bytes (Figure 75, which requires 64) followed
-# by ND EOM Lane Descriptors (Figure 76) of DS bytes each, the first at HSIZE
-# (Figure 74).  Both ND and DS live in the header,
-# so the descriptor list can only be walked from a full offset-0 view.
-#
-# The descriptor stride is DS, NOT 32 + NROWS*NCOLS + EDLEN -- Figure 76's
-# trailing Padding field absorbs the difference.  PAD is bounded, though: it
-# takes the body "to a Dword boundary" and is "not present" once the structure
-# is already aligned, so it is at most three bytes.  The fixture below carries 2
-# bytes of PAD per descriptor (DS 72 around a 70-byte body), which still makes
-# the stride differ from the body length, so a stride derived from the field
-# sizes desynchronises and misreads descriptor 1.
+# LID 19h is defined by the NVMe over PCIe Transport Specification 1.4 (section
+# 3.9.1.1, Figures 71-76). An EOM Header of HSIZE bytes (Figure 75) is followed
+# by ND EOM Lane Descriptors (Figure 76) of DS bytes each. PAD is at most three
+# bytes, up to a dword boundary; here it is 2 (DS 72, a 70-byte body), so DS
+# differs from the sum of the fields.
 #
 #   F1/F2  EOMIP=2 (completed), 2 lane descriptors, Printable Eye + Eye Data
 #   F3/F4  EOMIP=0 (no measurement started), header only, ND=0
@@ -6258,9 +6530,6 @@ def build_security_short_xfer_pcapng(output_path):
 #          negative vector)
 #   F23/F24  HSIZE 32, smaller than the header: no walk (deliberate negative
 #          vector)
-#
-# Every field carries a distinct value so a shifted offset shows up as a wrong
-# number rather than a plausible one.
 
 EOM_NROWS = 4
 EOM_NCOLS = 8
@@ -6299,16 +6568,11 @@ def eom_data(eomip=2, nd=EOM_ND, ndesc=None, odp=0x03, desc_fn=None, ds=None,
              hsize=64):
     """EOM log page: a 64-byte header (Figure 75) plus lane descriptors.
 
-    nd is what the header's ND field (and RSZ) claim; ndesc is how many
-    descriptors actually follow, defaulting to the claimed count.  They differ
-    only for a prefix of a larger log, which holds fewer descriptors than ND
-    counts.  odp/desc_fn let a caller build descriptors that omit the optional
-    Printable Eye and Eye Data fields, which ODP is what advertises.  ds is the
-    header's Descriptor Size field, defaulting to the conformant EOM_DS.  hsize
-    is the Header Size field; above 64 the header is followed by hsize - 64
-    bytes of 0xEE before the first descriptor (PCIe Transport 1.4 Figure 74
-    starts the list at HSIZE), below 64 the descriptors still follow the
-    64-byte header."""
+    nd is what the header's ND field and RSZ claim; ndesc is how many descriptors
+    follow.  odp/desc_fn build descriptors without the optional Printable Eye and
+    Eye Data.  ds is the Descriptor Size field.  Above 64, hsize adds hsize - 64
+    bytes of 0xEE before the first descriptor; below 64 the header stays 64 bytes
+    long."""
     if ds is None:
         ds = EOM_DS
     h = struct.pack('<BB', NVME_LID_PHY_RX_EOM, eomip)  # LID, EOMIP
@@ -6364,14 +6628,18 @@ def eom_data_pe_over_ds():
     """EOM log page carrying one internally inconsistent lane descriptor."""
     return eom_data(nd=1)[:64] + eom_lane_desc_pe_over_ds(lane=0, eye=0)
 
+def eom_lane_desc_ed_only(lane, eye):
+    """A lane descriptor without a Printable Eye (Figure 76): NROWS and NCOLS
+    are 0h, so Eye Data is right after the 32-byte header."""
+    d = eom_lane_desc_no_pe_ed(lane, eye)
+    d = d[:16] + struct.pack('<I', EOM_EDLEN) + d[20:]
+    return d + bytes([0xA0 + lane]) * EOM_EDLEN + bytes(2)
+
 def eom_lane_desc_no_pe_ed(lane, eye):
     """A lane descriptor that omits both optional fields (Figure 76).
 
-    NROWS, NCOLS and EDLEN are 0h -- what a device reports with ODP's PEFP and
-    EDFP clear -- so PE and ED are absent by declaration rather than by
-    overflowing DS.  The 32-byte header is then the whole descriptor: it is
-    already Dword aligned, so Figure 76's Padding field "is not present" and DS
-    is 32 for the page that carries this descriptor."""
+    NROWS, NCOLS and EDLEN are 0h, so the 32-byte header is the whole descriptor,
+    without Padding, and DS is 32."""
     d = struct.pack('<BBBB', 0x00, 0x01, lane, eye)  # rsvd, MSTAT(MSCS=1), LN, EYE
     d += struct.pack('<HHHH', 14, 16, 11, 9)         # TOP, BTM, LFT, RGT
     d += struct.pack('<HH', 0, 0)                    # NROWS, NCOLS: not provided
@@ -6385,11 +6653,8 @@ EOM_DS_OVER = 80     # over-declares the 70-byte body by 8 bytes past its PAD
 def eom_lane_desc_over_ds(lane, eye):
     """A conformant body under a Descriptor Size that over-declares (Figure 76).
 
-    PAD is still the two bytes that take the 70-byte body to a Dword boundary;
-    the eight bytes DS leaves after it are defined by no row of Figure 76, so
-    they contradict the descriptor's own NROWS/NCOLS/EDLEN.  They are 0xDE
-    rather than 0h so a decoder that stretched Padding to DS renders a visibly
-    wrong value rather than a longer run of plausible zeroes."""
+    PAD is the two bytes that take the 70-byte body to a dword boundary.  Figure
+    76 does not define the eight bytes after it, which are 0xDE."""
     return eom_lane_desc(lane, eye, ds=EOM_DS_OVER,
                          pad=b'\x00\x00' + b'\xDE' * 8)
 
@@ -6413,13 +6678,9 @@ packets_admin_eom = [
                                       dlen=len(_eom_full)), tag=0),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(_eom_full), tag=0),
-    # F3/F4 no measurement started: EOMIP 0h means the log page is just HSIZE
-    # bytes (Figure 71) and ND is 0, so no descriptor may be rendered.  The
-    # request asks for the whole 224-byte page a host that has read F1's ND
-    # expects (NUMD 55, DLEN 224); the 64-byte answer is an under-delivery
-    # (Base 2.3 Figure 201 returns the complete NUMD dwords, undefined past
-    # the page's end; MI 2.2 Figure 139 owes DLEN of them) and carries the
-    # short-response Note.
+    # F3/F4 no measurement started: EOMIP 0h, so the page is just the 64-byte
+    # header (Figure 71) and ND is 0. The request asks for the 224 bytes of
+    # F1's page, so the response also carries the short-response note.
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
                                       ctrl_id=0x0001,
@@ -6560,6 +6821,27 @@ packets_admin_eom = [
                                       dlen=64 + EOM_DS), tag=11),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(eom_data(nd=1, hsize=32)), tag=11),
+    # F25/F26 ODP says that neither PE nor ED is present, but NROWS, NCOLS and
+    # EDLEN are not 0h (a violation of Figure 76): neither field is there.
+    make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
+                admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
+                                      ctrl_id=0x0001,
+                                      cns=(NVME_LID_PHY_RX_EOM |
+                                           ((((64 + EOM_DS) // 4) - 1) << 16)),
+                                      dlen=64 + EOM_DS), tag=12),
+    make_packet(False, NVME_MI_TYPE_ADMIN, 0,
+                admin_resp_with_data(eom_data(nd=1, odp=0x00)), tag=12),
+    # F27/F28 ODP with EDFP alone: Eye Data at descriptor byte 32.
+    make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
+                admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE,
+                                      ctrl_id=0x0001,
+                                      cns=(NVME_LID_PHY_RX_EOM |
+                                           ((((64 + 40) // 4) - 1) << 16)),
+                                      dlen=64 + 40), tag=13),
+    make_packet(False, NVME_MI_TYPE_ADMIN, 0,
+                admin_resp_with_data(eom_data(nd=1, ds=40, odp=0x02,
+                                              desc_fn=eom_lane_desc_ed_only)),
+                tag=13),
 ]
 
 BASE_TS_ADMIN_EOM_US = 1709462400 * 1_000_000
@@ -6572,31 +6854,10 @@ def build_admin_eom_pcapng(output_path):
 # nvme-mi-security.pcapng F41-F42 — TCG token-stream atom-class coverage
 # ---------------------------------------------------------------------------
 #
-# packets_admin_security above (StartSession/SyncSession) only ever emits
-# Short Atoms carrying unsigned values <=8 bytes — every UID is exactly 8
-# bytes, every integer is small.  dissect_tcg_token_stream() in
-# packet-tcg-storage.c branches on several atom classes that shape never
-# reaches: Medium/Long Atoms (0xC0-0xEF, needed once a byte-sequence exceeds
-# a Short Atom's 4-bit length field or an integer needs a wider header),
-# signed atoms (never emitted), and the "integer atom wider than 64 bits"
-# raw-render fallback (data_len 9-15, distinct from the normal <=8-byte
-# integer path).  This structural variety is exactly what mutation fuzzing
-# on the existing seed cannot manufacture — editcap perturbs bytes already
-# present, it does not insert a longer atom class the seed never used.
-#
-# NOTE — spec-verification limitation: no TCG Storage Architecture Core
-# Specification text was available to independently verify a *specific real*
-# method name/UID for this
-# shape of call.  The Invoking UID reuses the existing, already-reviewed
-# TCG_SMUID constant; the Method UID below is a clearly-synthetic
-# placeholder (renders as an unrecognized 0x... UID on the wire, same as any
-# unknown method in real traffic).  The atom *encoding* itself is verified —
-# every helper below re-derives its own header bits with the exact formula
-# read out of dissect_tcg_token_stream() (see _tcg_atom_header_selfcheck)
-# and this file's generated output is diffed against the running ASan tshark
-# build (-V) before being treated as correct — but the higher-level claim
-# "this is what a real TCG method call looks like" is unverified pending
-# access to the actual spec.  Re-derive against it if/when available.
+# Atoms that StartSession and SyncSession do not use: Medium and Long Atoms
+# (0xC0-0xEF), signed atoms and integers wider than 64 bits.  The Method UID is
+# made up, so it shows as unknown.  _tcg_atom_header_selfcheck checks each atom
+# header.
 TCG_SYNTHETIC_METHOD = bytes.fromhex('0000000000EEEEEE')
 
 tcg_atom_classes_tokens = (
@@ -6644,9 +6905,8 @@ def build_tcg_atom_classes_pcapng(output_path):
 # nvme-mi-security.pcapng F59-F70 — TCG token-stream error-path coverage
 # ---------------------------------------------------------------------------
 #
-# Includes historical malformed cases reclassified by Core 3.2.3.1 and the
-# open status domain. Incomplete token prefixes use distinct regular sessions
-# so a later independent vector is not their continuation.
+# Token-stream errors, and cases that look like errors but are not (Core Spec
+# section 3.2.3.1). Each incomplete token is in a session of its own.
 #   F1/F2  a reserved control token (0xF4, one of 0xF4-0xF7/0xFD-0xFE) mid-
 #          stream -> ei_tcg_tok_reserved, then parsing continues
 #   F3/F4  a Short Atom header claiming more data (10 bytes) than remains in
@@ -6654,18 +6914,13 @@ def build_tcg_atom_classes_pcapng(output_path):
 #   F5/F6  a Long Atom lead byte with only 1 more byte following (needs a
 #          4-byte header) -> pending token fragment, no expert
 #   F7/F8  a method status list whose first element is 0x1234 -> unnamed
-#          Method Status, no width expert; the ordinary list
-#          element that follows must not be promoted to a Method Status
-#   F9/F10 a Level 0 Discovery feature descriptor whose Length is 13, which
-#          Core Spec §3.3.6.3.1.3 forbids ("SHALL be an integral multiple of
-#          4") -> ei_tcg_feat_length_align.  The misalignment then cascades
-#          into the descriptor that follows, which is the point: the cascade
-#          has to be attributable to a named cause.
-#   F11/F12 a successful SyncSession whose SPSessionID is 0010h.  Core Spec
-#          §3.3.7.1.1: "the TSM SHALL NOT assign any TSN in the range 0 to
-#          4095 to a regular session". The dissector does not diagnose it:
-#          the tracker declines to start the session and no expert is added.
-# Runtime validation belongs to the coordinated batch gate.
+#          Method Status; the element after it is not a Method Status
+#   F9/F10 a Level 0 Discovery feature descriptor whose Length is 13, not a
+#          multiple of 4 (Core Spec section 3.3.6.3.1.3)
+#          -> ei_tcg_feat_length_align; the next descriptor is misaligned too
+#   F11/F12 a successful SyncSession whose SPSessionID is 0010h, which is not a
+#          valid regular session (Core Spec section 3.3.7.1.1): the session is
+#          not started, and no expert
 
 tcg_reserved_token_tokens = (
     bytes([0xF8])
@@ -6802,109 +7057,66 @@ def build_security_selector_pcapng(output_path):
 #                 so the span the MIC covers is not fully captured.
 #   F3  MI  Resp  status 00h, IC=1, complete
 #
-#   The MIC spans the reported message length, so it cannot be computed over
-#   a sliced frame; the command slot lifecycle must still run.  F3 must link
-#   to F2, and F2 must raise the superseded-request note against F1.
+#   F3 must link to F2, and F2 must raise the superseded-request note against
+#   F1, although F2's MIC cannot be checked.
 #
 #   --- MIC field itself cut off (MCTP tag 6, CSI 0) ---
 #
 #   F4  MI  Req   opcode 01h, IC=1, complete
-#   F5  MI  Resp  status 00h, IC=1, SLICED by exactly the 4 MIC bytes.  Here
-#                 the covered span *is* complete, but the MIC itself was never
-#                 captured, so it must be reported as not present rather than
-#                 claimed either way.
+#   F5  MI  Resp  status 00h, IC=1, SLICED by exactly the 4 MIC bytes: the MIC
+#                 is reported as not present
 #
 #   --- Control Primitive error responses (Figures 27/28: the Response Body
 #       format depends on the Status field, not just on the opcode) ---
 #
 #   F6  CP  Req   Abort (02h), TAG=5Ah                       [MCTP tag 1]
-#   F7  CP  Resp  status 08h (Unable to Abort).  Figure 30 makes bytes 7:5
-#                 Reserved; they are deliberately non-zero here (00 EF BE) so
-#                 that decoding them as the Figure 40 Success layout is
-#                 visible: byte 5 reads as TAG=00h (a false mismatch against
-#                 the request's 5Ah) and bytes 7:6 as CPSR=BEEFh, out of which
-#                 the Abort CPSR decode fabricates a CPAS value.
+#   F7  CP  Resp  status 08h (Unable to Abort).  Bytes 7:5 are Reserved (Figure
+#                 30) and non-zero here (00 EF BE); they are not a TAG and CPSR
 #   F8  CP  Req   Get State (03h), TAG=77h                   [MCTP tag 2]
-#   F9  CP  Resp  status 04h (Invalid Parameter).  Figure 32 puts the
-#                 Parameter Error Location in bytes 7:5: BITLOC=2, BYTLOC=16.
-#                 Decoded as a Success response this is TAG=02h + CPSR=0010h
-#                 and the whole diagnostic payload disappears.
+#   F9  CP  Resp  status 04h (Invalid Parameter).  Bytes 7:5 are the Parameter
+#                 Error Location (Figure 32): BITLOC=2, BYTLOC=16
 #   F10 CP  Req   Get State (03h), TAG=33h                   [MCTP tag 3]
-#   F11 CP  Resp  status 00h (Success), TAG=33h, CPSR=4001h -- the control:
-#                 a Success response still decodes Tag and CPSR.
+#   F11 CP  Resp  status 00h (Success), TAG=33h, CPSR=4001h
 #
-#   --- Admin Data window that no structured decoder renders (Figure 117
-#       allows a 2-Wire MTU of 64 bytes, so a BMC walking the 4096-byte
-#       Identify structure sends many such windows) ---
+#   --- Admin data that no structured decoder renders ---
 #
 #   F12 ADM Req   Identify CNS=1Ch, DOFST=64, DLEN=64        [MCTP tag 4]
-#   F13 ADM Resp  status 00h + 64 data bytes.  CNS 1Ch has no case in
-#                 dissect_nvme_identify_resp(), so the "Data" subtree stays
-#                 empty even though nvme_dissect_admin_data_resp() returns
-#                 true (Identify *is* in the structured set).  The payload
-#                 must remain visible in the detail tree.
+#   F13 ADM Resp  status 00h + 64 data bytes.  CNS 1Ch has no decoder, so the
+#                 data must stay visible as raw bytes
 #   F14 ADM Req   Identify CNS=01h, DOFST=0, DLEN=64         [MCTP tag 5]
 #   F15 ADM Resp  status 00h + the first 64 bytes of an Identify Controller
-#                 structure -- the control: the structured decode does render
-#                 fields here, so the raw bytes item stays hidden.
+#                 structure: decoded, so no raw bytes item
 #
-#   --- Data Offset against the completion-data size (Figure 139 bounds DOFST
-#       and DOFST + DLEN against the command's completion data, not against a
-#       constant and not against the width of the field) ---
+#   --- DOFST and DLEN against the size of the completion data (Figure 139) ---
 #
 #   F16 ADM Req   Get Log Page LID=02h (SMART), LPO=4, DOFST=FFFFFFFCh,
-#                 DLEN=8, NUMD=0.  The completion data is (NUMD + 1) * 4 = 4
-#                 bytes, so DOFST is "greater than or equal to the size of
-#                 the NVMe Admin Command completion data" and DOFST + DLEN
-#                 exceeds it: two Invalid Parameter conditions, both named
-#                 against the 4 bytes.  LPO+DOFST wraps to 0 in 32 bits, so
-#                 it must not read as the *first* window of the page.
-#                                                             [MCTP tag 7]
-#   F17 ADM Resp  status 00h + 8 bytes that are the opening bytes of a SMART
-#                 page.  Nothing of that page may be rendered: a Critical
-#                 Warning item here means the offset aliased back to 0.
+#                 DLEN=8, NUMD=0 [MCTP tag 7].  The completion data is 4 bytes,
+#                 so DOFST and DOFST + DLEN are both past it.  LPO+DOFST wraps
+#                 to 0 in 32 bits but is not the start of the page
+#   F17 ADM Resp  status 00h + 8 bytes that look like the start of a SMART
+#                 page, which must not be decoded
 #
-#   --- Admin Response Body format follows the Status field, not the opcode
-#       (Figures 27/28 again -- the Admin counterpart of F6-F11 above) ---
+#   --- The Admin Response Body format follows the Status field too ---
 #
 #   F18 ADM Req   Identify CNS=01h, DOFST=0, DLEN=64          [MCTP tag 8]
 #   F19 ADM Resp  status 04h (Invalid Parameter) carrying 32 payload bytes.
-#                 Figure 31/32 gives an Invalid Parameter Error Response
-#                 bytes 7:5 as the Parameter Error Location and defines
-#                 nothing after them, so the trailing bytes are not a CQE and
-#                 not NVMe Response Data.  They are shaped so that decoding
-#                 them as the Figure 141 Success layout is visible: bytes 4:7
-#                 read as CQE DW0 DEADBEEFh, 12:15 as a CQE DW3 whose status
-#                 word is SCT=1 SC=0Eh DNR=1, and the 16 bytes after that as
-#                 the head of an Identify Controller structure (VID 144Dh).
-#                 The PEL points at message byte 28, the Data Offset field.
+#                 Bytes 7:5 are the Parameter Error Location (Figures 31 and
+#                 32): byte 28, the Data Offset.  The rest looks like a CQE and
+#                 the head of an Identify Controller structure, but is neither
 #
-#   --- Data Length against the bytes the message actually carries (Figure 139
-#       gives DLEN two meanings: the length of the NVMe Request Data field for
-#       commands that transfer Request Data, and the size of the Response Data
-#       window for commands that transfer Response Data) ---
+#   --- DLEN against the bytes the message carries (Figure 139) ---
 #
 #   F20 ADM Req   Set Features FID 7Dh (Enhanced Controller Metadata) with
 #                 DLEN=64 but a 128-byte Host Metadata structure in the NVMe
-#                 Request Data field.  DLEN is dword-aligned and well under
-#                 4,096, so neither magnitude check sees it -- but the Request
-#                 Data field is "larger than the size specified in the Data
-#                 Length field", the specification's own example of a Request
-#                 Message that is not well formed (Invalid Command Input Data
-#                 Size).                                      [MCTP tag 1]
+#                 Request Data field: larger than DLEN, so the Request Message
+#                 is not well formed.                         [MCTP tag 1]
 #   F21 ADM Resp  status 00h, no data -- ordinary for a Request Data command.
-#   F22 ADM Req   Get Log Page LID=C0h (vendor specific, so no structured
-#                 decoder adds items of its own), DOFST=0, DLEN=8.  The
-#                 request itself is clean: this half must stay silent.
-#                                                              [MCTP tag 3]
-#   F23 ADM Resp  status 00h + 16 data bytes.  DLEN selected an 8-byte window
-#                 of the completion data, so 8 bytes are what "shall be
-#                 returned in the NVMe Response Data field"; the other 8 are
-#                 data the Management Controller never asked for.
+#   F22 ADM Req   Get Log Page LID=C0h (vendor specific), DOFST=0, DLEN=8: no
+#                 expert                                      [MCTP tag 3]
+#   F23 ADM Resp  status 00h + 16 data bytes, 8 more than DLEN asked for
 #
-#   --- Windows past 2^32 that the completion data does hold (Base 2.3
-#       Figure 201: NUMDL/NUMDU are one 32-bit 0's based dword count, so a
-#       log page may run to 16 GiB; the DOFST field's width is not a bound) ---
+#   --- Windows past 2^32 in the completion data (a log page may run to 16 GiB,
+#       Base 2.3 Figure 201) ---
 #
 #   F24 ADM Req   Get Log Page LID=07h (Telemetry Host-Initiated), NUMD=
 #                 FFFFFFFFh, LPO=0, DOFST=FFFFFE00h, DLEN=400h: a window that
@@ -6913,11 +7125,9 @@ def build_security_selector_pcapng(output_path):
 #   F25 ADM Resp  status 00h + the 1,024 bytes DLEN selected: Telemetry data
 #                 blocks 8388607 and 8388608 (= 2^32 / 512).
 #   F26 ADM Req   Security Send SECP=01h, TL=1000h, DOFST=FFFFF000h, DLEN=1000h
-#                 with 4,096 request bytes.  DOFST + DLEN is exactly 2^32.  The
-#                 only rule broken is the Security Send contract (DOFST must be
-#                 0 on a Request Data command), which the dissector's Security
-#                 check owns -- it must not be silenced by a bound that does
-#                 not exist.                                    [MCTP tag 4]
+#                 with 4,096 request bytes.  DOFST + DLEN is exactly 2^32, which
+#                 is no error; a DOFST on a Request Data command is
+#                 flagged                                     [MCTP tag 4]
 #   F27 ADM Resp  status 04h (Invalid Parameter), PEL byte 28 (Data Offset).
 #   F28 ADM Req   Security Receive SECP=01h, AL=2000h, DOFST=FFFFF000h,
 #                 DLEN=1000h.  DOFST >= AL and DOFST + DLEN > AL: both Security
@@ -6991,7 +7201,8 @@ packets_error_paths = [
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_LOG_PAGE, ctrl_id=0x0001,
                                       cns=0x02, flags=0x00,
-                                      doff=0xFFFFFFFC, dlen=8, lpo=4), tag=7),
+                                      doff=0xFFFFFFFC, dlen=8, lpo=4,
+                                      numd_as_given=True), tag=7),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_resp_with_data(_ERR_SMART_HEAD), tag=7),
     make_packet(True,  NVME_MI_TYPE_ADMIN, 0,
@@ -7048,12 +7259,9 @@ def build_error_paths_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F419-F458 — malformed Asynchronous Event lists
 # ---------------------------------------------------------------------------
 #
-# The AE Enable List (Configuration Set 03h request data, NVMe-MI 2.2 Figures
-# 91/92) and the AE Supported List (Configuration Get 04h response data,
-# Figures 82/83) share one walker, which has several separate ways of calling
-# a list self-contradictory.  Every other capture carries only well-formed
-# lists, so each site gets one frame here — and both call sites are used, so a
-# guard that exists on only one of them cannot hide.
+# The AE Enable List (Configuration Set, NVMe-MI 2.2 Figures 91/92) and the AE
+# Supported List (Configuration Get, Figures 82/83) share one decoder; both are
+# used here.
 #
 #   F1/F2   Config Set, AE Enable List with AEELHL=3    -> header length < 5h
 #   F3/F4   Config Set, AE Enable List NUMAEE=1 with 1  -> entries claimed but
@@ -7064,15 +7272,9 @@ def build_error_paths_pcapng(output_path):
 #   F9/F10  Config Set, well-formed AE Enable List      -> control: silent
 #   F11/F12 Config Get, well-formed AE Supported List   -> control: silent
 #
-# The two lists carry the *same* fields under opposite normative force, so the
-# fixed values of Figure 82/83 ("shall" throughout) are checked on the AE
-# Supported List and not on the AE Enable List, whose Figure 91/92 counterparts
-# are only a "should" — AEELVER explicitly so: a Management Endpoint "shall
-# not generate an error for any value in this field".  Each gets a pair:
-# the Supported-list frame that must be flagged, and the Enable-list frame with
-# the identical deviation that must stay silent.  Without the second half a
-# check written on the shared walker rather than on the strict call site would
-# pass just as well.
+# The fixed values of the AE Supported List are a "shall" and are checked;
+# those of the AE Enable List are a "should" and are not. Each gets a frame in
+# both lists.
 #
 #   F13/F14 Config Set, AE Enable List NUMAEE=0        -> control: silent
 #           (0h is the defined AEM Ack encoding)
@@ -7088,16 +7290,12 @@ def build_error_paths_pcapng(output_path):
 #   F31/F32 Config Get, AE Supported List NUMAES=3     -> entries ran out
 #           with only 2 entries present                   part-way (an error)
 #
-# Each malformed list is malformed in exactly one way -- the other conditions
-# are kept satisfied so a test can attribute the expert message -- with one
-# deliberate exception:
+# Each malformed list is malformed in one way, except this one:
 #
 #   F33/F34 Config Set, AE Enable List AEELHL=3 *and*  -> one list check:
 #           NUMAEE=1 with 2 bytes after the header        "0 of 1" entries
 #
-# F33 is the case where a short header leaves no room for the entries it
-# declares.  The header clamp is silent on the Enable side, so the single
-# after-walk check must still report the missing entry.
+# The Enable List's short header raises nothing, so the missing entry must.
 #
 #   F35/F36 Config Set, AE Enable List AEETL=6         -> AEETL mismatch: a
 #           with 8 bytes of list data                     Note, not malformed
@@ -7108,16 +7306,12 @@ def build_error_paths_pcapng(output_path):
 #   F39/F40 Config Get, well-formed AE Supported List  -> AEELVER shall be 0h
 #           but AEELVER=1h in the NVMe Management Response
 #
-# F39/F40 is the DELIBERATELY non-conformant frame for Figure 81's AEELVER, and
-# has to stay that way: test_management_response_version_is_a_shall pins it.
-# Every other Configuration Get response in this capture carries AEELVER 0h,
-# so each frame stays malformed in exactly one way.
+# F40 is the only response here whose AEELVER is not 0h (Figure 81).
 #
-# Each accepted Set gets the AE Occurrence List 5.2.4 requires.  The endpoint
-# supports AE 06h and 09h and starts with none enabled; only the Set pairs
-# define its state, and the Get pairs are independent Supported List fixtures
-# (F8 advertises 0Bh enabled).  The three Sets short of their declared entries
-# (F3, F29, F33) are rejected with Figure 29 status 06h and change nothing.
+# Each accepted Set gets the AE Occurrence List that section 5.2.4 requires.
+# The endpoint supports AE 06h and 09h and starts with none enabled; only the
+# Set pairs change its state. F3, F29 and F33 are short of their declared
+# entries, so they are rejected with status 06h (Figure 29).
 
 NVME_MI_CFGID_AE_SET_CDW0 = 0x01050A04   # ENCFA/AEMD/AERD + CONFIGID=04h
 NVME_MI_CFGID_AE_GET_CDW0 = 0x00000004   # CONFIGID=04h only (Figure 80)
@@ -7223,11 +7417,8 @@ def _ae_set_pair(ae_list, response=None):
 def _ae_get_pair(aes_list, aeelver=0):
     """Configuration Get (CONFIGID 04h) whose response carries an AE Supported List.
 
-    `aeelver` is the NVMe Management Response byte of Figure 81, which the
-    Management Endpoint "shall" clear to 0h -- a different field from the
-    AEELVER inside an AE Enable List, which Figure 91 states as a "should".
-    It defaults to the conformant 0h so that each frame stays malformed in
-    exactly one way; F39/F40 is the one pair that names a deviation here.
+    `aeelver` is the NVMe Management Response byte of Figure 81, which must be
+    0h. It is not the AEELVER inside an AE Enable List (Figure 91).
     """
     return [make_packet(True,  NVME_MI_TYPE_MI, 0,
                         mi_request_payload(0x04, cdw0=NVME_MI_CFGID_AE_GET_CDW0)),
@@ -7267,109 +7458,62 @@ def build_ae_list_malformed_pcapng(output_path):
 # nvme-mi-types.pcapng F125-F148 - header-bit and slot-bookkeeping rules
 # ---------------------------------------------------------------------------
 #
-# Five rules the framing layer enforces that no other fixture reaches, each
-# with the negative control that separates it from the blanket check it would
-# be tempting to write instead.  Every rule here is decided by a *combination*
-# of header fields (opcode + CSI, NMIMT + ROR, opcode + slot state), so a
-# check on any single field passes the positive case and fails the control.
+# Header rules that depend on more than one field, each with a control. Each
+# group has its own MCTP tag, so its own slots.
 #
-# Each MCTP tag is a separate Wireshark conversation (the tag bits become the
-# port numbers), so a tag per group keeps the Command Slot and Control
-# Primitive bookkeeping of one group out of the next one's way.
-#
-#   --- CSI in a Control Primitive request (NVMe-MI 2.1 4.2.1.1/4.2.1.2:
-#       "The CSI bit in a [Pause|Resume] Control Primitive is not used and
-#       should be cleared to 0") ---
+#   --- CSI in a Control Primitive request: not used by Pause and Resume
+#       (NVMe-MI 2.2 sections 4.2.1.1 and 4.2.1.2) ---
 #
 #   F1  CP  Req  CSI=1 Pause     (00h) TAG=11h  [tag 0]
 #   F2  CP  Req  CSI=1 Resume    (01h) TAG=12h  [tag 0]
-#   F3  CP  Req  CSI=1 Abort     (02h) TAG=13h  [tag 0]  -> silent: 4.2.1.3
-#                defines Abort against "the specified Command Slot" and
-#                Figure 37 gives the body no slot field, so CSI is the only
-#                thing naming the slot and a set bit is conformant.
-#   F4  CP  Req  CSI=1 Get State (03h) TAG=14h  [tag 0]  -> silent (4.2.1.4
-#                returns the per-slot SSTA field)
+#   F3  CP  Req  CSI=1 Abort     (02h) TAG=13h  [tag 0]  -> silent: CSI names
+#                the slot (4.2.1.3)
+#   F4  CP  Req  CSI=1 Get State (03h) TAG=14h  [tag 0]  -> silent (4.2.1.4)
 #   F5  CP  Req  CSI=1 Replay    (04h) TAG=15h  [tag 0]  -> silent (4.2.1.5)
 #
-#   F1-F5 share one MCTP tag and none of them is answered, so they are also
-#   five successive displacements of the Control Primitive pairing slot: per
-#   4.2.1 a Management Controller "may issue a Control Primitive ... without
-#   waiting for a response for previously issued Control Primitives", so not
-#   one of them may raise the superseded-request note.
+#   None is answered, and none raises the superseded-request note: a Control
+#   Primitive may be sent before the last one is answered (4.2.1).
 #
 #   --- The same bit on the two paths where it is legal ---
 #
-#   F6  CP  Req  CSI=0 Pause     (00h) TAG=21h  [tag 1]  -> silent (the
-#                conformant way to send a Pause)
-#   F7  CP  Req  CSI=0 Pause     (00h) TAG=22h  [tag 1]  -> silent; displaces
-#                F6's unanswered primitive, which is 4.2.1's blessed sequence
-#                and must not raise the superseded-request note either
-#   F8  CP  Resp CSI=1 Success   TAG=22h        [tag 1]  -> silent.  The
-#                recovered opcode is Pause, so a check placed before the
-#                request/response split would fire here -- but a Response
-#                Message's CSI "shall indicate the Command Slot associated
-#                with the Request Message", the opposite rule.
+#   F6  CP  Req  CSI=0 Pause     (00h) TAG=21h  [tag 1]  -> silent
+#   F7  CP  Req  CSI=0 Pause     (00h) TAG=22h  [tag 1]  -> silent
+#   F8  CP  Resp CSI=1 Success   TAG=22h        [tag 1]  -> silent: a response's
+#                CSI names the slot of its request
 #
 #   --- Control Primitives pair by TAG, not by CSI ---
 #
 #   F9  CP  Req  CSI=1 Get State (03h) TAG=31h  [tag 2]
-#   F10 CP  Resp CSI=0 Success   TAG=31h CPSR=4001h [tag 2] -> must pair with
-#                F9 and must not be called an orphan response.  TAG is the
-#                only field 4.2.1 obliges the endpoint to echo ("shall copy
-#                the value of the Tag field"; Figures 37 and 40); nothing
-#                says that of CSI.  Get State is used because CSI=1 is
-#                conformant there, so the pairing assertion is not muddied by
-#                the note F1/F2 raise.
+#   F10 CP  Resp CSI=0 Success   TAG=31h CPSR=4001h [tag 2] -> pairs with F9:
+#                only the TAG has to be echoed (4.2.1)
 #
-#   --- CIAP and MEB are prohibited outside a Command Message, and 1.8.14
-#       makes a Command Message "a Request Message that contains an NVMe
-#       Admin Command, PCIe Command, or NVMe-MI Command" -- both halves ---
+#   --- CIAP and MEB are prohibited outside a Command Message, which is a
+#       Request Message with a command (1.8.14) ---
 #
 #   F11 CP  Req  Get State, CIAP=1     TAG=41h  [tag 3]  -> ciap_prohibited
 #   F12 CP  Req  Get State, MEB=1      TAG=42h  [tag 3]  -> meb_prohibited
-#   F13 AEM (NMIMT 5h), CIAP=1                  [tag 3]  -> ciap_prohibited.
-#                An AEM owns no Command Slot, so it passes through the
-#                bookkeeping untouched and can share the tag.  Its
-#                Asynchronous Event Data is a well-formed one-occurrence AE
-#                Occurrence List so that the CIAP bit is the only thing this
-#                frame reports; a stub body would add a truncation expert of
-#                its own.
-#   F14 CP  Req  Get State, CIAP=1 MEB=1 TAG=43h [tag 3] -> both fire (one
-#                expert field per bit: the Invalid Parameter Error Response
-#                the endpoint returns names which bit in its PEL)
+#   F13 AEM (NMIMT 5h), CIAP=1                  [tag 3]  -> ciap_prohibited
+#   F14 CP  Req  Get State, CIAP=1 MEB=1 TAG=43h [tag 3] -> both
 #   F15 MI  Req  01h (NVM Subsystem Health Status Poll)  [tag 4]  -> silent
 #   F16 MI  Resp Success, MEB=1                          [tag 4]  ->
-#                meb_prohibited.  This is the frame a check on NMIMT alone
-#                misses: the NMIMT is 1h, one of the three command sets, but
-#                a Response Message is not a Request Message and so not a
-#                Command Message.  4.2.3 agrees for MEB specifically -- the
-#                buffer routing is keyed on the bit "set to '1' in a Command
-#                Message", i.e. on the request's copy.
+#                meb_prohibited: a response is not a Command Message
 #   F17 MI  Req  01h, CIAP=1 MEB=1                       [tag 5]  -> silent:
-#                the control.  A Command Message may set either bit, so a
-#                check on ROR alone would fire here.
+#                a Command Message may set either bit
 #   F18 MI  Resp Success                                 [tag 5]  -> silent
 #
-#   --- A displaced Reset is owed no response (5.8: "No Success Response is
-#       transmitted"), so it is not an ambiguous supersede ---
+#   --- A displaced Reset is owed no response (section 5.8) ---
 #
 #   F19 MI  Req  07h (Reset), NMD0=0 so RSTTYP=00h       [tag 6]  -> never
-#                answered, by design
 #   F20 MI  Req  01h                                     [tag 6]  -> carries
-#                the generated nvme-mi.prev_no_response pointing at F19, and
-#                must NOT raise the superseded-request note
-#   F21 MI  Resp Success                                 [tag 6]  -> pairs
-#                with F20, so the displacement really did hand the slot over
+#                nvme-mi.prev_no_response pointing at F19, and no
+#                superseded-request note
+#   F21 MI  Resp Success                                 [tag 6]  -> F20
 #
 #   F22 ADM Req  06h (Identify, CNS=01h), Command Flags 00h [tag 7] -> never
-#                answered: the control, an ordinary Command Message.  The
-#                obsolete DOFSTV/DLENV flag bits are cleared so the frame
-#                raises nothing of its own.
+#                answered
 #   F23 MI  Req  01h                                     [tag 7]  -> raises
-#                the superseded-request note and carries no
-#                nvme-mi.prev_no_response
-#   F24 MI  Resp Success                                 [tag 7]  -> pairs
-#                with F23
+#                the superseded-request note, no nvme-mi.prev_no_response
+#   F24 MI  Resp Success                                 [tag 7]  -> F23
 
 packets_framing_conformance = [
     # F1-F5: CSI=1 across every Control Primitive opcode, on one tag.
@@ -7449,33 +7593,15 @@ def build_framing_conformance_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F459-F481 - Asynchronous Event Message body decode
 # ---------------------------------------------------------------------------
 #
-# An AEM (NMIMT 5h) is the only NVMe-MI message that is neither a Request nor a
-# Response, and its body is an AE Occurrence List data structure (Figure 60,
-# and 4.4.4: "The AE Occurrence List data structure shall start at offset 0h of
-# the Asynchronous Event Data field").  The same structure travels as the
-# Response Data of a Configuration Set of the Asynchronous Event configuration
-# -- the Response Message to an AEM Ack or an AE Sync (5.2.4) -- and one field
-# is defined *only* against that second path:
-#
-#   Figure 61, AEM Transmission Info (AEMTI, byte 6, holding the AEM Generation
-#   Number and the AEM Retry Count): "For the AE Occurrence List data structure
-#   in the Response Message to an AEM Ack or an AE Sync, this field is not
-#   applicable and shall be cleared to 0h."
-#
-#   Figure 61, AEM Retry Count: "For an AEM, this field shall indicate the
-#   number of times the AEM has been retried."
-#
-# So the fixed-value check applies to the Configuration Set response and must
-# not apply to the AEM.  The capture pins that polarity from both sides: the
-# identical AEMTI byte is carried once on each path, and exactly one of the two
-# frames may be flagged.  Getting the sense backwards flips both assertions, so
-# neither frame alone would catch it.
+# The body of an AEM (NMIMT 5h) is an AE Occurrence List (NVMe-MI 2.2 Figure 60),
+# and so is the Response Data of an AEM Ack or an AE Sync (section 5.2.4).  AEMTI
+# (byte 6: AEM Generation Number and AEM Retry Count) must be 0h in the response
+# but not in the AEM (Figure 61).
 #
 #   F1  AEM       AEMGN=3, AEMRC=2; two AE Occurrences   [tag 0] -> decoded,
-#                 and silent: the retry count is what an AEM is for
+#                 and silent
 #   F2  MI  Req   Configuration Set 03h, CONFIGID 04h,   [tag 1]
-#                 AE Enable List with NUMAEE=0, which is what makes this
-#                 Configuration Set an AEM Ack (5.2.4)
+#                 AE Enable List with NUMAEE=0: an AEM Ack (5.2.4)
 #   F3  MI  Resp  Success + an AE Occurrence List whose  [tag 1] -> flagged:
 #                 AEMTI byte is F1's, 1Ah                          AEMTI shall
 #                                                                  be 0h here
@@ -7488,83 +7614,48 @@ def build_framing_conformance_pcapng(output_path):
 #   F7  AEM       4-byte Asynchronous Event Data, below  [tag 0] -> truncated
 #                 the 7-byte AE Occurrence List Header
 #
-# The rest of the capture is the fixed values of Figures 61 and 62 that carry
-# NO such qualifier, and therefore bind both call sites.  AEMTI is the one
-# field whose sentence names a path; taking that as the pattern and making the
-# others path-dependent too would silently stop checking every real AEM.
+# The other fixed values of Figures 61 and 62 bind both messages:
 #
 #   F8  AEM       AELVER=1                              [tag 0] -> flagged:
-#                 "This field shall be cleared to 0h" (Figure 61), stated with
-#                 no mention of either call site
+#                 shall be 0h (Figure 61)
 #   F9  MI  Req   an AEM Ack                            [tag 3]
-#   F10 MI  Resp  the same AELVER=1 list                [tag 3] -> flagged:
-#                 the other half of the pair.  F8 and F10 together are what
-#                 says AELVER is unqualified, exactly as F1/F3 say AEMTI is not
+#   F10 MI  Resp  the same AELVER=1 list                [tag 3] -> flagged
 #   F11 AEM       AEOLTL=16 against a 27-byte list      [tag 0] -> flagged:
-#                 under-declared, so it fits in the data present and only an
-#                 exact check catches it (Figure 61, and 4.4.4's "shall be
-#                 minimally sized")
+#                 must be exact (Figure 61)
 #   F12 AEM       vendor specific AE C0h with AEOSIL=1  [tag 0] -> flagged:
-#                 "If this AE is vendor specific (i.e., the AE Identifier is
-#                 in the range C0h to FFh), then this field shall be cleared
-#                 to 0h" (Figure 62)
-#   F13 AEM       vendor specific AE C1h, AEOSIL=0 and  [tag 0] -> silent:
-#                 a 2-byte AE Occurrence Vendor Specific Info -- the control.
-#                 F12's check has to key on AEOSIL, not on "a vendor AE with a
-#                 payload"; the vendor payload has a field of its own, with a
-#                 UUID index naming whose definition to read it by
+#                 shall be 0h for a vendor specific AE (Figure 62)
+#   F13 AEM       vendor specific AE C1h, AEOSIL=0 and  [tag 0] -> silent
+#                 a 2-byte AE Occurrence Vendor Specific Info
 #
-# The last pair is the entry walk running out of body part-way, and the one
-# frame that must not be reported twice for it.
+# An entry list that runs out of body, flagged once:
 #
 #   F14 AEM       NUMAEO=3 over F1's two occurrences    [tag 0] -> flagged
-#                 once: the walk renders two and stops, and NUMAEO "shall
-#                 indicate the number of AE Occurrence data structures ... in
-#                 the AE Occurrence List Body" (Figure 61).  The list is
-#                 otherwise F1's, so the count is the only deviation, and
-#                 AEOLTL still matches what was sent -- the exactness check is
-#                 gated on the walk having reached NUMAEO, so it cannot cover
-#                 this.
+#                 once: two are present
 #   F15 AEM       NUMAEO=1 with no list body at all     [tag 0] -> flagged
-#                 once, by the "claimed but only N bytes follow the header"
-#                 pre-check.  The walk breaks on its first iteration here, so
-#                 this is the frame a part-way diagnostic without an i > 0
-#                 gate would report a second time on the same field.
+#                 once
 #
-# The two occurrences in F1/F3/F5 are Figure 63 events with the scope Figure 63
-# assigns them and the AE Occurrence Specific Info Figure 65 defines: Composite
-# Temperature (06h, NVM Subsystem scope, a 1-byte Composite Temperature Value)
-# and Controller Fatal Status (01h, Controller scope, Controller ID 1, a 1-byte
-# Controller Fatal Status Value).
+# The two occurrences in F1/F3/F5 are Composite Temperature (06h, NVM Subsystem
+# scope) and Controller Fatal Status (01h, Controller 1), as in Figures 63 and 65.
 #
-# The last six frames are the per-occurrence and per-message fixed values of
-# Figures 63 and 64 and section 4.4.4, one violation and its control each:
+# The fixed values of Figures 63 and 64 and section 4.4.4:
 #
 #   F16 AEM       PCIe Link Active (0Bh), Port scope,  [tag 0] -> flagged:
-#                 AEOPT=0 (NVM Subsystem port 1).  Figure 63, row 0Bh: "The AE
-#                 Occurrence Port Type bit for this AE shall be set '1'"
+#                 AEOPT=0 (NVM Subsystem port 1); shall be 1 (Figure 63)
 #   F17 AEM       the same with AEOPT=1 (NVMe-MI port 1) [tag 0] -> silent
 #   F18 AEM       Composite Temperature (06h) with       [tag 0] -> flagged:
-#                 Controller scope, Controller 1.  Figure 63 scopes 06h as NVM
-#                 Subsystem and Figure 62 has AESS "shall indicate the scope
-#                 of the AE"
+#                 Controller scope, Controller 1; the scope is NVM Subsystem
+#                 (Figure 63)
 #   F19 AEM       F1's body with the MCTP Tag Owner bit  [tag 0] -> flagged:
-#                 cleared.  4.4.4 (a): "the Tag Owner bit shall be set to '1'
-#                 since the AEM originates from the Management Endpoint"
+#                 cleared; an AEM owns its tag (4.4.4)
 #   F20 AEM       five occurrences, one per Figure 64    [tag 0] -> flagged
 #                 layout that has Reserved bits, each with them set: 00h
 #                 Controller 31:16, C2h Management Endpoint 31:8, 0Bh Port
 #                 31:17 (AEOPT=1, port 1), C3h Endurance Group 31:16, 06h NVM
-#                 Subsystem 31:0.  1.9.6: "shall be cleared to 0h".  Only a
-#                 vendor specific AE can carry the Management Endpoint and
-#                 Endurance Group scopes, which Figure 63 assigns to no AE
-#   F21 AEM       the same five with the Reserved bits   [tag 0] -> silent:
-#                 clear -- the control, and the corpus's only Management
-#                 Endpoint (2Ah) and Endurance Group (7) scope decode
+#                 Subsystem 31:0.  They shall be 0h (1.9.6)
+#   F21 AEM       the same five with the Reserved bits   [tag 0] -> silent
+#                 clear
 #
-# Finally the other variation of 5.2.4's Configuration Set.  Every Asynchronous
-# Event Configuration Set above is an AEM Ack (NUMAEE=0h); this pair is the AE
-# Sync, which the Info column has to be able to tell apart from them:
+# Finally an AE Sync; every Set above is an AEM Ack:
 #
 #   F22 MI  Req   Configuration Set CID 04h with NUMAEE=2 [tag 4] -> an AE Sync
 #   F23 MI  Resp  its AE Occurrence List, AEMTI 0h        [tag 4] -> silent
@@ -7603,11 +7694,8 @@ _aem_sync_enable_list = (bytes([2, 0]) + struct.pack('<H', 11) + bytes([5])
 def _aem_sync_pair(aeo, tag):
     """An AE Sync Configuration Set and the Response Message carrying `aeo`.
 
-    CDW0 0105_0A04h is the AE-Sync field set of Figure 90 (ENCFA set, AEM Delay
-    5 s, AEM Retry Delay 10 x 100 ms, CID 04h) -- the same value the
-    events-config and comprehensive fixtures already use, so nothing new is
-    exercised on the request dword.  The response carries an AE Occurrence List
-    whose AEMTI is 0h, which Figure 61 requires on a Configuration Set response.
+    CDW0 0105_0A04h sets the AE Sync fields of Figure 90 (ENCFA, AEM Delay 5 s,
+    AEM Retry Delay 10 x 100 ms, CID 04h).  The response's AEMTI is 0h (Figure 61).
     """
     return [make_packet(True,  NVME_MI_TYPE_MI, 0,
                         mi_request_payload(0x03, cdw0=0x01050A04)
@@ -7699,116 +7787,58 @@ def build_aem_pcapng(output_path):
 # nvme-mi-admin-logpage.pcapng F374-F415 - fields whose wire value is not the number
 # ---------------------------------------------------------------------------
 #
-# Four fields in packet-nvme.c that an analyst reads straight off the tree and
-# gets wrong, because the wire value carries a scale, a sentinel or a bit split
-# that the raw number does not show.  Every one is reachable over NVMe-MI.
+# Fields whose wire value carries a scale, a sentinel or a bit split.  Figures are
+# those of NVMe Base 2.3 unless named.
 #
-#   F1  Sanitize (84h), SANACT=011b (Overwrite) with OWPASS=3 -- an ordinary
-#       pass count, the control for F2.
-#   F2  Sanitize (84h), SANACT=011b (Overwrite) with OWPASS=0.  NVMe Base 2.3
-#       Figure 388 (Sanitize - Command Dword 10), bits 07:04: "A value of 0h
-#       specifies 16 overwrite passes."  0h is the largest pass count, not the
-#       smallest.  (nvme-mi-admin-identify.pcapng F38 also carries OWPASS=0, but
-#       with SANACT=010b Block Erase; here Overwrite is actually selected, so
-#       the annotation is about a field the controller uses.)
-#   F3/F4  SMART / Health Information (LID 02h) with Data Units Read and Data
-#       Units Written both large.  NVMe Base 2.3 Figure 210, bytes 47:32 and
-#       63:48: each counts 512-byte data units "reported in thousands ... and
-#       is rounded up", so the byte total is value * 1000 * 512 = value *
-#       512,000, and it is an upper bound.  The values land on exact binary
-#       magnitudes so the rendered text is stable:
-#           DUR = 2^31 -> 2^31 * 512,000 = 1000.00 TiB exactly
-#           DUW = 2^32 -> 2^32 * 512,000 =    1.95 PiB (1.953125, i.e. 2000 TiB)
-#   F5/F6  Error Information (LID 01h) with a non-zero Status Info word.  NVMe
-#       Base 2.3 Figure 209, bytes 13:12: bit 0 is the Phase Tag and bits 15:1
-#       are the Status field (refer to Figure 100).  STS = 0303h: Phase Tag is
-#       1 and Status is 181h under the correct split, but 0 and 303h if split
-#       at the wrong end of the word, so neither field can pass by accident.
-#   F7/F8  Sanitize Status (LID 81h) with SPROG = FFFFh and SSTAT reporting
-#       Sanitize Operation Status = 001b (completed successfully).  NVMe Base
-#       2.3 Figure 302, bytes 01:00: SPROG "is the numerator of the fraction
-#       complete that has 65,536 (10000h) as its denominator" and "shall be set
-#       to FFFFh if the Sanitize Operation Status (SOS) field is set to a value
-#       other than 010b (i.e., Sanitizing)".  Read as a numerator, FFFFh is
-#       99.998% -- all but done -- when it in fact means nothing is running.
-#   F9/F10 The same log page with SPROG = 4000h and SOS = 010b (Sanitizing): a
-#       genuine numerator, exactly 25% of 65,536, so the percentage path is
-#       covered alongside the sentinel.
+#   F1  Sanitize (84h), SANACT=011b (Overwrite) with OWPASS=3
+#   F2  Sanitize (84h), SANACT=011b (Overwrite) with OWPASS=0: 16 passes
+#       (Figure 388)
+#   F3/F4  SMART / Health Information (LID 02h), Data Units Read 2^31 and Data
+#       Units Written 2^32, each in units of 512,000 bytes (Figure 210): 1000.00
+#       TiB and 1.95 PiB
+#   F5/F6  Error Information (LID 01h) with Status Info 0303h: Phase Tag 1,
+#       Status 181h (Figure 209, bytes 13:12)
+#   F7/F8  Sanitize Status (LID 81h) with SPROG = FFFFh and SOS = 001b (Sanitized):
+#       FFFFh means that no sanitize is in progress (Figure 302)
+#   F9/F10 The same log page with SPROG = 4000h and SOS = 010b (Sanitizing): 25%
 #   F11/F12 Set Features (09h) FID=08h Interrupt Coalescing with Command Dword
-#       11 = 0000C81Fh.  NVMe Base 2.3 Figure 474 (section 5.2.26.2.2) splits that
-#       dword 31:16 Reserved / 15:08 Aggregation Time (TIME) / 07:00
-#       Aggregation Threshold (THR), so THR is 1Fh and TIME is C8h; masks on
-#       the two 16-bit halves would read C81Fh and 0.
-#       THR is also "a 0's based value" per the same figure, so 1Fh is 32
-#       completion queue entries, not 31.
-#   F13/F14 Get Features (0Ah) for the same FID.  Section 5.2.26.2.2: "If a Get
-#       Features command is submitted for this Feature, the attributes
-#       specified in Figure 474 are returned in Dword 0 of the completion queue
-#       entry for that command."  DW0 = 00002A07h, deliberately different from
-#       F11's Dword 11, so one group's registration cannot be mistaken for the
-#       other's.
+#       11 = 0000C81Fh: TIME C8h, THR 1Fh, which is 0's based (Figure 474)
+#   F13/F14 Get Features (0Ah) for the same FID, DW0 = 00002A07h, the same layout
 #   F15/F16 Identify Controller (CNS 01h) windowed to structure offset 532,
-#       4 bytes, with ACWU = 7.  NVM Command Set 1.2 Figure 117 (section
-#       4.1.5.2), bytes 533:532: ACWU "is specified in logical blocks and is a
-#       0's based value" -- the same sentence AWUN and AWUPF carry -- so 7 is
-#       8 logical blocks, not 4 KiB units.
-#   F17/F18 The same window with ACWU = 0.  The same row ends "If Compare and
-#       Write is not a supported fused command, then this field shall be 0h",
-#       which the 0's based rule renders as one logical block; the two meanings
-#       are indistinguishable from the field alone, so the item says so.
+#       4 bytes, with ACWU = 7: 8 logical blocks (NVM Command Set 1.2 Figure 117)
+#   F17/F18 The same window with ACWU = 0: one block, or Compare and Write not
+#       supported
 #
-#   F19..F38 Identify Controller (CNS 01h) windows over the group-mask fields of
-#       NVMe Base 2.3 Figure 328 whose defined bits sit next to Reserved runs,
-#       plus the three bits whose rendered meaning is not the bit.  Each
-#       window is the smallest byte range the dissector's offset gating will
-#       decode, so the response payload stays a handful of bytes.
-#
-#       Every fixture uses an alternating bit pattern rather than all-ones:
-#       adjacent flags differ, so a mask that is one bit wide too many or is
-#       shifted by one cannot pass.  Where the frame is marked "reserved bits
-#       set", the Reserved runs deliberately carry a non-zero pattern -- not
-#       conformant traffic (section 1.4 has reserved fields cleared), but the
-#       only way to observe a Reserved run's *extent* rather than just its
-#       presence.  For OAES that is the whole point: its reserved bits are not
-#       contiguous (18, 26:22, 30:28) and need three separate runs, so a single
-#       run of the right total width would still be wrong.
+#   F19..F38 Identify Controller (CNS 01h) windows over bit fields next to
+#       Reserved runs (Figure 328).  Adjacent bits alternate, so a wrong mask
+#       shows.  "Reserved bits set" is not conformant; it shows the extent of
+#       the Reserved runs.
 #
 #       F19/F20 offset 256, 8 bytes: OACS (257:256), FRMW (260), LPA (261),
 #               covering OACS bits 11 (HMLMS) and 10 (CFLS), FRMW bit 5 (SMUD)
-#               and LPA bits 6 (DA4S) and 5 (MLPS); LPA's group parent is
-#               FT_UINT8, not "True"/"False".  Reserved bits set.
+#               and LPA bits 6 (DA4S) and 5 (MLPS).  Reserved bits set.
 #       F21/F22 offset 92, 8 bytes: OAES (95:92) and CTRATT (99:96), with
 #               CTRATT bit 18 (RHII) set.  Reserved bits set.
-#       F23/F24 The same window with every named bit inverted, RHII cleared and
-#               every Reserved run cleared -- the control that keeps F22 from
-#               passing on a stuck bit, and the second RHII state.
+#       F23/F24 The same window with every named bit inverted and every Reserved
+#               run cleared.
 #       F25/F26 offset 318, 1 byte: DSTO bit 1 (HIRS).  Reserved bits set.
 #       F27/F28 offset 328, 4 bytes: SANICAP bits 4 (NVERS) and 3 (VERS).
 #               Reserved bits set.
 #       F29/F30 offset 520, 6 bytes: ONCS (521:520) bits 12:8 and FNA (524)
-#               bit 3 (FNVMBS).  FNVMBS is set
-#               here, which per Figure 328 means the broadcast NSID is *not*
-#               supported, so FNS and SENS are cleared as that row requires.
+#               bit 3 (FNVMBS): the broadcast NSID is not supported, so FNS and
+#               SENS are cleared.
 #       F31/F32 The same window with FNVMBS cleared and FNS, SENS and CRYES set.
 #       F33/F34 offset 534, 6 bytes: CDFS (535:534) and SGLS (539:536) bits
 #               15:08 (SDT).  SDT is 5Ah -- a value, not eight flags.
 #               Reserved bits set.
-#       F35/F36 offset 1792, 256 bytes: FCATT (1802) bit 0 (DCMS) set.  Figure
-#               328 has set mean the *static* controller model, the opposite of
-#               what the bit's name reads as.
+#       F35/F36 offset 1792, 256 bytes: FCATT (1802) bit 0 (DCMS) set, which is
+#               the static controller model.
 #       F37/F38 The same window with DCMS cleared (the dynamic model).
 #
-#   F39/F40 SMART (LID 02h), the response-side counterpart: NVMe Base 2.3
-#       Figure 210 puts OLEC at 239:232 and IPM at 243:240, and only then
-#       Reserved at 511:244.  IPM is itself a bit-split dword (IPMV 15:00,
-#       IPMS 17:16, PMT 23:20) whose power in Watts is IPMV times the IPMS
-#       scale, so the raw dword is not the number either.
+#   F39/F40 SMART (LID 02h) with OLEC (239:232) and IPM (243:240); IPM is a value,
+#       a scale and a type (Figure 210).
 #   F41/F42 Sanitize Status (LID 81h) with SPROG = 4000h and SOS = 001b
-#       (Sanitized): the numerator F9/F10 carries legitimately, reported while
-#       nothing is in progress.  Figure 302 has SPROG "set to FFFFh if the
-#       Sanitize Operation Status (SOS) field is set to a value other than
-#       010b", so this page contradicts itself and is flagged; F7/F8 and F9/F10
-#       are the two conformant shapes and stay silent.
+#       (Sanitized), which contradict each other (Figure 302): flagged.
 
 # Sanitize Command Dword 10 (NVMe Base 2.3 Figure 388): SANACT in bits 02:00,
 # AUSE bit 03, OWPASS bits 07:04, OIPBP bit 08.
@@ -8149,7 +8179,7 @@ def build_field_encoding_pcapng(output_path):
 # Sliced context, MIC integrity and the multi-interface shapes
 # ===========================================================================
 #
-#   nvme-mi-sliced-context.pcapng        a snaplen-sliced request
+#   nvme-mi-types.pcapng F881-F904       a snaplen-sliced request
 #   nvme-mi-types.pcapng F179-F202       MIC integrity and vendor status
 #   nvme-mi-transactions.pcapng F1-F178  Command Slot lifecycle
 #   nvme-mi-mi-commands.pcapng F75-F204  invalid Reset and inline MEB
@@ -8158,23 +8188,13 @@ def build_field_encoding_pcapng(output_path):
 # every malformed frame *after* a positive twin.
 
 # ---------------------------------------------------------------------------
-# nvme-mi-sliced-context.pcapng - a snaplen-sliced request publishes no
+# nvme-mi-types.pcapng F881-F904 - a snaplen-sliced request publishes no
 # request context
 # ---------------------------------------------------------------------------
 #
-# A request whose *reported* length reaches the fixed-body minimum but whose
-# *captured* bytes stop short must not publish a body context, or the
-# selectors the response layout depends on would read back as zero.  Zero is a
-# valid selector in both cases:
-#
-#   Identify (Admin 06h) with a zeroed CDW10 is CNS 00h, Identify Namespace
-#   Read NVMe-MI Data Structure (MI 00h) with a zeroed NMD0 is DTYP 00h,
-#   NVM Subsystem Information
-#
-# so the response would be decoded against selectors that were never on the
-# wire.  Configuration Get is the control: a zeroed CONFIGID
-# is CID 00h, which is already labelled Reserved, so that path degrades
-# gracefully and must keep doing so.
+# Selectors that were not captured must not be read as 0h, which is a valid
+# value in both an Identify (CNS 00h) and a Read NVMe-MI Data Structure (DTYP
+# 00h): the response is then not decoded by them.
 #
 #   F1/F2 full-length Identify exchange                      positive twin
 #   F3    Identify request, reports 92 bytes, captures 26
@@ -8226,15 +8246,9 @@ packets_sliced_context = [
 
     # F9-F12  the zero-captured boundary.
     #
-    # Reading the opcode byte is itself a read, and a frame cut at the NVMe-MI
-    # header captures none of the body.  Byte 0 must not be read there -- an
-    # invented opcode 00h is Delete I/O Submission Queue on the Admin side and
-    # Read NVMe-MI Data Structure on the MI side, and the latter's zeroed DTYP
-    # is NVM Subsystem Information, so the fabrication the sliced frames above
-    # produce two bytes later would reappear at zero.
-    #
-    # 24 captured bytes is SLL(16) + MCTP(4) + the four-byte NVMe-MI header,
-    # so the framing layer has everything and the body has nothing.
+    # The body is not captured at all, so the opcode must not be read as 00h
+    # either. 24 captured bytes is SLL(16) + MCTP(4) + the four-byte NVMe-MI
+    # header.
     #
     #   F9   Admin request, header only, reports a 64-byte SQE
     #   F10  its response, well formed
@@ -8265,12 +8279,9 @@ packets_sliced_context = [
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                 admin_response_payload(STATUS_SUCCESS), tag=7),
 
-    # F15-F24  a body shorter than its fixed fields, cut right after its first
-    # byte.  The truncation path renders what follows byte 0 as raw data, and
-    # the capture ends exactly there.  A raw item that runs to the end of the
-    # data needs at least one captured byte, so the frame must degrade to the
-    # truncation expert alone, with no raw data and no exception.  25 captured
-    # bytes is SLL(16) + MCTP(4) + the NVMe-MI header(4) + byte 0.
+    # F15-F24 a body shorter than its fixed fields, cut after its first byte:
+    # the truncation expert alone, without raw data. 25 captured bytes is
+    # SLL(16) + MCTP(4) + the NVMe-MI header(4) + byte 0.
     #
     #   F15  MI Configuration Get request, reports a 5-byte body (OPC + 4),
     #        captures OPC only
@@ -8281,8 +8292,7 @@ packets_sliced_context = [
     #   F20  its response, well formed
     #   F21  Admin request, well formed
     #   F22  its response, reports a 3-byte body, captures STATUS only
-    #   F23  F15's request, cut one byte later: the 1 captured byte after
-    #        OPC is still rendered raw                                control
+    #   F23  F15's request, cut one byte later: that byte is raw data
     #   F24  its response, well formed
     _sliced(make_packet(True, NVME_MI_TYPE_MI, 0, bytes([0x04, 0, 0, 0, 0]),
                         tag=0), 25),
@@ -8318,15 +8328,11 @@ def build_sliced_context_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-types.pcapng F179-F202 - a failed Message Integrity Check does not gate
-# Command Slot state
+# nvme-mi-types.pcapng F179-F202 - Message Integrity Check
 # ---------------------------------------------------------------------------
 #
-# NVMe-MI 2.1 2 (Physical Layer and Message Transport): "If the Message
-# Integrity Check fails, then the Request Message shall be discarded."  The
-# dissector computes the MIC and compares it *after* the slot lifecycle has
-# already run, so a bad-MIC frame mutates state exactly as a good one does.
-# In the response direction that destroys a live transaction outright.
+# A request with a bad MIC is discarded (NVMe-MI 2.2 section 3.2.1), so it must
+# not take a Command Slot, and a response with a bad MIC must not free one.
 #
 #   F1/F2 good MIC both directions, tag 0                    positive twin
 #   F3    request with a corrupt MIC, tag 4
@@ -8337,8 +8343,6 @@ def build_sliced_context_pcapng(output_path):
 #   F8/F9 IC = 0 exchange, tag 5                             negative vector
 #   F10   request with a good MIC, tag 6
 #   F11   its response, STATUS E0h (Vendor Specific), tag 6
-#
-# F12-F24 follow F1-F11 so that F1-F11 keep their frame numbers.
 #
 #   F12   MIC KAT anchor, Appendix B Figure 197 payload      32 x 00h
 #   F13   MIC KAT anchor, Appendix B Figure 198 payload      32 x FFh
@@ -8354,21 +8358,10 @@ def build_sliced_context_pcapng(output_path):
 #   F23   its response, complete
 #   F24   Control Primitive request, body reports 4, captures 2
 #
-# F8/F9 are deliberate IC = 0 frames, which the rest of the corpus avoids:
-# 3.1.1 requires IC = 1 out of band without exception, so an IC conformance
-# check needs somewhere to fire, and the exact expert censuses elsewhere
-# require it not to fire there.
-#
-# F10/F11 promote the twelfth session artefact, `xl-vendor-status.pcapng`.
-# Figure 29's third column is headed "Response Message Format Section" and its
-# last two rows -- `2Bh to DFh | Reserved | -` and
-# `E0h to FFh | Vendor Specific | Vendor Specific` -- decline to assign the
-# Generic Error format to either range, so bytes 3:1 of an E0h response are
-# not a Reserved field.  The response keeps the artefact's exact bytes:
-# STATUS E0h, then AA BB CC, then a two-byte 11 22 tail.
-#
-# The corrupt MICs differ from the correct ones in one byte, so the frames stay
-# well-formed in every other respect and only the checksum verdict changes.
+# F8/F9 are wrong on purpose: IC must be 1 out of band (section 3.1.1). The
+# body format of a Vendor Specific status (F11) is not defined (Figure 29), so
+# its bytes 3:1 are not a Reserved field. A corrupt MIC differs from the
+# correct one in one byte.
 
 _MIC_REQ_PAYLOAD  = mi_request_payload(0x01)
 _MIC_RESP_PAYLOAD = mi_response_payload(STATUS_SUCCESS)
@@ -8388,36 +8381,15 @@ _MIC_VENDOR_NMRESP = 0x00CCBBAA
 _MIC_VENDOR_TAIL   = bytes([0x11, 0x22])
 
 # ---------------------------------------------------------------------------
-# F12-F24: the MIC-ordering fix and the Appendix B known-answer anchors
+# F12-F24: the MIC known answers and sliced frames
 # ---------------------------------------------------------------------------
 #
-# NVMe-MI 2.1 Appendix B Figures 197-200 give four artificial messages with
-# their exact MIC dwords.  None of them can be carried verbatim as the span an
-# NVMe-MI MIC covers: 3.1.1.1 has the CRC run over the contents of the NVMe-MI
-# Message, which begins at the MCTPD byte, and Figure 20 fixes that byte's
-# Message Type at 4h with IC set -- 84h.  Every one of the four vectors starts
-# with something else (00h, FFh, 00h, 1Fh), so a frame whose covered span were
-# the vector could never be dispatched to this dissector at all.
-#
-# What can be imported, and is, is the vectors' *byte content* as Message
-# Data, on a message type with no registered body dissector (NMIMT 4h, PCIe
-# Command) so the payload is rendered raw and the only thing under test is the
-# checksum.  The four vectors themselves are asserted directly against an
-# independent CRC-32C implementation in test/suite_dissection_nvme_mi.py,
-# which is what breaks the generator/dissector self-consistency loop: the
-# expected MIC of each frame below is a literal in the test file, derived from
-# the spec algorithm, not from this file.
-#
-# Figure 199's 30-byte vector is the one the specification singles out --
-# "the message is not an even number of dwords and the MIC spans Dwords 7 and
-# 8" -- and as Message Data it yields a 34-byte covered span, so the CRC's
-# non-multiple-of-four tail is exercised.  F16 and F17 complete the residues
-# with 33- and 35-byte spans, since 34 alone leaves two of the three unequal
-# residues untested.
-#
-# Each anchor is an unanswered request on its own Management Endpoint EID.
-# One unanswered request per conversation displaces nothing, so none of them
-# collects a superseded-request note, and no two of them share a Command Slot.
+# The vectors of NVMe-MI 2.2 Appendix B (Figures 197 to 200) cannot be whole
+# messages, as they do not start with the NVMe-MI message type byte. They are
+# the Message Data of a PCIe Command, which is shown raw. The expected MICs are
+# literals in test/suite_dissectors/group_nvme_mi_deep.py. F14, F16 and F17 cover the
+# CRC's tail for lengths that are not a multiple of 4. Each request has its own
+# EID, so none supersedes another.
 
 _MIC_KAT_EID_FIG197 = 0x20
 _MIC_KAT_EID_FIG198 = 0x21
@@ -8538,16 +8510,13 @@ def build_mic_integrity_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-transactions.pcapng F1-F178 - three ways the Command Slot lifecycle
-# mis-models the endpoint
+# nvme-mi-transactions.pcapng F1-F178 - the Command Slot lifecycle
 # ---------------------------------------------------------------------------
 #
-# Three independent experiments, each on its own MCTP tag so that none of them
-# can perturb another:
+# Four experiments, each on its own MCTP tags:
 #
-#   A zero-payload response (Figure 28 makes STATUS mandatory at message byte
-#   4) is treated as a *known* status and closes the transaction, orphaning the
-#   real response that follows.  tags 5 and 6.
+#   A response without a payload has no STATUS (NVMe-MI 2.2 Figure 28) and does
+#   not close the transaction.  tags 5 and 6.
 #
 #     F1 Admin request                     tag 5
 #     F2 response with no payload at all   tag 5
@@ -8555,20 +8524,16 @@ def build_mic_integrity_pcapng(output_path):
 #     F4 Admin request                     tag 6      positive twin
 #     F5 status-only 1-byte response       tag 6      closes the slot
 #
-#   Endpoint Command Slots are partitioned by MCTP tag, so two requests that
-#   really do contend for one of the endpoint's two slots (1.8.15: "Each
-#   Management Endpoint has exactly two Command Slots") are both live, with no
-#   displacement note.  tags 0 and 1, both CSI 0.
+#   Two requests in the same Command Slot on different tags; an endpoint has
+#   exactly two slots (1.8.15).  tags 0 and 1, both CSI 0.
 #
 #     F6 Admin Identify request      tag 0 CSI 0
 #     F7 Admin Get Log Page request  tag 1 CSI 0
 #     F8 response                    tag 0
 #     F9 response                    tag 1
 #
-#   A Replay Control Primitive's replayed Response Message carries the Msg tag
-#   of the *primitive* (4.2.1.5), not of the original command, and the
-#   dissector keeps no last-response history, so the replayed message is
-#   reported orphaned on fully conformant traffic.  tags 2 and 3, CSI 1.
+#   A replayed Response Message carries the Msg tag of the Replay, not of the
+#   original command (4.2.1.5).  tags 2 and 3, CSI 1.
 #
 #     F10 MI request                          tag 2 CSI 1
 #     F11 MI response                         tag 2 CSI 1
@@ -8576,11 +8541,8 @@ def build_mic_integrity_pcapng(output_path):
 #     F13 Replay Success response, RR set     tag 3 CSI 1
 #     F14 the replayed Response Message       tag 3 CSI 1
 #
-#   A Control Primitive Response Message must echo the Tag of the request it
-#   answers (Figure 40 byte 5; 4.2.1 makes it a "shall").  One that does not is
-#   not the answer, so it must neither be credited with the link nor close the
-#   Control Primitive slot -- the real answer that follows must still find it
-#   open.  tag 4, CSI 0.
+#   A Control Primitive response must echo the Tag of its request (4.2.1, Figure
+#   40).  One that does not is not the answer.  tag 4, CSI 0.
 #
 #     F15 Get State request, TAG A1h          tag 4 CSI 0
 #     F16 Success response, TAG B2h           tag 4 CSI 0   wrong echo
@@ -8630,18 +8592,8 @@ packets_slot_lifecycle = [
     make_packet(False, NVME_MI_TYPE_MI, 1,
                 mi_response_payload(STATUS_SUCCESS), tag=3),
 
-    # F15-F17  the Control Primitive Tag echo, on its own tag 4 so the Replay
-    # experiment above cannot perturb it.  Figure 40 byte 5 and section 4.2.1
-    # both make the echo a "shall": the Management Endpoint "shall copy the
-    # value of the Tag field from the Control Primitive Request Message into
-    # the Tag field of the Control Primitive Response Message".
-    #
-    #   F15 Get State request, TAG A1h  -> opens the Control Primitive slot
-    #   F16 Success response, TAG B2h   -> does not echo; must not be credited
-    #                                      as the answer and must not close
-    #                                      the slot, while still raising the
-    #                                      body's tag-mismatch expert
-    #   F17 Success response, TAG A1h   -> the real answer; links to F15
+    # F15-F17: the Control Primitive Tag echo. F16 does not echo F15's Tag, so
+    # it raises the tag-mismatch expert and F17 is the answer.
     make_packet(True,  NVME_MI_TYPE_CONTROL, 0,
                 cp_request_payload(CP_OPC_GET_STATE,
                                    tag=_SLOT_CTL_TAG_GOOD), tag=4),
@@ -8838,22 +8790,11 @@ def _sll_mctp_fragment(payload, tag, seq, som, eom, is_request=True):
 # nvme-mi-mi-commands.pcapng F75-F204 - Reset validity and MEB routing
 # ---------------------------------------------------------------------------
 #
-# Two findings that both live in the MI command body but are consumed (or not)
-# by the framing layer:
-#
-#   "No Success Response is transmitted" holds only for a Reset that specifies
-#   Reset NVM Subsystem, and Figure 125 makes every RSTTYP other than 00h
-#   Reserved.  The framing layer keys purely on the opcode, so a Reset carrying
-#   a reserved RSTTYP still tells the next request on that slot that its
-#   predecessor was owed no response -- asserting the opposite of the truth.
-#
-#   The MEB bit selects where a command's data lives, and the framing layer
-#   consumes and discards it, so the body decoder cannot know whether the
-#   payload in front of it is inline or should be absent.  4.2.3 conditions
-#   the rule on per-endpoint capability state (the MEB Supported Command List
-#   and a non-zero MEBS) that a capture need not contain, and 5.2.4 exempts the
-#   AE Enable List outright -- so on a capability-free capture the correct
-#   behaviour is silence, and only the positive vector is assertable.
+# A Reset NVM Subsystem (RSTTYP 00h) gets no Success Response (NVMe-MI 2.2
+# section 5.8); every other RSTTYP is Reserved (Figure 125), and the next
+# request on its slot supersedes it. MEB depends on what the endpoint supports
+# (4.2.3), and an AE Enable List is always inline (5.2.4), so without a known
+# capability nothing is flagged.
 #
 #   F1  Reset, RSTTYP 00h                    tag 6   no response follows
 #   F2  MI request taking the same slot      tag 6   is owed no response
@@ -8865,18 +8806,14 @@ def _sll_mctp_fragment(payload, tag, seq, som, eom, is_request=True):
 #   F8  MI request taking the same slot      tag 4   is owed one
 #   F9  its response                         tag 4
 #   F10 Reset, RSTTYP 00h                    tag 3
-#   F11 a Success Response to it             tag 3   normatively impossible
+#   F11 a Success Response to it             tag 3   not allowed
 #   F12 Admin request, MEB set, data inline  tag 1
 #   F13 its response                         tag 1
 #   F14 Configuration Set CID 04h, MEB set,
 #       AE Enable List inline                tag 2   silent by 5.2.4
 #   F15 its response                         tag 2
 #   F16 Reset, RSTTYP 00h                    tag 5
-#   F17 an Error Response to it              tag 5   legal; the control
-#
-# Figure 125 reserves every RSTTYP other than 00h, so 01h and 02h are two
-# representatives of one rule; both are here because the session artefact this
-# reproduces used 01h and the oracle vector names 02h.
+#   F17 an Error Response to it              tag 5   legal
 
 _MEB_INLINE_DATA = bytes(range(0x41, 0x49))
 _MEB_AE_ENABLE_LIST = (bytes([2, 0]) + struct.pack('<H', 11) + bytes([5])
@@ -9049,7 +8986,7 @@ _m4_meb_port('eight_bit_port', endpoint=0x7A, address=0x74)
 _m4_meb_list('eight_bit_list', endpoint=0x7A)
 _m4_meb_read('eight_bit_probe', endpoint=0x7A, inline=False, tag=1)
 
-# MI 2.1 section 5.7.6: with this port's MEBS cleared to 0h, DTYP 05h is a
+# MI 2.2 section 5.8.6: with this port's MEBS cleared to 0h, DTYP 05h is a
 # reserved value for it -- but only for it.  F125-F130.
 _m4_meb_port('zero_mebs_dtyp', size=0, endpoint=0x7B)
 _m4_meb_list('zero_mebs_dtyp_list', endpoint=0x7B)
@@ -9071,10 +9008,8 @@ def build_mi_events_config_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F744-F752 - a Reset NVM Subsystem cut after RSTTYP
 # ---------------------------------------------------------------------------
 #
-# RSTTYP is NMD0 bits 31:24, message byte 11 (Figures 67 and 125), so a Reset
-# NVM Subsystem, which is owed no Success Response (5.8), is known once that
-# byte is captured, whatever is lost after it.  EID D1h is used by no other
-# section, so no other section's Command Slots reach these.
+# RSTTYP is message byte 11 (Figures 67 and 125), so a Reset NVM Subsystem is
+# known once that byte is captured. EID D1h is used by no other section.
 #
 #   F1  Reset RSTTYP 00h, captured through message byte 11    tag 1
 #   F2  NVM Subsystem Health Status Poll taking the slot      tag 1   is owed no response
@@ -9120,7 +9055,7 @@ def build_reset_sliced_pcapng(output_path):
     _build_sliced(output_path, packets_reset_sliced, BASE_TS_RESET_SLICED_US)
 
 def pel_header_vectors():
-    """MI-5a header cases, Base 2.3 Figure 230 / Base 2.4 Figure 480.
+    """Header cases, Base 2.3 Figure 230 / Base 2.4 Figure 480.
 
     Each tuple is (name, logical offset, DOFST, response data). Each case
     occupies one request and one response frame, in this order.
@@ -9257,7 +9192,7 @@ def pel_hw_error(code, ahei=b''):
 
 
 def pel_event_vectors():
-    """MI-5a events: Base 2.3 Figures 229-243.
+    """Events: Base 2.3 Figures 229-243.
 
     Each tuple is (name, LSP, LPO, DOFST, response data). All share one
     endpoint, so one reporting context; order matters.
@@ -9349,8 +9284,8 @@ def pel_set_feature(cdws, mbuf=b'', ccdw0=None, dwc=None):
 
 
 def pel_mi5b_vectors():
-    """MI-5b events: Base 2.3 Figures 244-256 and Base 2.4 Figure 257.
-    Appended after the MI-5a vectors so their frame numbers hold."""
+    """Events: Base 2.3 Figures 244-256 and Base 2.4 Figure 257.
+    Appended after pel_event_vectors() so that its frame numbers hold."""
     v = []
     cns = (struct.pack('<I', 0x00000001) + bytes(4) + struct.pack('<Q', 0x1000) +
            bytes(8) + struct.pack('<Q', 0x800) + bytes([0x02, 0x01, 0x01, 0x00]) +
@@ -9425,12 +9360,12 @@ def build_pel_events_pcapng(output_path):
 
 
 def build_mi4_regressions_pcapng(output_path):
-    """Framing, MEB, Figure 139, and Reset response regressions for MI-4."""
+    """Framing, MEB, Figure 139, and Reset response cases."""
     identify = lambda doff, dlen: admin_request_payload(
         0x06, cns=0x01, flags=0, doff=doff, dlen=dlen)
     packets = [
         # A final response after an MPR and Replay has the same message header
-        # as the MPR, but is not a replay of that MPR (MI 2.1 §4.2.1.5).
+        # as the MPR, but is not a replay of that MPR (MI 2.2 §4.2.1.5).
         make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                     admin_request_payload(0x10, flags=0, dlen=0),
                     bmc_eid=0xD2, tag=1),
@@ -9459,7 +9394,7 @@ def build_mi4_regressions_pcapng(output_path):
                     admin_response_payload_short(0x04), tag=5),
 
         # CIAP/MEB are unused in Control Primitives; IC is mandatory on
-        # out-of-band Response Messages (NVMe-MI 2.1 Figures 20 and §4.2.1).
+        # out-of-band Response Messages (NVMe-MI 2.2 Figures 20 and §4.2.1).
         make_packet(True, NVME_MI_TYPE_CONTROL, 0,
                     cp_request_payload(CP_OPC_PAUSE, tag=0x33), tag=6,
                     meb=True, ciap=True),
@@ -9514,7 +9449,7 @@ def build_mi4_regressions_pcapng(output_path):
                     admin_response_payload(STATUS_SUCCESS) + bytes(8), tag=6),
         make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                     admin_request_payload(0x02, flags=0, doff=4, dlen=4,
-                                          cns=0x02), tag=7),
+                                          cns=0x02, numd_as_given=True), tag=7),
         make_packet(False, NVME_MI_TYPE_ADMIN, 0,
                     admin_response_payload_short(0x04), tag=7),
         make_packet(True, NVME_MI_TYPE_ADMIN, 0,
@@ -9545,14 +9480,10 @@ def build_mi4_regressions_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F753-F784 - a MEB command list per port
 # ---------------------------------------------------------------------------
 #
-# DTYP 05h returns the Management Endpoint Buffer Command Support List of the
-# port PORTID names (Figure 112), and that list "may be different among
-# Management Endpoints" (5.7.6), so a host may read other ports' lists through
-# this endpoint.  MEB routing (4.2.3) for the responder's own port -- the
-# 2-Wire port whose CMEADDR is the source address (Figure 119) -- follows that
-# port's list, whatever was read for another port and in whichever order.
-# Port 7 is the responder's, port 8 another.  Each case is its own endpoint,
-# on EIDs D2h-D5h, which no other section uses.
+# Each port has its own MEB Command Support List (NVMe-MI 2.2 section 5.7.6,
+# Figure 112), and MEB routing (4.2.3) follows that of the responder's port,
+# whose CMEADDR is the source address (Figure 119). Port 7 is the responder's,
+# port 8 another. Each case is on an EID of its own, D2h-D5h.
 #
 #   F1-F8    D2h  Port Info 7; list 7 {03h, 05h, 06h}; list 8 {03h};
 #                 VPD Read (05h) with MEB set and its response       routed
@@ -9624,22 +9555,18 @@ def build_meb_port_lists_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F785-F791 - an AE Occurrence that overruns the list
 # ---------------------------------------------------------------------------
 #
-# AEOLTL is AEOLHL plus the length of every AE Occurrence (Figure 61), and an
-# occurrence is AELHLEN + AEOSIL + AEOVSIL bytes long (Figure 62).  When the
-# last occurrence declares more than the list holds, that length field is the
-# fault, and AEOLTL is reconciled against the bytes delivered, not against
-# the declared stride.  Each list is one AE Occurrence header, NVM Subsystem
-# scope, with one length too big.  The AE is vendor AE C1h (Figure 63), except
-# in F2: a vendor AE has no Specific Info (Figure 62), so F2 is Composite
-# Temperature (06h).
+# An occurrence is AELHLEN + AEOSIL + AEOVSIL bytes long (Figure 62). When the
+# last one declares more than the list holds, that length field is the fault,
+# not AEOLTL (Figure 61). Each list is one AE Occurrence header with one length
+# too big: vendor AE C1h, or Composite Temperature (06h) in F2, as a vendor AE
+# has no Specific Info.
 #
 #   F1   AEOVSIL 40h; AEOLTL 16, the 16 bytes present
 #   F2   AEOSIL 10h; AEOLTL 16, the 16 bytes present
 #   F3   AELHLEN 20h; AEOLTL 16, the 16 bytes present
 #   F4   F1's occurrence and 4 bytes of its Vendor Specific Info; AEOLTL 16
 #        against the 20 bytes present
-#   F5   NUMAEO 0 and AEOLHL 20h; AEOLTL 7, the 7 bytes present (AEOLTL is
-#        the only field that shows the wrong AEOLHL)
+#   F5   NUMAEO 0 and AEOLHL 20h; AEOLTL 7, the 7 bytes present
 #   F6/F7 an AEM Ack Configuration Set whose Response Data is F1's list, on
 #        EID D6h, which no other section uses
 
@@ -9676,69 +9603,31 @@ def build_aeo_overrun_pcapng(output_path):
 # nvme-mi-transactions.pcapng F179-F246 - NVMe-MI version responses
 # ---------------------------------------------------------------------------
 #
-# An NVM Subsystem states which revision of NVMe-MI it implements in exactly
-# one place: bytes 01 and 02 of the NVM Subsystem Information data structure,
-# returned by Read NVMe-MI Data Structure with DTYP 00h (NVMe-MI 2.1
-# Figure 112 / 2.2 Figure 115, same offsets).
-#
-# The dissector keeps no version.  Controller Health Data Structure CSTS bit 8
-# and Port Information PRTCAP bit 0 are labeled the same whichever revision an
-# endpoint reported, so this file pairs version
-# responses, good and inadmissible, with later frames whose labels must not
-# change, and checks that none of them leaks from one endpoint to another.
-#
-# Two interfaces, so that the 2.2 endpoint and the 2.1 endpoint are separated
-# by ingress as well as by EID:
+# An endpoint reports its NVMe-MI version in the NVM Subsystem Information data
+# structure (DTYP 00h, NVMe-MI 2.2 Figure 115).  The dissector keeps no version,
+# so the labels of later frames must not change with it.
 #
 #   IDB 0  WTAP_ENCAP_SLL   the MI 2.2 endpoint (A)
 #   IDB 1  WTAP_ENCAP_SLL   the MI 2.1 endpoint (B) and every negative endpoint
 #
-# Every endpoint has a distinct EID, so the isolation asserted here does not
-# depend on an ingress dimension that the NVMe-MI conversation key does not yet
-# have.  Two MCTP networks that reuse an EID pair still
-# share one context; that is a separate, already-recorded defect and this file
-# deliberately does not encode an expectation about it.
+# Every endpoint has its own EID; the MCTP tags are reused.
 #
-# MCTP message tags are reused across endpoints on purpose (tag 0 is used by A,
-# B and C; tags 3 and 4 by every negative endpoint).  A tag names a
-# transaction, not a subsystem, so tag reuse must not carry one endpoint's
-# version to another.
+# Each negative endpoint pairs one bad version response with a later frame:
 #
-# The negative endpoints each pair one inadmissible version response with a
-# later frame whose reading would change if it had been believed:
+#   D  bad MIC
+#   E  short body       - Response Data ends before byte 02, valid MIC
+#   F  error status     - no Response Data, but a Parameter Error Location
+#   G  orphan           - a response with no request
+#   H  MIC sliced away
+#   I  RDL 4 / 4 bytes
+#   J  RDL 31 / 31 bytes
+#   K  RDL 32 / 4 bytes
+#   L  RDL 0 / 32 bytes
+#   M  bad request MIC
+#   N  sliced request   - the DTYP selector was not captured
+#   O  RDL 32 / 33 bytes
 #
-#   D  bad MIC          - 3.2.1.1 has the Management Endpoint itself discard a
-#                         message whose Message Integrity Check fails
-#   E  short body       - Response Data ends before byte 02, valid MIC, so the
-#                         truncation is isolated from the integrity question
-#   F  error status     - an error response has no Response Data at all; those
-#                         bytes are the Parameter Error Location
-#   G  orphan           - a response with no request, so nothing says which
-#                         command it answers
-#   H  MIC sliced away  - a complete, readable body with no integrity evidence
-#   I  RDL 4 / 4 bytes   - the version bytes without the structure they belong
-#                          to; four bytes is a prefix, not a data structure
-#   J  RDL 31 / 31 bytes - the far end of the same incomplete interval
-#   K  RDL 32 / 4 bytes  - RDL over-declares; the message contradicts itself
-#   L  RDL 0 / 32 bytes  - RDL under-declares; the same contradiction inverted
-#   M  bad request MIC   - a complete, conformant response answering a request
-#                          the Management Endpoint would have discarded
-#   N  sliced request    - the selector was never read, so the zeroes the
-#                          request context was allocated with read as DTYP 00h
-#   O  RDL 32 / 33 bytes  - a complete 32-byte prefix followed by one surplus
-#                          byte; RDL and the body still contradict each other,
-#                          and a good integrity check over the extra byte does
-#                          not reconcile them
-#
-# None of them throws: each is decoded to the end, so the file also shows that
-# ignoring a version response is not the same as failing to dissect.
-#
-# The last frame is an Asynchronous Event Message from endpoint A.  It owns its
-# MCTP tag, the reverse of a command exchange, so it is the check that endpoint
-# identity does not depend on tag ownership.
-#
-# Frame numbers are load-bearing for the tests, so new vectors belong at the
-# end.
+# The last frame is an Asynchronous Event Message from endpoint A.
 
 VC_HOST_EID = HOST_EID          # 0x0A
 VC_EID_A    = 0x08              # reports MI 2.2, then a later, newer version
@@ -9761,9 +9650,9 @@ VC_EID_O    = 0x88              # RDL 32 with a 33-byte body: a surplus tail
 VC_NMD0_DTYP_SUBSYS = 0x00000000    # DTYP 00h, NVM Subsystem Information
 VC_NMD0_DTYP_PORT   = 0x01000000    # DTYP 01h, Port Information, PORTID 0
 
-# Controller Health Status Poll request: ALL=1, MAXRENT=0 (0's based -> 1
-# entry), CCF=0 and the CSTS reporting flag set, as in nvme-mi-types.pcapng.
-VC_CHSP_NMD0 = 0x80000000
+# Controller Health Status Poll request: ALL=1, INCF=1, MAXRENT=0 (0's
+# based -> 1 entry), CCF=0 and the CSTS reporting flag set, as in nvme-mi-types.pcapng.
+VC_CHSP_NMD0 = 0x81000000
 VC_CHSP_NMD1 = 0x00000001
 
 # One Controller Health Data Structure whose CSTS has bit 8 set.  In MI 2.1
@@ -9798,10 +9687,8 @@ def vc_version_response(eid, tag, mjr, mnr, mic=None, data=None, rdl=None):
     """A Read NVMe-MI Data Structure Success response carrying an NVM
     Subsystem Information data structure.
 
-    `data` overrides the 32-byte structure, and `rdl` overrides the Response
-    Data Length the NVMe Management Response declares.  By default RDL is the
-    length of the body actually sent, which is the conformant relationship;
-    passing them separately is how the RDL-disagreement vectors are built.
+    `data` overrides the 32-byte structure, and `rdl` the Response Data Length,
+    which is otherwise the length of the body.
     """
     body = subsys_info(mjr=mjr, mnr=mnr) if data is None else data
     return make_packet(False, NVME_MI_TYPE_MI, 0,
@@ -9811,12 +9698,7 @@ def vc_version_response(eid, tag, mjr, mnr, mic=None, data=None, rdl=None):
                        host_eid=VC_HOST_EID, bmc_eid=eid, tag=tag, mic=mic)
 
 def vc_version_exchange(eid, add, iface=1, tag=3, mjr=2, mnr=2, **kwargs):
-    """A complete version request/response pair, then a health exchange whose
-    reading is what the version would have qualified.
-
-    Every negative endpoint has this shape: one way of failing admission, then
-    a frame that proves the failure left the endpoint unknown rather than
-    half-known.
+    """A version request/response pair, then a health exchange.
     """
     add(iface, vc_version_request(eid, tag=tag))
     add(iface, vc_version_response(eid, tag=tag, mjr=mjr, mnr=mnr, **kwargs))
@@ -9921,48 +9803,23 @@ def _vc_packets():
     for pkt in vc_chsp_pair(VC_EID_H, tag=4):
         add(1, pkt)
 
-    # F36-F39  endpoint A advertises MJR 2h / MNR 3h -- a pair in neither
-    # Figure 113 nor Figure 116.  Its provenance is unknown: it could be a
-    # revision published after those tables, a vendor or prototype encoding,
-    # or simply wrong.  What the dissector must not do is call it reserved or
-    # invalid, and what it must not conclude is that it is newer than 2.2
-    # merely because it is unfamiliar.  It supersedes A's 2.2 advertisement
-    # from here on without disturbing what F7-F12 were told.
+    # F36-F39 endpoint A reports MJR 2h / MNR 3h, which is in neither Figure
+    # 113 nor Figure 116. It must not be called reserved or invalid.
     add(0, vc_version_request(VC_EID_A, tag=6))
     add(0, vc_version_response(VC_EID_A, tag=6, mjr=2, mnr=3))
     for pkt in vc_chsp_pair(VC_EID_A, tag=7):
         add(0, pkt)
 
-    # F40-F55  the structure/length admission boundary.  MI 2.1 Figure 112 /
-    # 2.2 Figure 115 define one 32-byte structure, and the NVMe Management
-    # Response declares its length in RDL (bits 15:0).  Four ways for a
-    # good-MIC Success response to a good request to fail to be that
-    # structure, each with a following health exchange that must still read
-    # under no version context:
-    #
-    #   I  RDL 4  with 4 bytes    the version bytes are there, the structure
-    #                             is not: four bytes is a prefix, not a
-    #                             32-byte data structure
-    #   J  RDL 31 with 31 bytes   the far end of the same interval
-    #   K  RDL 32 with 4 bytes    RDL over-declares; the message contradicts
-    #                             itself
-    #   L  RDL 0  with 32 bytes   RDL under-declares; the same contradiction
-    #                             the other way round, and the shape the
-    #                             existing nvme-mi-sliced-context.pcapng F6
-    #                             happens to have
+    # F40-F55: good-MIC Success responses that are not the 32-byte structure of
+    # NVMe-MI 2.2 Figure 115, by RDL or by length: endpoints I to L.
     full = subsys_info(mjr=2, mnr=2)
     vc_version_exchange(VC_EID_I, add, data=full[:4])
     vc_version_exchange(VC_EID_J, add, data=full[:31])
     vc_version_exchange(VC_EID_K, add, data=full[:4], rdl=32)
     vc_version_exchange(VC_EID_L, add, data=full, rdl=0)
 
-    # F56-F59  endpoint M: a complete, conformant version response whose
-    # *request* carried a bad MIC.  The request's DTYP selector is fully
-    # captured and parsed, so this isolates the request-integrity condition
-    # from the selector-evidence one: section 3.2.1.1 has the Management
-    # Endpoint discard a Request Message whose Message Integrity Check fails,
-    # so a response paired with this request answers a command that may never
-    # have been issued.
+    # F56-F59 endpoint M: a good version response to a request with a bad MIC,
+    # which the Management Endpoint discards (section 3.2.1.1).
     add(1, make_packet(True, NVME_MI_TYPE_MI, 0,
                        mi_request_payload(0x00, cdw0=VC_NMD0_DTYP_SUBSYS),
                        host_eid=VC_HOST_EID, bmc_eid=VC_EID_M, tag=3,
@@ -9971,21 +9828,8 @@ def _vc_packets():
     for pkt in vc_chsp_pair(VC_EID_M, tag=4):
         add(1, pkt)
 
-    # F60-F63  endpoint N: the snaplen cut the request after its opcode, so
-    # NVMe Management Dword 0 was never read and the request context keeps its
-    # allocated zeroes -- which read as DTYP 00h, the very selector being
-    # looked for.  The response is complete and conformant.  This is the shape
-    # nvme-mi-sliced-context.pcapng F5/F6 already has, reproduced here where
-    # its consequence for the labels can be asserted.
-    #
-    # Both request-side conditions refuse this one, and that overlap is not
-    # accidental: out of band the MIC covers the whole message, so a request
-    # whose check passes necessarily had its selector bytes captured.  The
-    # selector-evidence condition is still stated separately because it is the
-    # direct expression of the invariant -- a zeroed allocation is not a
-    # parsed selector -- and it is the condition that survives an in-band
-    # caller, which has no MIC at all (section 3.1.1 puts integrity in the
-    # out-of-band mechanism only).  Endpoint M isolates the integrity half.
+    # F60-F63 endpoint N: the request is cut after its opcode, so its DTYP was
+    # not captured and must not be read as 00h.
     req = make_packet(True, NVME_MI_TYPE_MI, 0,
                       mi_request_payload(0x00, cdw0=VC_NMD0_DTYP_SUBSYS),
                       host_eid=VC_HOST_EID, bmc_eid=VC_EID_N, tag=3)
@@ -9995,24 +9839,11 @@ def _vc_packets():
     for pkt in vc_chsp_pair(VC_EID_N, tag=4):
         add(1, pkt)
 
-    # F64  an Asynchronous Event Message from endpoint A.  aem_packet() builds
-    # it between HOST_EID and BMC_EID, which are A's pair, and 4.4.4 has the
-    # Management Endpoint own the tag -- the reverse of a command exchange.
-    # The endpoint key ignores tag ownership, so this frame must resolve to
-    # A's context and see A's current version, not no context.  An AEM is
-    # never a version *producer*: it owns no Command Slot and answers no
-    # request.
+    # F64 an Asynchronous Event Message from endpoint A.
     add(0, aem_packet(aeo_list([aeo_entry(0x06, AEO_SCOPE_SUBSYSTEM,
                                           specific=bytes([0x4B]))]), tag=1))
 
-    # F65-F68  endpoint O: RDL 32 with 33 Response Data bytes.  The first 32
-    # are a perfectly good NVM Subsystem Information data structure and the
-    # message integrity check covers all 33, which is precisely why the extent
-    # has to be exact in both directions: a declared length that disagrees
-    # with the body present is a contradiction whichever way it points, and a
-    # valid-looking prefix inside a longer field is not that field.  Appended
-    # after the AEM so that every frame number established earlier is left
-    # alone.
+    # F65-F68 endpoint O: RDL 32 with 33 Response Data bytes.
     vc_version_exchange(VC_EID_O, add, data=full + b'\x00', rdl=32)
 
     return p
@@ -10029,26 +9860,10 @@ def build_version_context_pcapng(output_path):
 # nvme-mi-types.pcapng F169-F178 - the complete NVMe-MI Message Type domain
 # ---------------------------------------------------------------------------
 #
-# The NVMe-MI Message Type field is four bits wide, and NVMe-MI 2.1 Figure 20
-# (identical in 2.2) assigns every one of its sixteen values: 0h Control
-# Primitive, 1h NVMe-MI Command, 2h NVMe Admin Command, 3h Reserved, 4h PCIe
-# Command, 5h Asynchronous Event, and 6h to Fh Reserved.
-#
-# The same field is carried in two places -- the message header, and once per
-# entry in the Optionally Supported Command List returned by Read NVMe-MI Data
-# Structure with DTYP 04h -- and both places name it from one shared table.
-#
-# This file supplies the reserved-value vectors, at the boundaries that
-# matter: the lone reserved value 3h, the first and last members of the reserved run 6h and
-# Fh, and the defined values that sit either side of them, 2h, 4h and 5h.  It
-# is a naming fixture and deliberately nothing else -- no version context is
-# advertised, no command slot is left outstanding, and each request that opens
-# a slot is answered in the next frame on its own MCTP tag.
-#
-# The reserved header frames are built from the numeric values themselves
-# rather than from NVME_MI_TYPE_RESERVED, because the point of the fixture is
-# the shape of the domain -- one reserved value on its own and a run of ten --
-# and only one of those three values has a name to use.
+# The Message Type is four bits wide: 3h and 6h to Fh are Reserved (NVMe-MI 2.2
+# Figure 20). It is in the message header and in each entry of the Optionally
+# Supported Command List (DTYP 04h). The Reserved values here are 3h, 6h and
+# Fh, the ends of the two runs.
 #
 #   F1   header  NMIMT 2h  Admin request, tag 0            defined, below 3h
 #   F2   header  NMIMT 2h  Admin response, tag 0           pairs with F1
@@ -10063,9 +9878,7 @@ def build_version_context_pcapng(output_path):
 #                          whose six entries carry NMIMT 2h, 3h, 4h, 5h, 6h
 #                          and Fh in turn
 #
-# The three reserved header frames (F3, F7, F8) each raise the reserved-type
-# expert and are decoded no further, which is existing behaviour this file
-# holds still while the naming changes around it.
+# F3, F7 and F8 raise the reserved-type expert and are not decoded further.
 
 # NUMCMD, then one two-byte entry per value under test: byte 0 is CTYP, whose
 # bits 6:3 hold the Message Type (so the value is shifted left three places and
@@ -10110,33 +9923,12 @@ def build_nmimt_range_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-control.pcapng - the Control Primitive value domain
+# nvme-mi-types.pcapng F796-F833 - the Control Primitive value domain
 # ---------------------------------------------------------------------------
 #
-# Three coverage gaps that no other fixture reaches:
-#
-#   (2) Resume is the only mandatory Control Primitive opcode with no
-#       request/response pair anywhere.  It appears once, unanswered, in
-#       nvme-mi-types.pcapng F125-F148.  4.2.1.2 makes both its CPSP and
-#       its CPSR entirely Reserved, so the pair is also the cheapest to add.
-#
-#   (3) Wire-value coverage of the decoded fields.  Against the denominators
-#       Figures 42, 43, 46 and 47 define, the committed corpus reaches CPAS 1
-#       of 3 meaningful values, SSTA 2 of 4, RR 1 of 2, CESF 1 of 2 and the
-#       Control STATUS 1 of 23 classes.  The frames below take CPAS and SSTA
-#       to all of theirs, RR and CESF to both, and the STATUS to four classes.
-#
-#   (4) Reserved and vendor boundaries.  Figure 38 splits the opcode domain
-#       05h-EFh Reserved and F0h-FFh Vendor Specific; Figure 29 leaves
-#       09h-1Fh and 2Bh-DFh Reserved and E0h-FFh Vendor Specific.  Only the
-#       ends of a run can show that the run is placed correctly, so each end
-#       is present and nothing in between is.
-#
-# The NMIMT half of (4) -- 3h, 6h and Fh -- is already covered, completely and
-# at both ends of the reserved run, by nvme-mi-types.pcapng F171/F175/F176 and
-# by the command-list entries of its F10.  It is deliberately not repeated
-# here: a second fixture for the same three values would have to be kept in
-# step with the first for no added evidence.
+# Resume, the values of CPAS, SSTA, RR and CESF (NVMe-MI 2.2 Figures 42, 43, 46
+# and 47), and both ends of each Reserved and Vendor Specific run of the opcode
+# (Figure 38) and of the status (Figure 29).
 #
 #   F1/F2   Resume request and Success response, CPSP/CPSR both zero
 #   F3/F4   Resume request and response with every reserved CPSP/CPSR bit set
@@ -10160,14 +9952,7 @@ def build_nmimt_range_pcapng(output_path):
 #   F35/F36 request with CPO F0h, first Vendor Specific opcode, and a response
 #   F37/F38 request with CPO FFh, last Vendor Specific opcode, and a response
 #
-# Every exchange is on its own Management Endpoint EID, so no two share the
-# Control Primitive slot and no request displaces another: 4.2.1 permits a
-# Management Controller to issue a Control Primitive without waiting for the
-# previous one, and the dissector deliberately says nothing about an
-# unanswered predecessor, but a fixture that relied on that would be asserting
-# the slot model rather than the value domain.  F33 and F34 are unanswered on
-# purpose -- a Reserved opcode has no defined response -- and each still sits
-# on an EID of its own.
+# Every exchange is on its own EID. F33 and F34 are not answered.
 
 CTL_COV_EID_BASE = 0x40
 
@@ -10177,15 +9962,9 @@ def _ctl_cov_pair(opcode, cpsp=0, cpsr=0, status=STATUS_SUCCESS, tag=0x11,
                   respond=True, resp_body=None):
     """One Control Primitive exchange on an EID of its own.
 
-    `resp_body`, when given, is the four response body bytes verbatim.  It
-    exists because Figures 39 and 40 are the *Success* Response layout, and
-    only a Success Response has a Tag at byte 5 and a CPSR at bytes 7:6.  Any
-    other status is a Generic Error Response (Figure 30) whose bytes 7:5 are
-    Reserved, or an Invalid Parameter Error Response (Figures 31 and 32) whose
-    bytes 7:5 are the Parameter Error Location, so writing a tag and a CPSR
-    into them would put content in a run the specification has the endpoint
-    clear.  cp_response_payload() builds the Success shape and stays the
-    default; a status-aware body is passed in where the shape differs.
+    `resp_body` is the four response body bytes, for a status other than
+    Success: bytes 7:5 are then Reserved (Figure 30) or the Parameter Error
+    Location (Figures 31 and 32), not a Tag and a CPSR.
     """
     eid = _ctl_cov_eid[0]
     _ctl_cov_eid[0] += 1
@@ -10200,16 +9979,9 @@ def _ctl_cov_pair(opcode, cpsp=0, cpsr=0, status=STATUS_SUCCESS, tag=0x11,
                                bmc_eid=eid, tag=1))
     return out
 
-# The one conformant defined-error exchange in the file: 4.2.1.3 has an
-# endpoint that cannot perform an Abort answer with status 08h, "Unable to
-# Abort", so the request is an Abort and not some other primitive.  Its
-# response body is the Generic Error Response of Figure 30 -- STATUS at byte 4
-# and bytes 7:5 Reserved -- written out in full, because [MI-1] 1.7 has
-# hardware return 0h in a Reserved field and this frame is the file's positive
-# control for what an ordinary error looks like.  The Reserved-boundary frames
-# that follow deliberately keep the Success-shaped body, so the contrast
-# between a conformant error response and a merely well-formed one is visible
-# in the same file.
+# Unable to Abort (4.2.1.3) with the Generic Error Response of Figure 30:
+# STATUS, then three Reserved bytes. The Reserved statuses that follow keep a
+# Success body.
 _CTL_COV_UNABLE_TO_ABORT = bytes([0x08, 0x00, 0x00, 0x00])
 
 # Figure 43 Management Endpoint State: SSTA is bits 01:00, and the four
@@ -10269,33 +10041,15 @@ def build_control_coverage_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-mi-commands.pcapng F1-F74 (FX-I1) - the Read NVMe-MI Data Structure
-# response bodies whose *shape* is the thing under test
+# nvme-mi-mi-commands.pcapng F1-F74 - the length and layout of Read NVMe-MI Data
+# Structure responses
 # ---------------------------------------------------------------------------
 #
-# Two findings, one file, because both are about a structure returned by
-# OPC 00h and both need an exactly-sized control beside the vector:
-#
-#   A Controller List (DTYP 02h) and an Optionally
-#       Supported Command List (DTYP 04h) walk exactly the element count they
-#       declare.  Bytes after the last element were in the capture and counted
-#       in RDL but appeared nowhere in the tree.  NVMe-MI 2.1 5.7.3, 5.7.5 and
-#       5.7.6 make these lists minimally sized, so those bytes are a
-#       conformance event and must be both visible and flagged.
-#
-#   A Controller Information structure (DTYP 03h) whose
-#       PCIe Routing ID is an ARI Device's: Figure 120's note replaces the
-#       5-bit Device Number and 3-bit Function Number with one 8-bit Function
-#       Number, so the legacy split shows two wrong values.
-#
-# Every exchange is a complete request/response pair on a Management Endpoint
-# EID of its own, so no request displaces another's Command Slot and no
-# response could link to the wrong one -- the same discipline
-# nvme-mi-control.pcapng uses, and for the same reason: this is a
-# response-body fixture and a superseded-request note would be noise in it.
-#
-# F1-F14 are the list-tail and routing-ID vectors; then declared/fixed
-# response extents, health-list ordering and VPD windows.
+# A Controller List (DTYP 02h) and an Optionally Supported Command List (DTYP
+# 04h) are minimally sized (NVMe-MI 2.2 sections 5.8.3, 5.8.5 and 5.8.6), so
+# bytes after the last element are shown and flagged.  The PCIe Routing ID of an
+# ARI Device has one 8-bit Function Number (Figure 120).  Every exchange is on
+# its own EID.  After F14: response lengths, health list order and VPD windows.
 #
 #   F1/F2   DTYP 02h Controller List, NUMCIDS 1, RDL 4    exactly sized
 #   F3/F4   DTYP 02h Controller List, NUMCIDS 1, RDL 10   6 surplus bytes
@@ -10316,13 +10070,8 @@ MI_STRUCT_SURPLUS = bytes([0xDE, 0xAD, 0xBE, 0xEF, 0x55, 0xAA])
 #: PCIe Routing IDs for the Controller Information twins (Figure 120, bytes
 #: 07:06, little-endian on the wire).
 #:
-#: The non-ARI value is a routing ID whose legacy split is meaningful: bus
-#: 0Ah, device 03h, function 05h -> 0A18h | 0005h = 0A1Dh.
-#:
-#: The ARI value is bus 0Bh and the 8-bit Function Number 7Fh -> 0B7Fh.  Read
-#: through the legacy split -- which is what the dissector did unconditionally
-#: -- it becomes device 0Fh and function 7h: two numbers that are on no bus
-#: anywhere, which is the defect this twin exists to show.
+#: Not ARI: bus 0Ah, device 03h, function 05h -> 0A1Dh.
+#: ARI: bus 0Bh, function 7Fh -> 0B7Fh.
 MI_STRUCT_PRI_LEGACY = (0x0A << 8) | (0x03 << 3) | 0x05
 MI_STRUCT_PRI_ARI    = (0x0B << 8) | 0x7F
 
@@ -10418,19 +10167,19 @@ def _mi_extent_pair(name, opcode, data, *, cdw0=0, cdw1=0, nmresp=0,
         bmc_eid=eid, tag=1))
 
 
-# MI 2.1 Figs 94/96/97: MAXRENT is zero based; RENT is the actual count.
+# MI 2.2 Figs 94/96/97: MAXRENT is zero based; RENT is the actual count.
 _chds_one = chds(1, 1, 300, 1, 100, 0, 0)
 _chds_two = chds(2, 1, 301, 2, 99, 0, 0)
 _mi_extent_pair('chds_exact', 2, _chds_one + _chds_two,
-                cdw0=1 << 16, nmresp=2 << 16)                    # F16
+                cdw0=0x81010000, nmresp=2 << 16)                    # F16
 _mi_extent_pair('chds_short', 2, _chds_one,
-                cdw0=1 << 16, nmresp=2 << 16)                    # F18
+                cdw0=0x81010000, nmresp=2 << 16)                    # F18
 _mi_extent_pair('chds_surplus', 2, _chds_one + _chds_two,
-                cdw0=1 << 16, nmresp=1 << 16)                    # F20
+                cdw0=0x81010000, nmresp=1 << 16)                    # F20
 _mi_extent_pair('chds_partial', 2, _chds_one + b'\xaa',
-                cdw0=1 << 16, nmresp=2 << 16)                    # F22
+                cdw0=0x81010000, nmresp=2 << 16)                    # F22
 _mi_extent_pair('chds_order', 2, _chds_two + _chds_one,
-                cdw0=1 << 16, nmresp=2 << 16)                    # F24
+                cdw0=0x81010000, nmresp=2 << 16)                    # F24
 _mi_extent_pair('chds_maxrent_invalid', 2, b'', cdw0=0xff << 16,
                 status=0x04, nmresp=10 << 8)                     # F25/F26
 _mi_extent_pair('chds_over_limit', 2, _chds_one + _chds_two,
@@ -10485,9 +10234,8 @@ def build_mi_structures_pcapng(output_path):
 # nvme-mi-admin-logpage.pcapng F350-F373 - log pages whose records are variable-length
 # ---------------------------------------------------------------------------
 #
-# Three log pages have records whose length lives inside the
-# record, so a window that does not start at a position the page's own header
-# (or a fixed normative position) places cannot be framed at all:
+# The length of a record is inside the record, so a window that starts inside
+# one cannot be decoded:
 #
 #   Asymmetric Namespace Access (LID 0Ch)  ANA Group Descriptor is
 #                                          32 + 4 * NNV bytes
@@ -10499,14 +10247,8 @@ def build_mi_structures_pcapng(output_path):
 #                                          Entry is TEL bytes
 #                                          (Base 2.3 Figures 311/312)
 #
-# Each interior window here is a *legal* NVMe-MI transfer -- Figure 203 and
-# NVMe-MI 2.2 Figure 139 both require only dword alignment -- that must not be
-# decoded confidently and wrongly: mid-list bytes named ANA Group ID / NNV /
-# Change Count, an LBA Range Descriptor's RSLBA/RNLB named NEID/NLRD/RATYPE,
-# or Discovery entries framed on a 1,024-byte grid the extended format does
-# not use.  Every interior frame is therefore paired with
-# a control at a position that *is* provable, so "stop decoding interior
-# windows" cannot be mistaken for "stop decoding windowed transfers".
+# Each such window is a legal, dword aligned transfer (NVMe-MI 2.2 Figure 139),
+# and is paired with one that can be decoded.
 #
 #   K1/K2    ANA, DOFST 0             full page: header + two descriptors
 #   K3/K4    ANA, DOFST 16            Descriptor 0's own boundary
@@ -10705,16 +10447,12 @@ def build_logpage_windows_pcapng(output_path):
 # nvme-mi-admin-logpage.pcapng F171-F230 - the Admin window's own contracts
 # ---------------------------------------------------------------------------
 #
-# Five separate rules about an NVMe-MI Admin window, each of
-# which the dissector got wrong in a way that produced confident output:
-#
-#   Data Length bounds the *selected* response data (NVMe-MI 2.2 Figure 139);
-#   an Identify list subtree may not claim more bytes than arrived;
-#   Data Offset is absolute and only dword-aligned, so a Feature transfer's
-#     records can start mid-window;
-#   the direction a block travelled decides which structure it is;
+#   Data Length bounds the response data (NVMe-MI 2.2 Figure 139);
+#   an Identify list may not claim more bytes than arrived;
+#   Data Offset is only dword aligned, so records can start mid-window;
+#   the direction of the data decides which structure it is;
 #   a completion is successful only when SCT and SC are both 0h
-#     (NVMe Base 2.3 Figures 96/101/102/103).
+#     (NVMe Base 2.3 Figures 101 to 103).
 #
 #   J1/J2    DLEN 8, 16-byte response      only the 8 selected bytes decode
 #   J3/J4    DLEN 16, 16-byte response     the control
@@ -10847,15 +10585,11 @@ _aw_numd_near_cdw10, _aw_numd_near_cdw11 = _aw_numd_cdws(NVME_LID_VENDOR_C0,
                                                          0xFFFFFFFE)
 
 
-# NVMe Base 2.3 Figure 328 defines the Power State Descriptors as thirty-two
-# independent 32-byte fields (PSD0 at 2079:2048 ... PSD31 at 3071:3040), the
-# Fabric Specific attributes as nine fields in 2047:1792, and 4095:3072 as
-# Vendor Specific; NVMe-MI 2.2 Figure 139 lets a window start at any dword
-# and end at any dword.  The decoder gated each block on the whole block
-# being in the window, so a read of one descriptor, or a 512-byte chunk
-# holding sixteen whole ones, rendered nothing.  Each descriptor names
-# itself (MP 1000h+i, ENLAT 100+i, EXLAT 200+i, MBWS 3) so a wrong index
-# reads as a wrong number; Vendor Specific byte k is k mod 256.
+# A window can start and end at any dword (NVMe-MI 2.2 Figure 139), so each
+# Power State Descriptor (PSD0 at 2079:2048 to PSD31 at 3071:3040), each Fabric
+# Specific attribute (2047:1792) and the Vendor Specific bytes (4095:3072)
+# decode on their own (NVMe Base 2.3 Figure 328). Descriptor i has MP 1000h+i,
+# ENLAT 100+i, EXLAT 200+i and MBWS 3; Vendor Specific byte k is k mod 256.
 def _aw_psd(idx):
     """One Figure 329 Power State Descriptor, 32 bytes, that says which one it is."""
     return (struct.pack('<HBB', 0x1000 + idx, 0, 0)
@@ -10940,14 +10674,15 @@ packets_admin_window = [
                 admin_resp_with_data(_aw_scl_full), tag=5),
 
     # J13/J14 LBA Range Type at Data Offset 4: 60 bytes of entry 0, then
-    # entries 1 and 2 whole.
+    # entries 1 and 2 whole.  Dword 0 NUM 2 puts all three in use (NVM CS
+    # 1.3 Figure 95), here and in J16.
     make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES,
                                       ctrl_id=0x0001, flags=0x00,
                                       cns=F_LBA_RANGE_TYPE, doff=4,
                                       dlen=188), tag=6),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
-                admin_resp_with_data(_aw_lbart_three[4:]), tag=6),
+                admin_resp_with_data(_aw_lbart_three[4:], cqe1=0x00000002), tag=6),
     # J15/J16 the aligned control: the same records from byte 0.
     make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES,
@@ -10955,7 +10690,7 @@ packets_admin_window = [
                                       cns=F_LBA_RANGE_TYPE, doff=0,
                                       dlen=192), tag=7),
     make_packet(False, NVME_MI_TYPE_ADMIN, 0,
-                admin_resp_with_data(_aw_lbart_three), tag=7),
+                admin_resp_with_data(_aw_lbart_three, cqe1=0x00000002), tag=7),
     # J17/J18 Auto Power State Transition at Data Offset 4.
     make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_GET_FEATURES,
@@ -11078,12 +10813,8 @@ packets_admin_window = [
                 _aw_resp(cid=0x0000), tag=4),
 
     # J43/J44 Set Features Error Recovery (FID 05h) with Command Dword 11
-    # FFFF1234h.  NVM CS 1.2 Figure 96 reserves bits 31:17, but the Reserved
-    # field's mask was 00FE0000h -- bits 23:17 -- so the whole high byte fell
-    # outside every field of the dword and a controller setting it looked
-    # conformant.  DULBE (bit 16) is set and TLER is 1234h so the two defined
-    # fields are non-zero too, which is what makes "the Reserved item took
-    # them" distinguishable from "the Reserved item widened".
+    # FFFF1234h: TLER 1234h, DULBE (bit 16) set, and all of Reserved 31:17 set
+    # (NVM Command Set 1.2 Figure 96).
     make_packet(True, NVME_MI_TYPE_ADMIN, 0,
                 admin_request_payload(NVME_AQ_OPC_SET_FEATURES,
                                       ctrl_id=0x0001, flags=0x00,
@@ -11272,7 +11003,7 @@ def tcg_m5_validation_vectors():
         sqe = tcpgen['sqe'](NVME_AQ_OPC_SECURITY_RECV, cid,
                             cdw10=security_cdw10(secp, spsp), cdw11=al)
         emit(tcpgen['capsule_cmd_pdu'](sqe), True)
-        emit(tcpgen['c2h_data_pdu'](cid, payload, datao=offset, pdo=24), False)
+        emit(tcpgen['c2h_data_pdu'](cid, payload, datao=offset, pdo=24, last=True), False)
 
     native('get-al2', b'\x10\x00', 2)
     native('get-transfer-short', b'\x10\x00', 4)
@@ -11357,7 +11088,7 @@ def build_tcg_m5_validation_pcapng(output_path):
 def tcg_conformance_vectors(corrective=False, final_corrective=False,
                             properties_extensions=False):
     """Core 2.01 3.2.2/3.2.3, 3.3.6, 5.2.3; SIIS 1.20 T1/T23/T24;
-    Base 2.3 F395/F399; MI 2.1 F136. No SSC-specific layout is introduced.
+    Base 2.3 F395/F399; MI 2.2 F139. No SSC-specific layout is introduced.
 
     Return the exact request/response frame map with the packet list so fixture
     census/determinism checks do not need a dissector.
@@ -11466,7 +11197,7 @@ def tcg_conformance_vectors(corrective=False, final_corrective=False,
             ('continued', b'\xb1X\xa1Y'),
             ('list', b'\xf0\x01\xf1'), ('named', nested),
             ('two', b'\x02'), ('wide', b'\x89\x01' + bytes(8)),
-            ('wide-one', b'\x89' + bytes(8) + b'\x01'),
+            ('wide-one', b'\x89\x01' + bytes(7) + b'\x01'),
             ('zero-length', b'\x80'), ('duplicate', b'\x01'),
             ('conflicting', b'\x00'),
         )
@@ -11508,7 +11239,7 @@ def tcg_conformance_vectors(corrective=False, final_corrective=False,
             pair(name + '-first', cp(call, 0x4800, 1, 1, ext))
             pair(name + '-repeat', cp(call, 0x4800, 1, 1, ext))
             ext += 1
-        for kind, outer in (('signed', b'\x40'), ('wide', b'\x89' + bytes(9)),
+        for kind, outer in (('signed', b'\x40'), ('wide', b'\x89\x01' + bytes(8)),
                             ('bytes', b'\xa1X'), ('one', b'\x01')):
             name = 'invalid-outer-' + kind
             pair(name + '-response', cp(response(b''.join(known(1)),
@@ -11517,14 +11248,14 @@ def tcg_conformance_vectors(corrective=False, final_corrective=False,
             pair(name + '-repeat', cp(call, 0x4800, 1, 1, ext))
             ext += 1
         # Wide optional names must still reject non-Properties methods:
-        # treating one as zero would admit the following key observation.
+        # treating 2^64 as zero would admit the following key observation.
         for wide_method in (0xff04, 0xff02):
             name = 'wide-option' if wide_method == 0xff04 else 'wide-start-option'
             for method in (0xff02, 0xff03, 0xff04, 0xff05):
                 args = b'\x01' + (tcg_bytes_atom(TCG_ADMIN_SP) + b'\x01'
                                   if method == 0xff02 else b'\x82\x48\x03')
                 if method == wide_method:
-                    args += b'\xf2\x89' + bytes(9) + b'\x01\xf3'
+                    args += b'\xf2\x89\x01' + bytes(8) + b'\x01\xf3'
                 if method in (0xff04, 0xff05):
                     args += b'\xf2\x01\xa4KEY!\xf3'
                 tokens = (b'\xf8' + tcg_bytes_atom(TCG_SMUID)
@@ -12082,9 +11813,9 @@ def tcg_conformance_vectors(corrective=False, final_corrective=False,
     pair('mis-inactive', struct.pack('>IHHIII', 0, 0x1000, 0xffff, 0, 0, 0),
          eid=c, spsp=other)
 
-    # A malformed status list aborts a regular session (dissector
-    # policy after Core 3.2.2.4.2(5); see each case). Its later Packets, in
-    # either direction, are not decoded until SyncSession starts it again.
+    # A malformed status list from the host aborts a regular session (Core
+    # 3.2.2.4.2(5)): its later Packets, in either direction, are not decoded
+    # until SyncSession starts it again.  One from the TPer aborts nothing.
     # A control session ignores only the rest of the Packet. Asynchronous on
     # both sides, so nothing else resets the stream between ComPackets.
     def latch(*packets, tsn=0x4780, hsn=1):
@@ -12184,7 +11915,7 @@ def tcg_enclosing_completeness_vectors():
         sqe = tcpgen['sqe'](NVME_AQ_OPC_SECURITY_RECV, cid,
                             cdw10=security_cdw10(1, 0x1000), cdw11=4096)
         emit(tcpgen['capsule_cmd_pdu'](sqe), True)
-        emit(tcpgen['c2h_data_pdu'](cid, data, pdo=24), False, keep)
+        emit(tcpgen['c2h_data_pdu'](cid, data, pdo=24, last=True), False, keep)
 
     native('padding', payload(37, 100, 1, b'\xff'))
     native('padding-short', payload(40, 16, 1, b'\xff'))
@@ -12257,15 +11988,11 @@ def build_tcg_continuation_domains_pcapng(output_path):
 
 
 def tcg_synchronous_atom_vectors():
-    """Core 2.01 3.3.10.3(a) forbids a synchronous method spanning
-    ComPackets, so an atom that a complete, fully captured synchronous
-    ComPacket cannot hold is rejected (Tables 10-13 atom sizes, 3.2.3.1,
-    Table 20). Endpoint S settles synchronous mode only by Level 0 Async
-    Supported = 0 (3.3.6.4.2) and reports no SSC feature: it is not an Opal
-    endpoint, whose MaxIndTokenSize is at least 1992 (Opal 2.30 Table 17);
-    no MaxIndTokenSize is asserted. Endpoint A observes Asynchronous = TRUE
-    on both sides; endpoint N has no evidence. Return ((packet, original
-    length) list, request/response frame map)."""
+    """A synchronous method cannot span ComPackets (Core 2.01 3.3.10.3(a)), so an
+    atom that does not fit in a whole one is rejected.  Endpoint S is synchronous,
+    by Level 0 Async Supported = 0 (3.3.6.4.2); endpoint A has Asynchronous = TRUE
+    on both sides; endpoint N has no evidence.  Return ((packet, original length)
+    list, request/response frame map)."""
     packets, cases = [], {}
     S, A, N = 0x20, 0x21, 0x22
     call = (b'\xf8' + tcg_bytes_atom(TCG_SMUID)
@@ -12544,7 +12271,7 @@ def mi_security_request(send, secp, spsp, data=b'', tl=None, dlen=None, doff=0):
 
 def mi_replay_frames(eid, tag, ctl_tag, response):
     """A Replay Control Primitive on `tag`, its Response Replayed answer and the
-    replayed Admin Response Message `response` (NVMe-MI 2.1 4.2.1.5)."""
+    replayed Admin Response Message `response` (NVMe-MI 2.2 4.2.1.5)."""
     return [(p, len(p)) for p in (
         make_packet(True, NVME_MI_TYPE_CONTROL, 0,
                     cp_request_payload(CP_OPC_REPLAY, tag=ctl_tag),
@@ -12560,7 +12287,7 @@ TCG_TX7_EID = 0xA0  # one fresh endpoint per case: A0h onward
 
 def tcg_integrity_note_vectors():
     """NVMe-MI does not authorize tracked TCG Security state without
-    verified-good MICs (NVMe-MI 2.1 3.2.1.1), and one generic
+    verified-good MICs (NVMe-MI 2.2 3.2.1.1), and one generic
     nvme-mi.admin.security_state_integrity note says so wherever integrity
     alone withholds it from otherwise eligible Security data or a TPer Reset
     completion (Opal SSC 2.30 3.2.3). Every case is a request then its
@@ -13020,7 +12747,7 @@ def build_tcg_conformance_pcapng(output_path):
 
 
 def tcg_native_conformance_vectors():
-    """The NVMe/TCP generator's nvme-tcp-security.pcapng frames."""
+    """The NVMe/TCP generator's build_security frames."""
     import runpy
     tcpgen = runpy.run_path(os.path.join(os.path.dirname(__file__),
                                        'gen-nvme-tcp-test-capture.py'))
@@ -13028,7 +12755,7 @@ def tcg_native_conformance_vectors():
 
 
 def message_framing_packets():
-    """Message header and Control Primitive framing vectors (MI 2.1 Figure 33).
+    """Message header and Control Primitive framing vectors (MI 2.2 Figure 33).
 
     Each reserved run has zero/nonzero twins. Independent endpoints keep
     schema vectors separate from the explicit temporal sequences at the end.
@@ -13205,7 +12932,7 @@ def message_framing_packets():
                           cp_request_payload(3) + b'\xa5', bmc_eid=eid)
     add('control_fixed_and_excess_sliced', sliced[:26], len(sliced))
 
-    # MI 2.1 Figs 29–32: defined errors are four-byte bodies too. Preserve
+    # MI 2.2 Figs 29–32: defined errors are four-byte bodies too. Preserve
     # reported length while slicing either the excess alone or the fixed body.
     for name, status in (('generic', 2), ('invalid_parameter', 4)):
         for suffix, captured in (('full', None), ('excess_sliced', 28),
@@ -13270,7 +12997,7 @@ def build_message_framing_pcapng(output_path):
 
 
 def build_inband_pcapng(output_path):
-    """Raw messages for the no-MCTP dispatch exemption oracle.
+    """Raw messages for the no-MCTP dispatch exemption.
 
     A test Lua shim calls the named dissector without a MCTP transport.
     """
@@ -13286,8 +13013,8 @@ def build_inband_pcapng(output_path):
 
 
 def mi_contract_packets():
-    """MI 2.1 Figs 61/62, 67, 82/83, 92/93, 105/108,
-    110/111, 118–121, 126/132; Base 2.3 Figs 142/327.
+    """MI 2.2 Figs 61/62, 67, 82/83, 91/92, 103/105,
+    113/114, 121–124, 129/135; Base 2.3 Figs 142/327.
 
     One variable per negative/control pair. The AE malformed and command
     surplus fixtures cover short counts, fixed recommendations and visible tails.
@@ -13372,15 +13099,10 @@ def mi_contract_packets():
         pair(name + '_present', opcode, cdw0=cdw0, nmresp=nmresp, response_data=body)
     pair('rds_zero', 0, cdw0=4 << 24)
 
-    # Duplicate semantics: vary each tuple component independently; high
-    # reserved bits alone cannot distinguish occurrences. Adjacent and
-    # non-adjacent repetitions each get one expert on the later AEOUI.
-    # Shutdown Status (02h) is the AE Figure 63 scopes as "Controller or NVM
-    # Subsystem", so the Controller variants and the scope variant are all
-    # conformant (the NVM Subsystem dword is Reserved, hence 0); Namespace
-    # Attribute Changed (04h) is Controller scoped with no Figure 65 info.
-    # The AEOSIL=0 length warning on 02h is kept deliberately: it is the
-    # corpus's only exercise of that check.
+    # Duplicates: each part of the AEOUI varies on its own, and a repetition,
+    # adjacent or not, gets one expert on the later one. Shutdown Status (02h)
+    # may have Controller or NVM Subsystem scope (Figure 63); its AEOSIL=0
+    # raises the length warning on purpose.
     occurrence = aeo_entry(2, 1, scope_id=1)
     other = aeo_entry(2, 1, scope_id=2)
     reserved = occurrence[:8] + b'\x81'
@@ -13431,7 +13153,7 @@ def build_m8_pcapng(output_path):
     req_message = nvme_mi_message(NVME_MI_TYPE_ADMIN, 0, False, request)
     resp_message = nvme_mi_message(NVME_MI_TYPE_ADMIN, 0, True,
                                    admin_resp_with_data(sanitize))
-    # MI 2.1 §1.8.41: request completes at F2, response begins at F3.
+    # MI 2.2 §1.8.41: request completes at F2, response begins at F3.
     packets = [
         _sll_mctp_fragment(req_message[:64], 0, 0, True, False),
         _sll_mctp_fragment(req_message[64:], 0, 1, False, True),
@@ -13452,7 +13174,7 @@ def build_m8_pcapng(output_path):
                     admin_response_payload(0,
                         cqe3=admin_cqe3(cqe_status_word(sct=1, sc=0x70))),
                     tag=3),
-        sll_header(HOST_EID, True) + mctp_header(True, tag=4) + b'\x00\x80\x15',
+        sll_header(HOST_EID, True) + mctp_header(True, tag=4) + b'\x00\x80\x16',
         sll_header(7) + bytes([1, 0, 7, 0xc0, 0x0a, 0x55]),
         sll_header(8) + bytes([1, 255, 8, 0xc0, 0x0a, 0x55]),
         make_packet(True, NVME_MI_TYPE_MI, 0,
@@ -13467,16 +13189,16 @@ def build_m8_pcapng(output_path):
 # nvme-mi-mi-commands.pcapng F792- (mi9_command_set_vectors)
 # ---------------------------------------------------------------------------
 #
-# MI Command Set completeness (MI 2.1 Figs 61-62, 76-133, 148, 194):
-#   - SES Receive/Send (Figs 123-126) and MEB Read/Write (Figs 101-105) name
+# MI Command Set completeness (MI 2.2 Figs 61-62, 76-136, 151, 197):
+#   - SES Receive/Send (Figs 126-129) and MEB Read/Write (Figs 99-103) name
 #     their NMD0/NMD1 fields, reconcile Response Data against RDL/DLEN, and
 #     show surplus after the no-data responses of VPD Write, SES Send and
 #     MEB Write.
 #   - Nonzero reserved NMD0/NMD1/NMRESP bits are shown, unshifted, with no
 #     expert (Configuration Get/Set SMBus/I2C Frequency, SES Send, CHSP).
 #   - AE Occurrence List overflow with AEOLTL/NUMAEO set (Figure 61).
-#   - VPD vendor specific Element Descriptor (Figure 194): PCIVID.
-#   - Optionally Supported Command List entries with a PCIe CTYP (Fig 148).
+#   - VPD vendor specific Element Descriptor (Figure 197): PCIVID.
+#   - Optionally Supported Command List entries with a PCIe CTYP (Fig 151).
 #   - Controller Information shorter than 32 bytes decodes what is present.
 #   - CHDS Composite Temperature in Kelvins, PDLU and SPARE in percent.
 # Each case is a request/response pair on its own Management Endpoint EID.
@@ -13552,7 +13274,7 @@ def mi9_command_set_vectors():
     # Figure 97: CTEMP 300 K, PDLU 5 %, SPARE 90 %; NMD0 bit 27 reserved.
     chds = (struct.pack('<HHH', 1, 0x0001, 300) + bytes([5, 90])
             + bytes(8))
-    pair('chsp', mi_request_payload(0x02, cdw0=0x08010000, cdw1=0x80000000),
+    pair('chsp', mi_request_payload(0x02, cdw0=0x89010000, cdw1=0x80000000),
          ok(chds, nmresp=1 << 16))
     return packets, frames
 
@@ -13627,7 +13349,7 @@ def build_mi_response_format_pcapng(output_path):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-mi-commands.pcapng F849- - AE Enable List extent (NVMe-MI 2.2 5.2.4)
+# nvme-mi-mi-commands.pcapng F849-F864 - AE Enable List extent (NVMe-MI 2.2 5.2.4)
 # ---------------------------------------------------------------------------
 #
 # Figure 91 states AEETL only as a "should", and 5.2.4 has the ME ignore data
@@ -13679,6 +13401,304 @@ def build_ae_enable_list_extra_pcapng(output_path):
     write_pcapng(output_path, packets, BASE_TS_AE_ENABLE_LIST_EXTRA_US)
 
 
+# ---------------------------------------------------------------------------
+# nvme-mi-mi-commands.pcapng F865- - display rules (NVMe-MI 2.2 5.2, 5.2.4,
+# Figures 65, 75 and 105)
+# ---------------------------------------------------------------------------
+#
+#   F1/F2   Config Set AE, NUMAEE 1, its list overflowed -> Info names the
+#           overflow: neither variation occurred (5.2.4)
+#   F3/F4   the same with NUMAEE 0 (AEM Ack)
+#   F5/F6   Config Set, Vendor Specific CID D0h, Request Data -> silent
+#   F7/F8   Config Get, Vendor Specific CID E0h, Request Data -> warned (5.1)
+#   F9/F10  Config Set, Reserved CID 07h, Request Data        -> warned
+#   F11/F12 AEM, SMART Warnings (09h), CWV 7Eh and 7Fh -> the header names no
+#           bits (CWV is inverted, Figure 105)
+
+BASE_TS_MI_DISPLAY_RULES_US = 1730200000 * 1_000_000
+
+def build_mi_display_rules_pcapng(output_path):
+    overflow = mi_response_payload_with_data(STATUS_SUCCESS, aeo_list([], overflow=True))
+    set_ae = mi_request_payload(0x03, cdw0=NVME_MI_CFGID_AE_SET_CDW0)
+    packets = []
+    for ae_list in (bytes.fromhex('0100080005030680'), bytes.fromhex('0000050005')):
+        packets += [make_packet(True, NVME_MI_TYPE_MI, 0, set_ae + ae_list),
+                    make_packet(False, NVME_MI_TYPE_MI, 0, overflow)]
+    for opcode, cid in ((0x03, 0xD0), (0x04, 0xE0), (0x03, 0x07)):
+        packets += [make_packet(True, NVME_MI_TYPE_MI, 0,
+                                mi_request_payload(opcode, cdw0=cid, cdw1=0x11223344)
+                                + b'\xde\xad'),
+                    make_packet(False, NVME_MI_TYPE_MI, 0,
+                                mi_response_payload(STATUS_SUCCESS))]
+    for cwv in (0x7E, 0x7F):
+        packets.append(aem_packet(aeo_list([aeo_entry(0x09, AEO_SCOPE_SUBSYSTEM,
+                                                      specific=bytes([cwv]))])))
+    write_pcapng(output_path, packets, BASE_TS_MI_DISPLAY_RULES_US)
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-mi-commands.pcapng, last section - checks that need the request or
+# the endpoint's observed state
+# ---------------------------------------------------------------------------
+#
+# Over SMBus with CMEADDR 3Ah, so a Port Information response proves the
+# responder's MEBS (Figure 119).  Each case is its own endpoint, on EIDs
+# B8h-BEh, which no other section uses.
+#
+#   B8h  MEBS 0h (Figure 20: MEB 1 prohibited)
+#   F1/F2   Port Information, MEBS 0h
+#   F3/F4   NVM Subsystem Health Status Poll, MEB 1         -> meb_unsupported
+#   F5/F6   Admin Identify, MEB 1                           -> meb_unsupported
+#   F7/F8   NVM Subsystem Health Status Poll, MEB 0         silent
+#   F9/F10  Get State with MEB 1: the Control Primitive rule only
+#   B9h  MEBS 4096 (MEB Read and Write: the window must fit)
+#   F11/F12 Port Information, MEBS 4096
+#   F13/F14 MEB Read DOFST 4096 DLEN 8, Success             -> meb_window (DOFST)
+#   F15/F16 MEB Write DOFST 4092 DLEN 8, Success            -> meb_window (DLEN)
+#   F17/F18 MEB Read DOFST 4088 DLEN 8, Success             silent (fits)
+#   F19/F20 MEB Read DOFST 4096 DLEN 0, Success             silent (Figure 100)
+#   F21/F22 MEB Write DOFST 8192 DLEN 8, Invalid Parameter  silent
+#   BAh  no MEBS observed
+#   F23/F24 MEB Read DOFST 4096 DLEN 8, Success             silent
+#   BBh  MEBS 4096, MEB list {01h, 05h, 06h} (4.2.3)
+#   F25-F28 Port Information, MEB Command Support List
+#   F29/F30 NVM Subsystem Health Status Poll, MEB 1, 4 bytes inline
+#                                                           -> unexpected_request_data
+#   F31/F32 VPD Write DLEN 8, MEB 1, 8 bytes inline         -> meb_inline_data (F31)
+#   F33/F34 VPD Read DLEN 8, MEB 1, 8 bytes in the response -> meb_inline_data (F34)
+#   F35/F36 VPD Read DLEN 8, MEB 1, no Response Data        silent
+#   BCh  no capability observed
+#   F37/F38 NVM Subsystem Health Status Poll, MEB 1, 4 bytes inline
+#                                                           -> unexpected_request_data
+#   F39/F40 VPD Write DLEN 8, MEB 1, 8 bytes inline         silent (route unproven)
+#   BDh  Controller Health Status Poll, SCTLID 2, MAXRENT 3 (5.3.1)
+#   F41/F42 RENT 2, CTLIDs 1 and 3                          -> chsp.selection (CTLID 1)
+#   F43/F44 RENT 2, CTLIDs 2 and 3                          silent
+#   F45/F46 RENT 2, CTLIDs 3 and 2                          -> chsp.selection (order)
+#   F47/F48 RENT 5, CTLIDs 2-6                              -> chsp.selection (RENT)
+#   BEh  Replay RRO against a one-packet response (Figure 46)
+#   F49/F50 NVM Subsystem Health Status Poll, 20-byte response
+#   F51/F52 Replay RRO 1, Invalid Parameter                 -> rro_range
+#   F53-F55 Replay RRO 0, Success RR 1, the replayed response   silent
+
+packets_k7_checks = []
+
+def _k7_frame(endpoint, is_request, msg_type, payload, *, tag=0, meb=False):
+    msg = nvme_mi_message(msg_type, 0, not is_request, payload,
+                          meb=meb and is_request)
+    packets_k7_checks.append(i2c_phdr() + smbus_mctp_frame(
+        0x3A if is_request else 0x10, 0x10 if is_request else 0x3A,
+        endpoint if is_request else HOST_EID,
+        HOST_EID if is_request else endpoint, tag, is_request, msg,
+        pec=True))
+
+def _k7_pair(endpoint, request, response, *, msg_type=NVME_MI_TYPE_MI, tag=0,
+             meb=False):
+    _k7_frame(endpoint, True, msg_type, request, tag=tag, meb=meb)
+    _k7_frame(endpoint, False, msg_type, response, tag=tag)
+
+def _k7_port_info(endpoint, mebs):
+    data = bytearray(port_info_twire())
+    data[4:8] = struct.pack('<I', mebs)     # MEBS
+    data[10] = 0x3A                         # CMEADDR, the responder's address
+    _k7_pair(endpoint, mi_request_payload(0, cdw0=(1 << 24) | (7 << 16)),
+             mi_response_payload_with_data(0, bytes(data), nmresp=len(data)))
+
+def _k7_meb(endpoint, opcode, dofst, dlen, status=0, tag=1):
+    data = bytes(range(0x61, 0x61 + dlen))
+    request = mi_request_payload(opcode, cdw0=dofst, cdw1=dlen)
+    if opcode == 0x0B:
+        request += data
+    if status:
+        response = mi_response_payload(status)
+    elif opcode == 0x0A:
+        response = mi_response_payload_with_data(0, data)
+    else:
+        response = mi_response_payload(0)
+    _k7_pair(endpoint, request, response, tag=tag)
+
+def _k7_chsp(endpoint, ctlids, tag=1):
+    # ALL and INCF set, MAXRENT 3 (four entries), SCTLID 2 (Figure 94).
+    entries = b''.join(chds(c, 0x0101, 0x0136, 3, 100, 0x00, 0x0000)
+                       for c in ctlids)
+    _k7_pair(endpoint,
+             mi_request_payload(0x02, cdw0=(1 << 31) | (1 << 24) | (3 << 16) | 2),
+             mi_response_payload_with_data(0, entries, nmresp=len(ctlids) << 16),
+             tag=tag)
+
+_k7_vpd = bytes(range(0x41, 0x49))
+
+_k7_port_info(0xB8, 0)
+_k7_pair(0xB8, mi_request_payload(0x01), mi_response_payload_with_data(0, nshds()),
+         tag=1, meb=True)
+_k7_pair(0xB8, admin_request_payload(0x06, cns=0x01), admin_response_payload(0),
+         msg_type=NVME_MI_TYPE_ADMIN, tag=2, meb=True)
+_k7_pair(0xB8, mi_request_payload(0x01), mi_response_payload_with_data(0, nshds()),
+         tag=3)
+_k7_pair(0xB8, cp_request_payload(CP_OPC_GET_STATE, tag=0x51),
+         cp_response_payload(0, tag=0x51), msg_type=NVME_MI_TYPE_CONTROL, tag=4,
+         meb=True)
+
+_k7_port_info(0xB9, 4096)
+_k7_meb(0xB9, 0x0A, 4096, 8)
+_k7_meb(0xB9, 0x0B, 4092, 8)
+_k7_meb(0xB9, 0x0A, 4088, 8)
+_k7_meb(0xB9, 0x0A, 4096, 0)
+_k7_meb(0xB9, 0x0B, 8192, 8, status=0x04)
+_k7_meb(0xBA, 0x0A, 4096, 8)
+
+_k7_port_info(0xBB, 4096)
+_k7_list = struct.pack('<H', 3) + bytes([NVME_MI_TYPE_MI << 3, 0x01,
+                                         NVME_MI_TYPE_MI << 3, 0x05,
+                                         NVME_MI_TYPE_MI << 3, 0x06])
+_k7_pair(0xBB, mi_request_payload(0, cdw0=(5 << 24) | (7 << 16)),
+         mi_response_payload_with_data(0, _k7_list, nmresp=len(_k7_list)))
+_k7_pair(0xBB, mi_request_payload(0x01) + b'\xde\xad\xbe\xef',
+         mi_response_payload(0), tag=1, meb=True)
+_k7_pair(0xBB, mi_request_payload(0x06, cdw1=8) + _k7_vpd,
+         mi_response_payload(0), tag=2, meb=True)
+_k7_pair(0xBB, mi_request_payload(0x05, cdw1=8),
+         mi_response_payload_with_data(0, _k7_vpd), tag=3, meb=True)
+_k7_pair(0xBB, mi_request_payload(0x05, cdw1=8), mi_response_payload(0),
+         tag=4, meb=True)
+_k7_pair(0xBC, mi_request_payload(0x01) + b'\xde\xad\xbe\xef',
+         mi_response_payload(0), tag=1, meb=True)
+_k7_pair(0xBC, mi_request_payload(0x06, cdw1=8) + _k7_vpd,
+         mi_response_payload(0), tag=2, meb=True)
+
+_k7_chsp(0xBD, (1, 3))
+_k7_chsp(0xBD, (2, 3))
+_k7_chsp(0xBD, (3, 2))
+_k7_chsp(0xBD, (2, 3, 4, 5, 6))
+
+_k7_pair(0xBE, mi_request_payload(0x01), mi_response_payload_with_data(0, nshds()),
+         tag=1)
+_k7_pair(0xBE, cp_request_payload(CP_OPC_REPLAY, tag=0x52, cpsp=1),
+         cp_response_payload(0x04), msg_type=NVME_MI_TYPE_CONTROL, tag=2)
+_k7_pair(0xBE, cp_request_payload(CP_OPC_REPLAY, tag=0x53, cpsp=0),
+         cp_response_payload(0, tag=0x53, cpsr=1), msg_type=NVME_MI_TYPE_CONTROL,
+         tag=3)
+_k7_frame(0xBE, False, NVME_MI_TYPE_MI, mi_response_payload_with_data(0, nshds()),
+          tag=3)
+
+BASE_TS_K7_CHECKS_US = 1714000000 * 1_000_000
+
+def build_k7_checks_pcapng(output_path):
+    write_pcapng(output_path, packets_k7_checks, BASE_TS_K7_CHECKS_US,
+                 idb(link_type=209))
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-mi-commands.pcapng, last section - the AE Occurrence Vendor Specific
+# Header
+# ---------------------------------------------------------------------------
+#
+# AE Occurrence Vendor Specific Info starts with the AEOVSH byte: bit 7 is
+# vendor specific and bits 6:0 are AEOVSUI (NVMe-MI 2.2 Figure 62).  Each AEM
+# is vendor AE C1h, NVM Subsystem scope, AEOSIL 0 (Figure 62 requires 0h for
+# a vendor AE).
+#
+#   F1  AEM  AEOVSIL 3: AEOVSH 85h (bit 7 set, AEOVSUI 5), then DEh ADh  silent
+#   F2  AEM  AEOVSIL 1: AEOVSH 7Fh (bit 7 clear, AEOVSUI 127), no data   silent
+
+BASE_TS_AEOVSH_US = 1714100000 * 1_000_000
+
+def build_aeovsh_pcapng(output_path):
+    write_pcapng(output_path, [
+        aem_packet(aeo_list([aeo_entry(0xC1, AEO_SCOPE_SUBSYSTEM,
+                                       vendor=bytes([0x85, 0xDE, 0xAD]))])),
+        aem_packet(aeo_list([aeo_entry(0xC1, AEO_SCOPE_SUBSYSTEM,
+                                       vendor=bytes([0x7F]))])),
+    ], BASE_TS_AEOVSH_US)
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-mi-commands.pcapng, last section - the last element of a Topology
+# MultiRecord (NVMe-MI 2.2 8.2.5.1), AEOSIL (Figures 62 and 65) and the AE
+# variation in Info (5.2.4)
+# ---------------------------------------------------------------------------
+#
+# F2-F26, VPD Read responses.  The first record is a Topology record with LREC
+# 0, whose only element is a FRU Information Device unless noted.  After it:
+#
+#   F2   an OEM record, the last one                    -> decoded
+#   F4   a Topology record that starts with a Label     -> decoded
+#   F6   a Topology record that starts with TYP 1h      -> raw: may continue
+#   F8   an OEM record, then the Topology record of F6  -> raw
+#   F10  two OEM records, the second one the last       -> decoded
+#   F12  nothing: the window ends                       -> raw
+#   F14  an OEM record that the window cuts             -> raw
+#   F16  a Topology record cut before its first element -> raw
+#   F18  a Topology record with VNUM 1h                 -> raw
+#   F20  a Topology record with RVER 3h                 -> raw
+#   F22  a Topology record without an element           -> raw
+#   F24  a Label longer than its record, then OEM       -> raw, length warning
+#   F26  the same Label, then a TYP 1h element          -> raw, silent
+#
+#   F27  AEM: Ready (00h) with AEOSIL 2, vendor AE C0h with AEOSIL 1
+#        -> one Protocol warning each
+#
+#   F28/F29  AE Sync, Error Response with 7 surplus bytes, bit 23 set
+#   F30/F31  AE Sync, a list cut to 5 bytes, bit 23 set
+#        -> not an overflowed list: Info keeps "(AE Sync)"
+
+def vpd_topology_end_vectors():
+    packets, frames = [], {}
+    endpoint = 0x40
+
+    def add(name, packet):
+        frames[name] = len(packets) + 1
+        packets.append(packet)
+
+    def pair(name, request, response):
+        nonlocal endpoint
+        endpoint += 1
+        add(name + '_req', make_packet(True, NVME_MI_TYPE_MI, 0, request,
+                                       bmc_eid=endpoint))
+        add(name, make_packet(False, NVME_MI_TYPE_MI, 0, response,
+                              bmc_eid=endpoint))
+
+    def vpd_read(name, *records):
+        data = vpd(*records)
+        pair(name, mi_request_payload(0x05, cdw1=len(data)),
+             mi_response_payload_with_data(STATUS_SUCCESS, data))
+
+    first = topology(bytes([8, 1, 6, 0xa6, 0xe1, 0x0a]), last=False)
+    oem, last_oem = (record(0xC0, b'\x12\x34', last) for last in (False, True))
+    rest = topology(b'\x01\x00\x05\xaa\xbb')
+    labeled = topology(label(b'top\0'))
+    revision = bytearray(labeled)
+    revision[1] = 0x83
+    revision[4] = -sum(revision[:4]) & 0xFF
+    vpd_read('vpd_then_oem', first, last_oem)
+    vpd_read('vpd_then_label', first, labeled)
+    vpd_read('vpd_then_extended', first, rest)
+    vpd_read('vpd_oem_extended', first, oem, rest)
+    vpd_read('vpd_two_oem', first, oem, last_oem)
+    vpd_read('vpd_window_end', first)
+    vpd_read('vpd_oem_cut', first, oem[:6])
+    vpd_read('vpd_topology_cut', first, labeled[:8])
+    vpd_read('vpd_next_version', first, record(0x0d, b'\x01' + labeled[6:]))
+    vpd_read('vpd_next_revision', first, bytes(revision))
+    vpd_read('vpd_next_empty', first, topology(), b'\x04')
+    long_label = record(0x0d, bytes([0, 0, 1, 4, 0, 9]) + b'top', False)
+    vpd_read('vpd_overrun_oem', long_label, last_oem)
+    vpd_read('vpd_overrun_extended', long_label, rest)
+
+    add('aem_aeosil', aem_packet(aeo_list([
+        aeo_entry(0x00, AEO_SCOPE_CONTROLLER, specific=b'\x01\x00'),
+        aeo_entry(0xC0, AEO_SCOPE_CONTROLLER, specific=b'\x5a')])))
+
+    # F28-F31: a Configuration Set response that shows no overflow.
+    sync = (mi_request_payload(0x03, cdw0=NVME_MI_CFGID_AE_SET_CDW0)
+            + bytes.fromhex('0100080005030680'))
+    overflow = aeo_list([], overflow=True)
+    pair('ae_set_error_surplus', sync, mi_response_payload(0x04) + overflow)
+    pair('ae_set_short_list', sync,
+         mi_response_payload_with_data(STATUS_SUCCESS, overflow[:5]))
+    return packets, frames
+
+
 def write_vectors_pcapng(output_path, if_name, base_us, vectors):
     """Write the (packets, frames) a *_vectors() builder returns, one frame per
     packet at base_us + frame ms, and print the frame map.  A packet may be a
@@ -13693,7 +13713,7 @@ def write_vectors_pcapng(output_path, if_name, base_us, vectors):
 # nvme-mi-types.pcapng F604-F653 (reserved_vectors)
 # ---------------------------------------------------------------------------
 
-# Reserved fields of the MI Command Set: NVMe-MI 2.1 Figs 67, 76-97, 108-117.
+# Reserved fields of the MI Command Set: NVMe-MI 2.2 Figs 67, 76-97, 105, 112-120.
 #
 # Each case is a request/response pair on its own Management Endpoint EID, so no
 # case can share a Command Slot with another.  Prints the authoritative frame map
@@ -13785,7 +13805,7 @@ def reserved_vectors():
     tail[12] = 0x01
     for name, entry in (('chds_clean', clean), ('chds_csts_rsvd', csts),
                         ('chds_tail_rsvd', bytes(tail))):
-        pair(name, mi_request(OPC_CHSP, cdw0=(0x80000000 | (254 << 16)) | 0x01),
+        pair(name, mi_request(OPC_CHSP, cdw0=(0x81000000 | (254 << 16)) | 0x01),
              1 << 16, entry)
 
     # Figures 83 and 92: AE info bits 14:08.
@@ -13827,10 +13847,9 @@ def reserved_vectors():
 #   * Identify Namespace flag bytes (NVM Command Set 1.2 Figure 114, Base 2.3
 #     Figure 335) and the CNS 11h label.
 #   * A late response to a Control Primitive that a second one on the same MCTP
-#     tag superseded (NVMe-MI 2.1 section 4.2.1).
+#     tag superseded (NVMe-MI 2.2 section 4.2.1).
 #
-# Each case is on its own Management Endpoint EID, so no case can share a
-# Command Slot with another.  Prints the authoritative frame map and SHA-256.
+# Each case is on its own Management Endpoint EID.
 
 NMIMT_CONTROL, NMIMT_ADMIN = 0, 2
 OPC_SET_FEATURES, OPC_IDENTIFY, OPC_FW_COMMIT = 0x09, 0x06, 0x10
@@ -14055,16 +14074,392 @@ def mi12_admin_vectors():
 
 
 # ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng section 6 (set_features_sc_vectors)
+# ---------------------------------------------------------------------------
+
+def set_features_sc_vectors():
+    """Command Specific Status 15h on a Set Features, which NVMe Base 2.4
+    Figure 554 names I/O Command Set Combination Rejected while Figure 104
+    gives that status 2Bh; 2Bh on a Set Features; and 15h on Namespace
+    Management (a Delete, which carries no data), the command Figure 104
+    gives it to.  Each vector is a request then its response, on a
+    Management Endpoint EID of its own."""
+    packets, frames = [], {}
+    for eid, (name, opcode, cdw10, sc) in enumerate((
+            ('setf_15', OPC_SET_FEATURES, 0x19, 0x15),
+            ('setf_2b', OPC_SET_FEATURES, 0x19, 0x2b),
+            ('ns_mgmt_15', OPC_NS_MGMT, 1, 0x15)), 0xa1):
+        frames[name + '_req'] = len(packets) + 1
+        packets.append(make_packet(True, NMIMT_ADMIN, 0,
+                                   admin_request_payload(opcode, cns=cdw10, dlen=0, flags=0),
+                                   bmc_eid=eid))
+        frames[name] = len(packets) + 1
+        packets.append(make_packet(False, NMIMT_ADMIN, 0,
+                                   admin_response_payload(0, cqe3=cqe_dw3(sct=1, sc=sc)),
+                                   bmc_eid=eid))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng section 7 (identify_label_vectors)
+# ---------------------------------------------------------------------------
+
+def identify_label_vectors():
+    """Identify labels of NVMe Base 2.4: the Reserved CNS values of Figure
+    336; Reserved CNTRLTYPE and SRS (Figure 338), VSRS (Figure 339) and APW
+    (Figure 740) values; the fields of Figures 338 and 340 whose 0h (and,
+    for FWUG, FFh) has a meaning of its own; and the Ports List, whose
+    entries Figure 363 numbers from 1.  Each vector is a request then its
+    response, on a Management Endpoint EID of its own.
+
+      F1-F8    CNS 0Bh, 0Fh, 23h, FFh: 8 bytes of raw data each
+      F9/F10   CNS 01h, all zero but CNTRLTYPE 4h, SRS 6h, VSEN1 VSRS 7h
+               and PSD0 APW 5h
+      F11/F12  CNS 01h, every 0h-sentinel field non-zero, FWUG 2h,
+               CNTRLTYPE FFh, SRS FFh, VSEN2 VSRS FFh, PSD0 APW 7h
+      F13/F14  CNS 01h, all zero but FWUG FFh
+      F15/F16  CNS 1Eh, NUMENT 2
+    """
+    packets, frames = [], {}
+
+    def identify(name, cns, data):
+        eid = 0xb1 + len(packets) // 2
+        frames[name + '_req'] = len(packets) + 1
+        packets.append(make_packet(True, NMIMT_ADMIN, 0,
+                                   admin_request_payload(OPC_IDENTIFY, cns=cns, dlen=len(data)),
+                                   bmc_eid=eid))
+        frames[name] = len(packets) + 1
+        packets.append(make_packet(False, NMIMT_ADMIN, 0,
+                                   admin_response_payload(0, cqe3=cqe_dw3()) + data,
+                                   bmc_eid=eid))
+
+    for cns in (0x0b, 0x0f, 0x23, 0xff):
+        identify(f'cns_{cns:02x}', cns, b'\x5a' * 8)
+
+    zero = bytearray(4096)
+    zero[111] = 0x04                    # CNTRLTYPE: Reserved
+    zero[393] = 0x06                    # IPMSR SRS: Reserved
+    zero[409] = 0x07                    # VSEN1 VSRS: Reserved
+    zero[2048 + 22] = 0x05              # PSD0 APW: Reserved
+    identify('ctrl_zero', 0x01, bytes(zero))
+
+    vals = bytearray(4096)
+    struct.pack_into('<I', vals, 104, 1)        # NSSL, microseconds
+    vals[111] = 0xff                            # CNTRLTYPE: Reserved
+    struct.pack_into('<H', vals, 270, 50)       # MTFA, 100 ms units
+    struct.pack_into('<I', vals, 272, 0x2000)   # HMPRE, 4 KiB units
+    vals[319] = 0x02                            # FWUG, 4 KiB units
+    struct.pack_into('<H', vals, 320, 10)       # KAS, 100 ms units
+    struct.pack_into('<H', vals, 360, 25)       # MPTFAWR, 100 ms units
+    struct.pack_into('<H', vals, 386, 1)        # CQT, milliseconds
+    vals[393] = 0xff                            # IPMSR SRS: Reserved
+    vals[413] = 0xff                            # VSEN2 VSRS: Reserved
+    vals[568] = 1                               # RHIRI, days
+    vals[569] = 1                               # HIRT, minutes
+    struct.pack_into('<I', vals, 2048 + 4, 1)   # PSD0 ENLAT, microseconds
+    struct.pack_into('<I', vals, 2048 + 8, 2)   # PSD0 EXLAT, microseconds
+    vals[2048 + 22] = 0x07                      # PSD0 APW: Reserved
+    identify('ctrl_values', 0x01, bytes(vals))
+
+    fwug = bytearray(4096)
+    fwug[319] = 0xff                    # FWUG: no restriction
+    identify('ctrl_fwug_ff', 0x01, bytes(fwug))
+
+    ports = bytearray(16 + 2 * 576)
+    struct.pack_into('<QQ', ports, 0, 1, 2)     # GENCTR 1, NUMENT 2
+    for n in range(2):
+        struct.pack_into('<HB', ports, 16 + 576 * n + 512, n + 1, 0x03)  # PORTID, TRTYPE TCP
+    identify('ports', 0x1e, bytes(ports))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng section 8 (l4_value_unit_vectors)
+# ---------------------------------------------------------------------------
+
+def l4_value_unit_vectors():
+    """0's based values, sentinels and units: NVM Command Set 1.3 Figure 123
+    (KPIODAAG, MSRC), NVMe Base 2.4 Figure 338 (VWCI byte 254, MUPA/MUP,
+    MSMT) and Figure 472 (NSQR/NCQR), and NVMe-MI 2.2 Figure 115 (NUMP) and
+    Figure 105 (PDLU).  Each vector is a request then its response, on a
+    Management Endpoint EID of its own.
+
+      F1/F2    CNS 00h, KPIODAAG FFFFFFFFh and MSRC FFh (the widest counts)
+      F3/F4    CNS 01h, VWCI 7Fh (VWCRV clear, VWCR 7Fh), MUPS 01b, MUP 12345,
+               MSMT 0h
+      F5/F6    CNS 01h, VWCI FFh (VWCRV set, VWCR 7Fh), MUPS 00b, MUP 100,
+               MSMT 1
+      F7/F8    Set Features 07h, NCQR and NSQR FFFFh (Set Features 07h is
+               prohibited on a Management Endpoint, which is flagged)
+      F9/F10   Read NVMe-MI Data Structure 00h, NUMP FFh
+      F11/F12  NVM Subsystem Health Status Poll, PDLU 255
+      F13/F14  NVM Subsystem Health Status Poll, PDLU 254
+    """
+    packets, frames = [], {}
+
+    def pair(name, msg_type, request, response):
+        eid = 0xd1 + len(packets) // 2
+        frames[name + '_req'] = len(packets) + 1
+        packets.append(make_packet(True, msg_type, 0, request, bmc_eid=eid))
+        frames[name] = len(packets) + 1
+        packets.append(make_packet(False, msg_type, 0, response, bmc_eid=eid))
+
+    def identify(name, cns, data):
+        pair(name, NMIMT_ADMIN,
+             admin_request_payload(OPC_IDENTIFY, cns=cns, dlen=len(data)),
+             admin_response_payload(0, cqe3=cqe_dw3()) + data)
+
+    ns = bytearray(128)
+    ns[80] = 0xff                               # MSRC, 0's based
+    struct.pack_into('<I', ns, 84, 0xffffffff)  # KPIODAAG, 0's based
+    identify('ns_widest', 0x00, bytes(ns))
+
+    for name, vwci, mupa, mup, msmt in (('ctrl_vwcr_invalid', 0x7f, 0x01, 12345, 0),
+                                        ('ctrl_vwcr_valid', 0xff, 0x00, 100, 1)):
+        ctrl = bytearray(4096)
+        ctrl[254] = vwci                        # VWCI: VWCRV bit 7, VWCR 6:0
+        ctrl[385] = mupa                        # MUPA: MUPS 1:0
+        struct.pack_into('<H', ctrl, 390, mup)  # MUP
+        struct.pack_into('<H', ctrl, 394, msmt) # MSMT
+        identify(name, 0x01, bytes(ctrl))
+
+    pair('nq_ffff', NMIMT_ADMIN,
+         admin_request_payload(OPC_SET_FEATURES, cns=0x07, cdw11=0xffffffff, dlen=0, flags=0),
+         admin_response_payload(0, cqe3=cqe_dw3()))
+
+    pair('nump_ff', NMIMT_MI, mi_request(OPC_READ_DS, cdw0=0x00 << 24),
+         mi_response_payload_with_data(0, subsys_info(nump=0xff), nmresp=32))
+
+    for name, pdlu in (('pdlu_255', 255), ('pdlu_254', 254)):
+        health = bytearray(nshds())
+        health[3] = pdlu                        # PDLU
+        pair(name, NMIMT_MI, mi_request(OPC_NSHSP),
+             mi_response_payload_with_data(0, bytes(health)))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng section 9 (status_attribution_vectors)
+# ---------------------------------------------------------------------------
+
+OPC_EXP_SUBSYS_SEND = 0x2d
+
+
+def status_attribution_vectors():
+    """Command Specific Status codes that NVMe Base 2.4 requires of a command
+    although Figure 104 does not list them for it: Virtualization Management
+    38h (Figure 587, ACT 9h), Manage Exported NVM Subsystem Send 1Fh (section
+    5.2.19.1.5, SEL 05h) and Get Log Page 90h (Figure 106), each with a
+    control that keeps the "not defined" warning.  Each vector is a request
+    then its response, on a Management Endpoint EID of its own.
+
+      F1/F2    Virtualization Management ACT 9h; 38h  -> Not Enough Resources
+      F3/F4    Virtualization Management ACT 9h; 1Fh  -> Invalid Controller
+               Identifier
+      F5/F6    Manage Exported NVM Subsystem Send SEL 05h; 1Fh
+                                                     -> Invalid Controller
+                                                        Identifier
+      F7/F8    Manage Exported NVM Subsystem Send SEL 05h; 1Bh -> not defined
+      F9/F10   Get Log Page LID 70h; 90h              -> Discover Restart
+      F11/F12  Get Log Page LID 70h; 91h              -> not defined (91h is
+               about a fabric queue)
+      F13/F14  Identify CNS 01h; 90h                  -> not defined
+    """
+    packets, frames = [], {}
+
+    def admin(name, request, sc):
+        eid = 0xe1 + len(packets) // 2
+        frames[name + '_req'] = len(packets) + 1
+        packets.append(make_packet(True, NMIMT_ADMIN, 0, request, bmc_eid=eid))
+        frames[name] = len(packets) + 1
+        packets.append(make_packet(False, NMIMT_ADMIN, 0,
+                                   admin_response_payload(0, cqe3=cqe_dw3(sct=1, sc=sc)),
+                                   bmc_eid=eid))
+
+    online = (0x1234 << 16) | 9                 # CNTLID 1234h, ACT 9h
+    for name, sc in (('vm_online_38', 0x38), ('vm_online_1f', 0x1f)):
+        admin(name, admin_request_payload(OPC_VIRT_MGMT, cns=online, dlen=0, flags=0), sc)
+    associate = admin_request_payload(OPC_EXP_SUBSYS_SEND, cns=0x05, dlen=16) + bytes(16)
+    for name, sc in (('exp_associate_1f', 0x1f), ('exp_associate_1b', 0x1b)):
+        admin(name, associate, sc)
+    discovery = admin_request_payload(OPC_GET_LOG_PAGE, cns=(3 << 16) | 0x70, dlen=16)
+    for name, sc in (('glp_discovery_90', 0x90), ('glp_discovery_91', 0x91)):
+        admin(name, discovery, sc)
+    admin('identify_90', admin_request_payload(OPC_IDENTIFY, cns=0x01, dlen=4096), 0x90)
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng section 10 (nsid_descriptor_window_vectors)
+# ---------------------------------------------------------------------------
+
+def nsid_descriptor_window_vectors():
+    """Portions (NVMe-MI 2.2 Figure 139, DOFST and DLEN) of an Identify CNS 03h
+    list (NVMe Base 2.4 Figure 342) of an NIDT 1h, an NIDT 2h and an NIDT 4h
+    descriptor, 37 bytes.  Each vector is a request then its response, on a
+    Management Endpoint EID of its own.
+
+      F1/F2    DOFST 0, DLEN 28   -> ends inside the NIDT 2h descriptor
+      F3/F4    DOFST 12, DLEN 28  -> starts at the NIDT 2h descriptor
+      F5/F6    DOFST 0, DLEN 8    -> ends inside the NIDT 1h descriptor
+      F7/F8    DOFST 0, DLEN 64   -> the whole list
+      F9/F10   DOFST 0, DLEN 40   -> the whole list and 3 bytes of the NIDL 0h
+                                     descriptor that ends it
+    """
+    descriptors = (b'\x01\x08\0\0' + bytes(range(0x80, 0x88))
+                   + b'\x02\x10\0\0' + bytes(range(0x10, 0x20))
+                   + b'\x04\x01\0\0\x02').ljust(64, b'\0')
+    packets, frames = [], {}
+    for name, dofst, dlen in (('cut_28', 0, 28), ('from_12', 12, 28),
+                              ('cut_8', 0, 8), ('whole', 0, 64),
+                              ('whole_40', 0, 40)):
+        eid = 0xf1 + len(packets) // 2
+        frames[name + '_req'] = len(packets) + 1
+        packets.append(make_packet(True, NMIMT_ADMIN, 0, admin_request_payload(
+            OPC_IDENTIFY, cns=0x03, flags=0x03, doff=dofst, dlen=dlen), bmc_eid=eid))
+        frames[name] = len(packets) + 1
+        packets.append(make_packet(False, NMIMT_ADMIN, 0,
+                                   admin_response_payload(0, cqe3=cqe_dw3())
+                                   + descriptors[dofst:dofst + dlen], bmc_eid=eid))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
+# nvme-mi-admin-identify.pcapng, last section - rules on counts, order and
+# offsets
+# ---------------------------------------------------------------------------
+#
+# Each vector is a request then its response, on its own Management Endpoint
+# EID; the names say which rule it keeps or breaks:
+#
+#   order_*   identifiers in increasing order (NVMe Base 2.4 Figures 139 and
+#             140, sections 5.2.14.2.4, 5.2.14.2.15 and 5.2.14.2.16)
+#   count_*   the maximum count of a list (Figures 344, 350, 353 and 361; NVM
+#             CS 1.3 Figure 132)
+#   tel_*     Telemetry reads in units of 512 bytes (5.2.13.1.8, 5.2.13.1.9)
+#   past_*    a window at the end of a log page of fixed size, and end_* its
+#             last dword
+#   port_*    PRTTYP (NVMe-MI 2.2 Figure 117)
+#   hmd_*     Reserved bits of a Metadata Element Descriptor (Figure 533)
+#   chsp_*    Controller Health Status Poll selection (NVMe-MI 2.2 5.3.1)
+
+# Log pages of fixed size, by LID.
+FIXED_LOG_SIZES = {
+    0x00: 1024, 0x01: 16384, 0x02: 512, 0x03: 512, 0x04: 4096, 0x05: 4096,
+    0x06: 564, 0x09: 512, 0x0a: 512, 0x12: 1024, 0x13: 4096, 0x14: 512,
+    0x16: 512, 0x18: 4096, 0x1c: 4096, 0x80: 64, 0x81: 512}
+
+
+def count_order_offset_vectors():
+    packets, frames = [], {}
+    endpoint = 0x0f
+
+    def pair(name, msg_type, request, response):
+        nonlocal endpoint
+        endpoint += 1
+        for key, is_request, payload in ((name + '_req', True, request),
+                                         (name, False, response)):
+            frames[key] = len(packets) + 1
+            packets.append(make_packet(is_request, msg_type, 0, payload,
+                                       bmc_eid=endpoint))
+
+    def identify(name, cns, data, doff=0):
+        pair(name, NMIMT_ADMIN,
+             admin_request_payload(OPC_IDENTIFY, cns=cns, flags=0x03,
+                                   doff=doff, dlen=len(data)),
+             admin_resp_with_data(data))
+
+    def log(name, lid, data, lpo=0, lsp=0, numd=0, ot=False):
+        pair(name, NMIMT_ADMIN,
+             admin_request_payload(OPC_GET_LOG_PAGE, cns=lid | (lsp << 8) | (numd << 16),
+                                   flags=0x03, dlen=len(data), lpo=lpo,
+                                   cdw14=ot << 23),
+             admin_resp_with_data(data))
+
+    def mi(name, opcode, cdw0, cdw1, nmresp, data):
+        pair(name, NMIMT_MI, mi_request(opcode, cdw0, cdw1),
+             mi_response_payload_with_data(0, data, nmresp))
+
+    def ids(fmt, *values):
+        return struct.pack(f'<{len(values)}{fmt}', *values)
+
+    identify('order_ns', 0x02, ids('I', 1, 2, 5, 0))
+    identify('order_ns_down', 0x02, ids('I', 1, 5, 2, 1))
+    identify('order_ns_twice', 0x10, ids('I', 7, 7, 0))
+    identify('order_ns_cs', 0x07, ids('I', 3, 1, 0))
+    identify('order_ns_cs_alloc', 0x1a, ids('I', 3, 1, 0))
+    log('order_log', 0x04, ids('I', 1, 2, 0))
+    log('order_log_down', 0x04, ids('I', 2, 1, 0))
+    log('order_log_overflow', 0x04, ids('I', 0xffffffff, 0))
+    log('order_log_alloc_down', 0x1c, ids('I', 9, 4, 0))
+    identify('order_eg', 0x19, ids('H', 3, 1, 2, 3))
+    identify('order_eg_down', 0x19, ids('H', 2, 4, 3, 0))
+    identify('order_eg_window', 0x19, ids('H', 6, 5, 0, 0), doff=4)
+    for name, cns in (('nvmset', 0x04), ('domain', 0x18)):
+        for suffix, first, second in (('', 1, 2), ('_down', 2, 1)):
+            identify(f'order_{name}{suffix}', cns, bytes([2]).ljust(128, b'\0')
+                     + ids('H', first).ljust(128, b'\0') + ids('H', second, 0))
+    identify('order_ctrl', 0x13, ids('H', 2, 0, 1, 0))
+    identify('order_ctrl_down', 0x12, ids('H', 2, 2, 1, 0))
+    mi('order_mi_ctrl_down', OPC_READ_DS, 0x02000000, 0, 6, ids('H', 2, 3, 2))
+
+    for name, cns, first, size, fmt, most in (
+            ('nvmset', 0x04, 0, 128, 'B', 31), ('domain', 0x18, 0, 128, 'B', 31),
+            ('sec_ctrl', 0x15, 0, 32, 'B', 127), ('eg', 0x19, 0, 4, 'H', 2047),
+            ('ns_gran', 0x16, 4, 32, 'B', 63)):
+        for suffix, count in (('', most), ('_over', most + 1)):
+            identify(f'count_{name}{suffix}', cns,
+                     (bytes(first) + ids(fmt, count)).ljust(size, b'\0'))
+
+    log('tel_ok', 0x07, bytes(16), numd=127)
+    log('tel_numd', 0x07, bytes(16), numd=128)
+    log('tel_lpo', 0x08, bytes(16), numd=127, lpo=256)
+    log('tel_lpo_unaligned', 0x08, bytes(16), numd=127, lpo=514)
+    log('tel_index', 0x08, bytes(16), numd=127, lpo=1, ot=True)
+
+    for lid, size in FIXED_LOG_SIZES.items():
+        log(f'end_{lid:02x}', lid, bytes(4), lpo=size - 4)
+        log(f'past_{lid:02x}', lid, bytes(4), lpo=size)
+    # The Enhanced form of the Command and Feature Lockdown log has no fixed
+    # size (Figure 277).
+    log('enhanced_14', 0x14, bytes(4), lpo=512, lsp=0x40)
+
+    for prttyp in (0, 3, 0xff):
+        mi(f'port_{prttyp:02x}', OPC_READ_DS, 0x01000000, 0, 32,
+           bytes([prttyp]) + port_info_pcie()[1:8] + bytes(24))
+
+    for name, first, second in (('hmd', 0x01, 0x00), ('hmd_rsvd', 0xe1, 0xf0)):
+        data = bytes([1, 0, first, second, 6, 0]) + b'enp1s0'
+        data = data.ljust(4096, b'\0')
+        pair(name, NMIMT_ADMIN,
+             admin_request_payload(0x09, cns=F_CTRL_METADATA, flags=0x01,
+                                   dlen=len(data)) + data,
+             admin_response_payload(0, cqe3=cqe_dw3()))
+
+    # ALL is bit 31, INCF bit 24 (Figure 94), CSC bit 0 (Figure 95).
+    entry = chds(1, 1, 300, 1, 100, 0, 0)
+    for name, cdw0, cdw1, data in (
+            ('chsp_no_type', 0x80000000, 0, entry), ('chsp_no_type_empty', 0x80000000, 0, b''),
+            ('chsp_all', 0x81000000, 0, entry), ('chsp_no_health', 0x01000000, 0, entry),
+            ('chsp_csc', 0x01000000, 1, entry)):
+        mi(name, OPC_CHSP, cdw0, cdw1, (len(data) // 16) << 16, data)
+
+    # Only the count is wrong; the order of what follows means nothing.
+    identify('count_eg_over_zeros', 0x19, ids('H', 2048, 0, 0, 0))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
 # nvme-mi-quality-review.pcapng
 # ---------------------------------------------------------------------------
 
 # Re-decoding the same NVMe-MI response bytes, over NVMe-MI.
 #
 #   * An ANA log (NVMe Base 2.3 Figures 227/228) window and its Replay
-#     (NVMe-MI 2.1 section 4.2.1.5): the replayed Response Message is the same
+#     (NVMe-MI 2.2 section 4.2.1.5): the replayed Response Message is the same
 #     message, so it must decode the same as the original.  One window starts
 #     at the page header (DOFST 0), one inside Descriptor 0 (DOFST 16).
-#   * A Replay Control Primitive sent with IC = 0 (NVMe-MI 2.1 Figure 20: IC
+#   * A Replay Control Primitive sent with IC = 0 (NVMe-MI 2.2 Figure 20: IC
 #     "should" be set on a request), answered Success with RR = 1, then the
 #     replayed Response Message on the primitive's Msg tag.
 #   * An Abort Control Primitive sent with IC = 0, answered Success with CPAS
@@ -14096,7 +14491,7 @@ def mi12_admin_vectors():
 #     Figure 142): a Get Log Page request with Request Data, and a Set
 #     Features Timestamp request answered with Response Data.
 #   * Response Data on a command defined to transfer Request Data only
-#     (NVMe-MI 2.1 "Request and Response Data"): two Firmware Image Download
+#     (NVMe-MI 2.2 "Request and Response Data"): two Firmware Image Download
 #     requests with DLEN 16, answered with 8 and with 20 bytes.
 #   * Lockdown requests whose OFI is a Feature Identifier (SCP 2h), an Admin
 #     opcode (SCP 0h) and an MI Command Set opcode (SCP 3h) (NVMe Base 2.3
@@ -14114,7 +14509,7 @@ def mi12_admin_vectors():
 #   * Security Receive requests with Security Protocol EAh whose SP Specific
 #     value is RPMB (0001h) and a Reserved 0003h (NVMe Base 2.3 Figure 396).
 #   * An Asynchronous Event Message whose AE Occurrence Specific Info values
-#     (NVMe-MI 2.1 Figure 65) read in their units: Composite Temperature,
+#     (NVMe-MI 2.2 Figure 65) read in their units: Composite Temperature,
 #     SMART Warnings and Power Threshold Exceeded.
 #   * A VPD Read whose MultiRecords (NVMe-MI 2.2 Figures 172, 175, 176, 189,
 #     194) carry a named Boot Failure Code and Form Factor, Reserved bytes in
@@ -14127,15 +14522,14 @@ def mi12_admin_vectors():
 #     sections 5.2.13.2.20, 5.2.13.2.7): CNS 08h and 1Fh, CNS 02h and 07h; then
 #     windows that start and end inside a field (Figure 335 at DOFST 6, the
 #     Figure 343 vector array at DOFST 4).
-#   * A VPD Read with a Product Info Area (NVMe-MI 2.1 section 8.2.2, Figures
-#     170/171) ahead of a MultiRecord, the same with a wrong PICHK, and a
+#   * A VPD Read with a Product Info Area (NVMe-MI 2.2 section 8.2.2, Figures
+#     173/174) ahead of a MultiRecord, the same with a wrong PICHK, and a
 #     window that ends inside the Product Part/Model Number.
 #   * NVM Subsystem Health Status Poll responses with inverted SMART Warnings,
 #     and NSS, CCSF and CHSCF with their Reserved bits set.
 #   * NVMe PCIe Port MultiRecords with PINFO Reserved bits set.
 #
-# Each case is on its own Management Endpoint EID, so no case can share a
-# Command Slot with another.  Prints the authoritative frame map and SHA-256.
+# Each case is on its own Management Endpoint EID.
 
 NMIMT_MI = 1
 NMIMT_RESERVED = 3
@@ -14316,7 +14710,7 @@ def edge_case_vectors():
     add('after_newest_gs_new_dup', cp_resp(eid, 5, 0, 0x82, 0x0000))
 
     # An MCTP message of type NVMe-MI shorter than the 4-byte NVMe-MI Message
-    # Header (NVMe-MI 2.1 section 3.1.1): three header bytes, then only the
+    # Header (NVMe-MI 2.2 section 3.1.1): three header bytes, then only the
     # MCTP type byte.  IC = 1, as everywhere else in the corpus.
     def short_mi(eid, body):
         return (sll_header(HOST_EID, outgoing=True)
@@ -14360,7 +14754,7 @@ def edge_case_vectors():
                                  bytes(range(8))))
     add('setf_ts_resp', admin_ok(eid, bytes(range(0x10, 0x18))))
 
-    # Response Data on a command that defines Request Data only (NVMe-MI 2.1
+    # Response Data on a command that defines Request Data only (NVMe-MI 2.2
     # "Request and Response Data"): Firmware Image Download NUMD 3 / DLEN 16,
     # answered with 8 bytes (within DLEN) and, on another endpoint, 20 bytes.
     eid = next_endpoint()
@@ -14585,7 +14979,7 @@ def edge_case_vectors():
     eid = next_endpoint()
     add('chscf_rsvd_req', make_packet(
         True, NMIMT_MI, 0,
-        mi_request_payload(OPC_CHSP, cdw0=0x80000000 | (254 << 16) | 0x01), bmc_eid=eid))
+        mi_request_payload(OPC_CHSP, cdw0=0x81000000 | (254 << 16) | 0x01), bmc_eid=eid))
     add('chscf_rsvd', make_packet(
         False, NMIMT_MI, 0,
         mi_response_payload_with_data(0, b''.join(
@@ -14608,7 +15002,7 @@ def edge_case_vectors():
 # nvme-mi-admin-logpage.pcapng F231-F349 (m6_final_vectors)
 # ---------------------------------------------------------------------------
 
-# Representative layouts, MI 2.1 / Base 2.3 / NVM 1.2 / SIIS 1.20.
+# Representative layouts, MI 2.2 / Base 2.3 / NVM 1.2 / SIIS 1.20.
 #
 # No opcode/CNS/FID cross product. Print the frame map and deterministic hash.
 # Prohibited Set Features requests receive an MI error, never invented success.
@@ -14823,6 +15217,62 @@ def discovery_index_tsas_vectors():
 
 
 # ---------------------------------------------------------------------------
+# nvme-mi-admin-logpage.pcapng F465-F490 (persistent_event_action_vectors)
+# ---------------------------------------------------------------------------
+
+# Get Log Page Persistent Event Log (LID 0Dh).  Two Actions ignore NUMD (NVMe
+# Base 2.4 Figure 232): Release Context (10b) returns no log page data and Read
+# 512 Bytes of Header (11b) returns 512 bytes, so NUMD does not size what DOFST
+# and DLEN select from (NVMe-MI 2.2 Figure 139).  Each pair is on an EID of its
+# own from A0h; the request is the odd frame.
+#
+#   F1/F2    10b, NUMD 0, DLEN 0
+#   F3/F4    10b, NUMD 127, DLEN 0
+#   F5/F6    10b, NUMD 127, DLEN 512, no data returned
+#   F7/F8    10b, NUMD 127, DLEN 512, Invalid Parameter
+#   F9/F10   10b, NUMD 0, DOFST 512, DLEN 0
+#   F11/F12  10b, NUMD 127, DLEN 512, data returned (allowed before Base 2.1)
+#   F13/F14  11b, NUMD 0, DLEN 512
+#   F15/F16  11b, NUMD 0, DOFST 372, DLEN 8
+#   F17/F18  11b, NUMD 1023, DLEN 4096, 512 bytes returned
+#   F19/F20  11b, NUMD 1023, DOFST 512, DLEN 4, no data returned
+#   F21/F22  11b, NUMD 127, DLEN 512
+#   F23/F24  00b, NUMD 0, DLEN 512: NUMD does size this one
+#   F25/F26  11b, DLEN 0
+
+def persistent_event_action_vectors():
+    packets, frames = [], {}
+    header = bytearray(512)
+    header[0] = 0x0D                               # LID
+    struct.pack_into('<IQB', header, 4, 1, 1024, 3)  # TNEV, TLL, LREV
+    struct.pack_into('<H', header, 18, 492)        # LHL
+    struct.pack_into('<H', header, 372, 7)         # GNUM
+
+    for i, (name, act, numd, dofst, dlen, data) in enumerate((
+            ('release', 2, 0, 0, 0, b''),
+            ('release_numd', 2, 127, 0, 0, b''),
+            ('release_dlen', 2, 127, 0, 512, b''),
+            ('release_dlen_error', 2, 127, 0, 512, None),
+            ('release_dofst', 2, 0, 512, 0, b''),
+            ('release_data', 2, 127, 0, 512, header),
+            ('header', 3, 0, 0, 512, header),
+            ('header_part', 3, 0, 372, 8, header[372:380]),
+            ('header_dlen_4096', 3, 1023, 0, 4096, header),
+            ('header_dofst_512', 3, 1023, 512, 4, b''),
+            ('header_numd', 3, 127, 0, 512, header),
+            ('read_numd_0', 0, 0, 0, 512, header),
+            ('header_dlen_0', 3, 0, 0, 0, b''))):
+        request = admin_request_payload(2, cns=0x0D | (act << 8) | (numd << 16),
+                                        doff=dofst, dlen=dlen, numd_as_given=True)
+        response = (admin_response_payload_short(0x04) if data is None
+                    else admin_resp_with_data(bytes(data)))
+        for is_request, payload in ((True, request), (False, response)):
+            frames[name + ('_req' if is_request else '')] = len(packets) + 1
+            packets.append(make_packet(is_request, 2, 0, payload, bmc_eid=0xA0 + i))
+    return packets, frames
+
+
+# ---------------------------------------------------------------------------
 # nvme-mi-mi-commands.pcapng F318-F418 (m6_structures_vectors)
 # ---------------------------------------------------------------------------
 
@@ -15004,7 +15454,7 @@ def m6_structures_vectors():
     admin('discovery_nqn_selected_prefix', bytes(256) + fragment, opcode=2,
           cdw10=0x70 | (320 << 16), off=1024)
 
-    # Base 2.3 §1.4.2 / MI 2.1 §1.7: well-formed UTF-8 is insufficient.
+    # Base 2.3 §1.4.2 / MI 2.2 §1.7: well-formed UTF-8 is insufficient.
     vpd_read('vpd_del', vpd(topology(label(b'rack-\x7f\0'))))
     admin('metadata_c0', b'\x01\0\x01\0\x03\0a\x1fb\0\0\0',
           opcode=10, cdw10=0x7e)
@@ -15018,7 +15468,7 @@ def m6_structures_vectors():
 # which this suite also reads, comes from gen-mctp-test-capture.py.
 # ---------------------------------------------------------------------------
 
-# DSP0236 1.3.3 3.2/8.2/8.6/8.7; MI 2.1 4.2.1.5 Figures 46/47;
+# DSP0236 1.3.3 3.2/8.2/8.6/8.7; MI 2.2 4.2.1.5 Figures 46/47;
 # TCG Core 2.01 3.2.2.4.1(6), 3.3.4.7.5, 5.2.3.3/5.2.3.4.
 
 CROSS_LAYER_BASE_US = 1720000000 * 1_000_000
@@ -15265,14 +15715,140 @@ def tcg_failed_send_tcp_vectors():
     return packets, cases
 
 
+def tcg_failed_recv_tcp_vectors():
+    """nvme-tcp-tcg-failed-recv.pcapng: Admin Security Receives over NVMe/TCP
+    whose C2HData comes before a CapsuleResp with an error.  The data of a
+    failed command is not the TPer's response (Base 2.4 4.2.3; SIIS 1.20
+    Table 25 transfers no data on error), so the calls it took are answered
+    by later data, and its stream and SeqNumber are taken back.  Each
+    scenario is a session of its own.  Returns (Ethernet frames, {(scenario,
+    step): (first frame, last frame) of the exchange})."""
+    import runpy
+    tcpgen = runpy.run_path(os.path.join(os.path.dirname(__file__),
+                                         'gen-nvme-tcp-test-capture.py'))
+    packets, cases = [], {}
+    sequence = [1, 1]
+    host = (tcpgen['HOST_PORT'], tcpgen['HOST_IP'], tcpgen['HOST_MAC'])
+    ctrl = (tcpgen['CTRL_PORT'], tcpgen['CTRL_IP'], tcpgen['CTRL_MAC'])
+    # Data Transfer Error (Base 2.4 Figure 103), after the data went out.
+    failed = cqe_status_word(sc=0x04, phase=1)
+
+    def emit(pdu, send):
+        side = 0 if send else 1
+        (sport, sip, smac), (dport, dip, dmac) = (host, ctrl) if send else (ctrl, host)
+        segment = tcpgen['tcp'](sport, dport, sequence[side], sequence[1 - side], pdu)
+        packets.append(tcpgen['eth'](dmac, smac, tcpgen['ipv4'](
+            sip, dip, segment, 0x6800 + len(packets))))
+        sequence[side] += len(pdu)
+
+    cid = [1]
+
+    def command(send, payload):
+        """Emit the command capsule, a Send's data in it; return its CID."""
+        cid[0] += 1
+        comid = struct.unpack_from('>H', payload, 4)[0]
+        entry = tcpgen['sqe'](NVME_AQ_OPC_SECURITY_SEND if send else NVME_AQ_OPC_SECURITY_RECV,
+                              cid[0], cdw10=security_cdw10(1, comid), cdw11=len(payload))
+        if send:
+            emit(struct.pack('<BBBBI', 4, 0, 72, 72, 72 + len(payload)) + entry + payload, True)
+        else:
+            emit(tcpgen['capsule_cmd_pdu'](entry), True)
+        return cid[0]
+
+    def data(command_id, payload):
+        emit(tcpgen['c2h_data_pdu'](command_id, payload, pdo=24, last=True), False)
+
+    def complete(command_id, ok=True):
+        emit(tcpgen['capsule_resp_pdu'](command_id, sqid=0, status=0 if ok else failed), False)
+
+    def exchange(key, send, payload, ok=True):
+        n = len(packets) + 1
+        command_id = command(send, payload)
+        if not send:
+            data(command_id, payload)
+        complete(command_id, ok)
+        cases[key] = (n, len(packets))
+
+    locking = bytes.fromhex('0000080200000001')
+    get, set_ = bytes.fromhex('0000000600000016'), bytes.fromhex('0000000600000017')
+
+    def call(method):
+        return (b'\xf8' + tcg_bytes_atom(locking) + tcg_bytes_atom(method)
+                + b'\xf0\xf0\xf1\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    result = b'\xf0\xf1\xf9\xf0\x01\x00\x00\xf1'    # no results, NOT_AUTHORIZED
+
+    def cp(tokens, tsn, hsn=1, seq=0, comid=0x1000):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn, hsn, seq), comid)
+
+    emit(tcpgen['capsule_cmd_pdu'](tcpgen['sqe'](6, 1, cdw10=1)), True)
+    # The failed data took the Get; the next result answers it.
+    exchange(('single', 'get'), True, cp(call(get), 0x6001))
+    exchange(('single', 'failed'), False, cp(result, 0x6001), ok=False)
+    exchange(('single', 'result'), False, cp(result, 0x6001))
+    # Two results in the failed data: both calls are answered again, in order.
+    exchange(('two-results', 'get'), True, cp(call(get), 0x6002))
+    exchange(('two-results', 'set'), True, cp(call(set_), 0x6002))
+    exchange(('two-results', 'failed'), False, cp(result + result, 0x6002), ok=False)
+    exchange(('two-results', 'result-get'), False, cp(result, 0x6002))
+    exchange(('two-results', 'result-set'), False, cp(result, 0x6002))
+    # The failed data stopped inside a result list: the next result is read
+    # from the stream as it was before it.
+    exchange(('cut-stream', 'get'), True, cp(call(get), 0x6003))
+    exchange(('cut-stream', 'failed'), False, cp(b'\xf0', 0x6003), ok=False)
+    exchange(('cut-stream', 'result'), False, cp(result, 0x6003))
+    # ComID 1001h numbers its Packets (Properties, Core 5.2.2.4.1.9): the
+    # result is sent again with the SeqNumber the failed data had.
+    values = b'\xf0' + b''.join(b'\xf2' + tcg_bytes_atom(key) + value + b'\xf3'
+                                for key, value in ((b'SequenceNumbers', b'\x01'),
+                                                   (b'Asynchronous', b'\x00'))) + b'\xf1'
+    header = (b'\xf8' + tcg_bytes_atom(TCG_SMUID)
+              + tcg_bytes_atom(bytes.fromhex('000000000000ff01')))
+    host_values = b'\xf2\x00' + values + b'\xf3'
+    exchange(('numbered', 'properties'), True,
+             cp(header + b'\xf0' + host_values + b'\xf1' + TCG_EOD_STATUS_SUCCESS,
+                0, 0, 0, 0x1001))
+    exchange(('numbered', 'properties-result'), False,
+             cp(header + b'\xf0' + values + host_values + b'\xf1' + TCG_EOD_STATUS_SUCCESS,
+                0, 0, 0, 0x1001))
+    exchange(('numbered', 'start'), True, cp(tcg_startup(0xff02, 1, 0x6004), 0, 0, 1, 0x1001))
+    exchange(('numbered', 'sync'), False, cp(tcg_startup(0xff03, 1, 0x6004), 0, 0, 1, 0x1001))
+    exchange(('numbered', 'get'), True, cp(call(get), 0x6004, 1, 1, 0x1001))
+    exchange(('numbered', 'failed'), False, cp(result, 0x6004, 1, 1, 0x1001), ok=False)
+    exchange(('numbered', 'result'), False, cp(result, 0x6004, 1, 1, 0x1001))
+    # A second Receive's data takes the next call before the first Receive
+    # fails: which call that data answered is unknown, so nothing is taken
+    # back and the third result answers no call.
+    exchange(('interleaved', 'get-a'), True, cp(call(get), 0x6005))
+    exchange(('interleaved', 'get-b'), True, cp(call(get), 0x6005))
+    n = len(packets) + 1
+    first, second = command(False, cp(result, 0x6005)), command(False, cp(result, 0x6005))
+    data(first, cp(result, 0x6005))
+    data(second, cp(result, 0x6005))
+    complete(second)
+    complete(first, ok=False)
+    cases[('interleaved', 'receives')] = (n, len(packets))
+    exchange(('interleaved', 'result'), False, cp(result, 0x6005))
+    # A host Reserved token closed the session to new calls (Core
+    # 3.2.2.4.1); taking back the failed data does not reopen it.
+    exchange(('reserved-token', 'get'), True, cp(call(get) + b'\xe4', 0x6006))
+    exchange(('reserved-token', 'failed'), False, cp(result, 0x6006), ok=False)
+    exchange(('reserved-token', 'set'), True, cp(call(set_), 0x6006))
+    exchange(('reserved-token', 'result'), False, cp(result, 0x6006))
+    exchange(('reserved-token', 'extra'), False, cp(result, 0x6006))
+    return packets, cases
+
+
 def cross_layer_fixtures():
-    """{capture name: bytes}; suite_dissection_nvme_mi.py checks these."""
+    """{capture name: bytes}; group_nvme_mi_deep.py checks these."""
     tcg, _ = cross_layer_tcg_vectors()
     failed, _ = tcg_failed_send_vectors()
     tcp, _ = tcg_failed_send_tcp_vectors()
+    recv, _ = tcg_failed_recv_tcp_vectors()
     return {'nvme-mi-tcg-cross-layer.pcapng': cross_layer_pcapng(tcg),
             'nvme-mi-tcg-failed-send.pcapng': cross_layer_pcapng(failed),
-            'nvme-tcp-tcg-failed-send.pcapng': cross_layer_pcapng(tcp, linktype=1)}
+            'nvme-tcp-tcg-failed-send.pcapng': cross_layer_pcapng(tcp, linktype=1),
+            'nvme-tcp-tcg-failed-recv.pcapng': cross_layer_pcapng(recv, linktype=1)}
 
 
 # ---------------------------------------------------------------------------
@@ -15869,6 +16445,910 @@ def build_tcg_trusted_race_pcapng(output_path):
     write_pcapng(output_path, packets, 1733000000 * 1_000_000)
 
 
+TCG_ELIGIBILITY_EID = 0x40  # one endpoint per scenario: 40h onward
+
+
+def tcg_state_eligibility_vectors():
+    """Only data that may advance TCG state pairs calls with responses.  A
+    Packet whose stream the dissector does not commit, because a Data
+    Subpacket pad is not zero (Core 2.01 3.2.3.4.1.2.2) or a ComPacket or
+    Packet Length runs past its parent (3.2.3.2.1.6, 3.2.3.3.1.6), neither
+    queues nor consumes a call.  A Packet that only a short transfer cut
+    (DLEN below AL) is sound, though, and still pairs.  Nor does data NVMe-MI
+    does not trust: a request whose MIC fails is discarded (NVMe-MI 2.2
+    3.2.1), a failed completion is not the TPer's response (Base 2.4 4.2.3), a
+    Replay repeats a response already seen, and none of them restarts pairing
+    after a sequence gap.  Each scenario is a run of Security Sends and
+    Receives, ComID 1000h unless noted, on an endpoint of its own;
+    Locking_GlobalRange.Get and .Set are answered by an empty result list with
+    status NOT_AUTHORIZED.
+    Return ((packet, original length) list, {scenario: [(request frame,
+    response frame), ...]})."""
+    packets, cases = [], {}
+    locking = bytes.fromhex('0000080200000001')
+    get, set_ = bytes.fromhex('0000000600000016'), bytes.fromhex('0000000600000017')
+    cqe_error = admin_response_payload(STATUS_SUCCESS, cqe3=admin_cqe3(
+        cqe_status_word(sc=0x01, phase=1)))
+
+    def call(method):
+        return (b'\xf8' + tcg_bytes_atom(locking) + tcg_bytes_atom(method)
+                + b'\xf0\xf0\xf1\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    def result(wide=False):
+        # NOT_AUTHORIZED as 81 01 (Core 3.2.2.3.1.2) makes nine token bytes.
+        status = b'\x81\x01' if wide else b'\x01'
+        return b'\xf0\xf1\xf9\xf0' + status + b'\x00\x00\xf1'
+
+    def cp(tokens, tsn=0x1000, hsn=1, seq=0, comid=0x1000):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn, hsn, seq), comid)
+
+    def nonzero_pad(tokens):
+        data = cp(tokens)
+        pad = -len(tokens) % 4
+        assert pad
+        return data[:-pad] + b'\xaa' * pad
+
+    def overrun(tokens, length_offset):
+        """cp(tokens) with the Length at length_offset 4 too large."""
+        data = bytearray(cp(tokens))
+        length, = struct.unpack_from('>I', data, length_offset)
+        struct.pack_into('>I', data, length_offset, length + 4)
+        return bytes(data)
+
+    def scenario(name, steps):
+        """steps: (send, data, request MIC, response[, DLEN]) per exchange;
+        a None response is the usual one, cut to DLEN."""
+        eid = TCG_ELIGIBILITY_EID + len(cases)
+        assert eid <= 0x5F and name not in cases
+        cases[name] = []
+        for tag, (send, data, mic, response, *dlen) in enumerate(steps):
+            dlen = dlen[0] if dlen else None
+            if response is None:
+                response = admin_resp_with_data(b'' if send else data[:dlen])
+            comid = struct.unpack_from('>H', data, 4)[0]
+            n = len(packets) + 1
+            cases[name].append((n, n + 1))
+            packets.extend((mi_admin_frame(True, mi_security_request(send, 1, comid, data,
+                                                                     dlen=dlen),
+                                           eid, tag % 8, mic),
+                            mi_admin_frame(False, response, eid, tag % 8)))
+
+    get_cp, set_cp, result_cp = cp(call(get)), cp(call(set_)), cp(result())
+    scenario('valid', [(True, get_cp, 'good', None), (False, result_cp, 'good', None)])
+    # Trusted data whose Packet is not committed.
+    scenario('pad-receive', [(True, get_cp, 'good', None),
+                             (False, nonzero_pad(result(wide=True)), 'good', None),
+                             (False, result_cp, 'good', None)])
+    scenario('pad-send', [(True, nonzero_pad(call(set_)), 'good', None),
+                          (True, get_cp, 'good', None),
+                          (False, result_cp, 'good', None)])
+    scenario('compacket-overrun', [(True, get_cp, 'good', None),
+                                   (False, overrun(result(), 16), 'good', None),
+                                   (False, result_cp, 'good', None)])
+    scenario('packet-overrun', [(True, get_cp, 'good', None),
+                                (False, overrun(result(), 40), 'good', None),
+                                (False, result_cp, 'good', None)])
+    # A sound Packet that a short transfer cut: the first result, AL = its
+    # ComPacket but DLEN 4 short, answers the Get, so the next answers the Set.
+    scenario('transfer-short', [(True, get_cp, 'good', None), (True, set_cp, 'good', None),
+                                (False, result_cp, 'good', None, len(result_cp) - 4),
+                                (False, result_cp, 'good', None)])
+    # Data NVMe-MI does not trust.
+    scenario('bad-mic-send', [(True, set_cp, 'bad', None), (True, get_cp, 'good', None),
+                              (False, result_cp, 'good', None)])
+    scenario('failed-receive', [(True, get_cp, 'good', None),
+                                (False, result_cp, 'good', cqe_error + result_cp),
+                                (False, result_cp, 'good', None)])
+    scenario('bad-mic-receive', [(True, get_cp, 'good', None),
+                                 (False, result_cp, 'bad', None),
+                                 (False, result_cp, 'good', None)])
+    # ComID 1001h numbers its Packets (Properties, Core 5.2.2.4.1.9): the Set's
+    # SeqNumber 5 skips 2-4, but its MIC fails, so the Get stays pending.
+    values = b'\xf0' + b''.join(b'\xf2' + tcg_bytes_atom(key) + value + b'\xf3'
+                                for key, value in ((b'SequenceNumbers', b'\x01'),
+                                                   (b'Asynchronous', b'\x00'))) + b'\xf1'
+    header = (b'\xf8' + tcg_bytes_atom(TCG_SMUID)
+              + tcg_bytes_atom(bytes.fromhex('000000000000ff01')))
+    host = b'\xf2\x00' + values + b'\xf3'
+    scenario('bad-mic-gap', [
+        (True, cp(header + b'\xf0' + host + b'\xf1' + TCG_EOD_STATUS_SUCCESS,
+                  0, 0, 0, 0x1001), 'good', None),
+        (False, cp(header + b'\xf0' + values + host + b'\xf1' + TCG_EOD_STATUS_SUCCESS,
+                   0, 0, 0, 0x1001), 'good', None),
+        (True, cp(tcg_startup(0xff02, 1, 0x3000), 0, 0, 1, 0x1001), 'good', None),
+        (False, cp(tcg_startup(0xff03, 1, 0x3000), 0, 0, 1, 0x1001), 'good', None),
+        (True, cp(call(get), 0x3000, 1, 1, 0x1001), 'good', None),
+        (True, cp(call(set_), 0x3000, 1, 5, 0x1001), 'bad', None),
+        (False, cp(result(), 0x3000, 1, 1, 0x1001), 'good', None)])
+    # Two Gets; the first result is replayed (NVMe-MI 2.2 'Replay') before
+    # the second arrives.
+    eid = TCG_ELIGIBILITY_EID + len(cases)
+    cases['replay'] = []
+    for tag, (send, data) in enumerate(((True, get_cp), (True, get_cp), (False, result_cp),
+                                        (False, result_cp))):
+        response = admin_resp_with_data(b'' if send else data)
+        n = len(packets) + 1
+        cases['replay'].append((n, n + 1))
+        packets.extend((mi_admin_frame(True, mi_security_request(send, 1, 0x1000, data),
+                                       eid, tag),
+                        mi_admin_frame(False, response, eid, tag)))
+        if tag == 2:
+            n = len(packets) + 1
+            cases['replay'].append((n, n + 2))
+            packets.extend(mi_replay_frames(eid, 5, 0x72, response))
+    return packets, cases
+
+
+def build_tcg_state_eligibility_pcapng(output_path):
+    packets, _ = tcg_state_eligibility_vectors()
+    write_pcapng(output_path, packets, 1734000000 * 1_000_000)
+
+
+TCG_RESERVED_TOKEN_EID = 0x30  # one endpoint per scenario: 30h onward
+
+
+def tcg_reserved_token_vectors():
+    """A TCG Reserved token (E4h-EFh, F4h-F7h, FDh-FEh; Core 2.01 Table 04)
+    is invalid, and one from the host makes the TPer abort the regular
+    session of its Packet; results of methods completed before it are still
+    sent (3.2.2.4.1).  The method it interrupts is aborted too (3.3.7.1.5),
+    and no later call on the session is answered until StartSession and
+    SyncSession start it again.  None of this follows from a token the TPer
+    sends, from E4h inside a byte sequence, from a Send whose MIC fails or
+    from one that completes with an error, and a token in a call made after
+    the abort cancels no call made before it.
+    Each scenario is a run of Security Sends and Receives, ComID 1000h,
+    TSN 1000h, HSN 1, on an endpoint of its own; Locking_GlobalRange.Get and
+    .Set are answered by an empty result list with status NOT_AUTHORIZED.
+    Return ((packet, original length) list, {scenario: [(request frame,
+    response frame), ...]})."""
+    packets, cases = [], {}
+    locking = bytes.fromhex('0000080200000001')
+    get, set_ = bytes.fromhex('0000000600000016'), bytes.fromhex('0000000600000017')
+    cqe_error = admin_response_payload(STATUS_SUCCESS, cqe3=admin_cqe3(
+        cqe_status_word(sc=0x01, phase=1)))
+
+    def call(method, params=b'\xf0\xf1'):
+        return (b'\xf8' + tcg_bytes_atom(locking) + tcg_bytes_atom(method)
+                + b'\xf0' + params + b'\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    def cp(tokens, tsn=0x1000, hsn=1):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn, hsn, 0), 0x1000)
+
+    result = cp(b'\xf0\xf1\xf9\xf0\x01\x00\x00\xf1')
+
+    def scenario(name, steps):
+        """steps: (send, ComPacket[, request MIC[, response]]) per exchange."""
+        eid = TCG_RESERVED_TOKEN_EID + len(cases)
+        assert eid <= 0x3F and name not in cases
+        cases[name] = []
+        for tag, step in enumerate(steps):
+            send, data, mic, response = step + ('good', None)[len(step) - 2:]
+            n = len(packets) + 1
+            cases[name].append((n, n + 1))
+            packets.extend((mi_admin_frame(True, mi_security_request(send, 1, 0x1000, data),
+                                           eid, tag % 8, mic),
+                            mi_admin_frame(False, response or
+                                           admin_resp_with_data(b'' if send else data),
+                                           eid, tag % 8)))
+
+    # The pass-6 probe: Get, a standalone E4h and Set in one Data Subpacket;
+    # the Get is answered, the Set and a later Get are not.
+    scenario('same-subpacket', [(True, cp(call(get) + b'\xe4' + call(set_))),
+                                (False, result), (True, cp(call(get))), (False, result)])
+    # F5h in a Send of its own, after the Get's.
+    scenario('later-packet', [(True, cp(call(get))), (True, cp(b'\xf5')),
+                              (True, cp(call(set_))), (False, result), (False, result)])
+    # FDh inside the Set's parameters aborts the Set with the session.
+    scenario('inside-call', [(True, cp(call(get))), (True, cp(call(set_, b'\xf0\xfd\xf1'))),
+                             (False, result), (False, result)])
+    # EFh closes the session; StartSession and SyncSession (Core 3.3.7.1.4)
+    # start TSN 1000h again, so the second Set is answered.
+    control = [cp(tcg_startup(method, 1, 0x1000), 0, 0) for method in (0xff02, 0xff03)]
+    scenario('restart', [(True, cp(call(get) + b'\xef')), (True, cp(call(set_))),
+                         (False, result), (False, result), (True, control[0]),
+                         (False, control[1]), (True, cp(call(set_))), (False, result)])
+    # Not a host Reserved token in a trusted Packet: E4h from the TPer, E4h
+    # and F5h inside a byte sequence next to the Empty atom FFh, and FEh in
+    # a Send whose MIC fails (NVMe-MI 2.2 3.2.1).
+    scenario('tper-token', [(True, cp(call(get))),
+                            (False, cp(b'\xf0\xe4\xf1\xf9\xf0\x01\x00\x00\xf1')),
+                            (True, cp(call(set_))), (False, result)])
+    scenario('byte-sequence', [(True, cp(call(get, b'\xf0\xa2\xe4\xf5\xf1') + b'\xff')),
+                               (True, cp(call(set_))), (False, result), (False, result)])
+    scenario('bad-mic', [(True, cp(call(get))), (True, cp(b'\xfe'), 'bad'),
+                         (True, cp(call(set_))), (False, result), (False, result)])
+    # FDh in a Get made after E4h closed the session: it cancels nothing, so
+    # the first Get is still answered.
+    scenario('second-token', [(True, cp(call(get))), (True, cp(b'\xe4')),
+                              (True, cp(call(get, b'\xf0\xfd\xf1'))),
+                              (False, result), (False, result)])
+    # E4h in a Send that completes with an error (SIIS 1.20 Table 25: no data
+    # is transferred) aborts nothing.
+    scenario('failed-send', [(True, cp(call(get))), (True, cp(b'\xe4'), 'good', cqe_error),
+                             (True, cp(call(set_))), (False, result), (False, result)])
+    return packets, cases
+
+
+def build_tcg_reserved_token_pcapng(output_path):
+    packets, _ = tcg_reserved_token_vectors()
+    write_pcapng(output_path, packets, 1737000000 * 1_000_000)
+
+
+TCG_CALL_PLACE_PORT = 55500
+
+
+def tcg_call_place_vectors():
+    """Every invocation is answered in its place (Core 2.01 3.2.4.2), over
+    NVMe/TCP (host port TCG_CALL_PLACE_PORT).  A method whose header, from
+    Call to the Start List of its parameters, holds an unexpected token
+    gets an empty result list and NOT_AUTHORIZED (3.2.2.4.2 item 3); a UID of
+    a wrong length is treated alike, one in continued atoms is good (3.2.2.3).
+    A malformed status list from the TPer aborts nothing (item 5 is about the
+    host's tokens).  Security data may be split over several data PDUs;
+    LAST_PDU ends a Receive's data but only one R2T's part of a Send's
+    (NVMe/TCP 1.3 3.3.2.1, 3.3.2.2).
+    Each scenario is a session of its own on ComID 1000h.
+    Return ((interface, frame) list, {(scenario, step): [data frames]})."""
+    import runpy
+    tcpgen = runpy.run_path(os.path.join(os.path.dirname(__file__),
+                                         'gen-nvme-tcp-test-capture.py'))
+    packets, cases = [], {}
+    sequence = [1, 1]
+    host = (TCG_CALL_PLACE_PORT, tcpgen['HOST_IP'], tcpgen['HOST_MAC'])
+    ctrl = (tcpgen['CTRL_PORT'], tcpgen['CTRL_IP'], tcpgen['CTRL_MAC'])
+    tsn, cid = [0x7000], [1]
+
+    def emit(pdu, send):
+        side = 0 if send else 1
+        (sport, sip, smac), (dport, dip, dmac) = (host, ctrl) if send else (ctrl, host)
+        segment = tcpgen['tcp'](sport, dport, sequence[side], sequence[1 - side], pdu)
+        packets.append((1, tcpgen['eth'](dmac, smac, tcpgen['ipv4'](
+            sip, dip, segment, 0x7000 + len(packets)))))
+        sequence[side] += len(pdu)
+        return len(packets)
+
+    def security(send, length):
+        cid[0] += 1
+        return tcpgen['sqe'](NVME_AQ_OPC_SECURITY_SEND if send else NVME_AQ_OPC_SECURITY_RECV,
+                             cid[0], cdw10=security_cdw10(1, 0x1000), cdw11=length)
+
+    def data(tokens):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn[0], 1, 0), 0x1000)
+
+    def complete(ok=True):
+        # Data Transfer Error (Base 2.4 Figure 103), after the data went out.
+        emit(tcpgen['capsule_resp_pdu'](cid[0], sqid=0, status=0 if ok else
+                                        cqe_status_word(sc=0x04, phase=1)), False)
+
+    def send(key, tokens, split=None):
+        """In capsule, or in two H2CData PDUs, each the last of its own R2T."""
+        payload = data(tokens)
+        entry = security(True, len(payload))
+        if split is None:
+            cases[key] = [emit(struct.pack('<BBBBI', 4, 0, 72, 72, 72 + len(payload))
+                               + entry + payload, True)]
+        else:
+            emit(tcpgen['capsule_cmd_pdu'](entry), True)
+            cases[key] = []
+            for ttag, (start, end) in enumerate(((0, split), (split, len(payload)))):
+                emit(tcpgen['r2t_pdu'](cid[0], ttag, start, end - start), False)
+                cases[key].append(emit(tcpgen['h2c_data_pdu'](
+                    cid[0], payload[start:end], datao=start, pdo=24, ttag=ttag, last=True), True))
+        complete()
+
+    def recv(key, tokens, split=None, lost=False, one_segment=False, ok=True):
+        """One C2HData PDU, or two; 'lost': the first is not in the capture."""
+        payload = data(tokens)
+        emit(tcpgen['capsule_cmd_pdu'](security(False, len(payload) + 4)), True)
+        ends = [(0, len(payload))] if split is None else [(0, split), (split, len(payload))]
+        pdus = [tcpgen['c2h_data_pdu'](cid[0], payload[start:end], datao=start, pdo=24,
+                                       last=end == len(payload)) for start, end in ends]
+        pdus = [b''.join(pdus)] if one_segment else pdus[lost:]
+        cases[key] = [emit(pdu, False) for pdu in pdus]
+        complete(ok)
+
+    locking = bytes.fromhex('0000080200000001')
+    get, set_ = bytes.fromhex('0000000600000016'), bytes.fromhex('0000000600000017')
+
+    def call(method, invoking=None):
+        return (b'\xf8' + (invoking or tcg_bytes_atom(locking)) + tcg_bytes_atom(method)
+                + b'\xf0\xf0\xf1\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    denied = b'\xf0\xf1\xf9\xf0\x01\x00\x00\xf1'     # no results, NOT_AUTHORIZED
+    done = b'\xf0\xf1\xf9\xf0\x00\x00\x00\xf1'
+
+    emit(tcpgen['capsule_cmd_pdu'](tcpgen['sqe'](6, 1, cdw10=1)), True)
+    # A 4-byte MethodID, then an unsigned integer for the InvokingID.
+    short_method = (b'\xf8' + tcg_bytes_atom(locking) + tcg_bytes_atom(get[4:])
+                    + b'\xf0\xf1' + TCG_EOD_STATUS_SUCCESS)
+    integer = b'\xf8\x05' + tcg_bytes_atom(get) + b'\xf0\xf1' + TCG_EOD_STATUS_SUCCESS
+    send(('header', 'calls'), short_method + call(get) + integer + call(set_))
+    recv(('header', 'results'), denied + done + denied + done)
+    # A second Call token in a header is an unexpected token of that header.
+    tsn[0] += 1
+    send(('two-calls', 'calls'), b'\xf8' + call(get) + call(set_))
+    recv(('two-calls', 'results'), denied + done)
+    # A UID in two atoms, 'continued' and last.
+    tsn[0] += 1
+    send(('continued', 'calls'), call(get, b'\xb4' + locking[:4] + b'\xa4' + locking[4:])
+         + call(set_))
+    recv(('continued', 'results'), done + done)
+    # A Reserved token in the Get's header aborts that call with the session.
+    tsn[0] += 1
+    send(('reserved', 'set'), call(set_))
+    send(('reserved', 'get'), b'\xf8' + tcg_bytes_atom(locking) + b'\xe4')
+    recv(('reserved', 'result'), done)
+    recv(('reserved', 'extra'), done)
+    # The TPer's two-element status list; End of Data inside its list.
+    for name, broken in (('tper-short', done[:-2] + b'\xf1'), ('tper-eod', done[:-3] + b'\xf9')):
+        tsn[0] += 1
+        send((name, 'get'), call(get))
+        recv((name, 'broken'), broken)
+        send((name, 'set'), call(set_))
+        recv((name, 'result'), done)
+    # Split data: each Get and its result, then a Set to show the next place.
+    for name, options in (('split-recv', {'split': 40}),
+                          ('one-segment', {'split': 40, 'one_segment': True}),
+                          ('split-send', {})):
+        tsn[0] += 1
+        send((name, 'get'), call(get), split=None if options else 40)
+        recv((name, 'result-get'), denied, **options)
+        send((name, 'set'), call(set_))
+        recv((name, 'result-set'), done)
+    # The split data of a failed Receive is no answer.
+    tsn[0] += 1
+    send(('split-failed', 'get'), call(get))
+    recv(('split-failed', 'failed'), denied, split=40, ok=False)
+    recv(('split-failed', 'result'), done)
+    # The first part is not in the capture.
+    tsn[0] += 1
+    recv(('part-lost', 'result'), done, split=40, lost=True)
+    return packets, cases
+
+
+def build_tcg_call_place_pcapng(output_path):
+    packets, _ = tcg_call_place_vectors()
+    write_pcapng(output_path, [(packet, len(packet), interface) for interface, packet in packets],
+                 1738000000 * 1_000_000, idb() + idb(link_type=1))
+
+
+TCG_NAMES_EID = 0x24  # one endpoint per scenario: 24h onward
+
+
+def tcg_names_vectors():
+    """TCG names and special values.  A host's first status value other than 0
+    asks the TPer to abort the method, and the TPer returns that value (Core
+    2.01 3.2.4.2); the DataRemovalMechanism table (Opal SSC 2.30 Table 20,
+    4.2.7.1); a bytes atom of length 0 (Core 3.2.2.3.1.2) and integers of more
+    than 8 bytes (Table 08); OutstandingData 1 and FFFFFFFFh (3.2.3.2.1.4);
+    vendor Feature Codes (Table 40); and a Length of Parameter Data below the
+    44 bytes that follow it in the Level 0 header (3.3.6.2.1).
+    Each scenario is a run of Security Sends and Receives on an endpoint of
+    its own.  Return ((packet, original length) list, {scenario: [data frame,
+    ...]})."""
+    packets, cases = [], {}
+
+    def uid(v):
+        return tcg_bytes_atom(v.to_bytes(8, 'big'))
+
+    def opt(number, value):
+        return b'\xf2' + tcg_tiny_uint(number) + value + b'\xf3'
+
+    def call(invoking, method, *params, status=b'\x00'):
+        return (b'\xf8' + uid(invoking) + uid(method) + b'\xf0' + b''.join(params)
+                + b'\xf1\xf9\xf0' + status + b'\x00\x00\xf1')
+
+    def result(*values, status=b'\x00'):
+        return b'\xf0' + b''.join(values) + b'\xf1\xf9\xf0' + status + b'\x00\x00\xf1'
+
+    def cp(tokens, outstanding=0):
+        data = tcg_compacket(tcg_packet(tcg_subpacket(tokens), 0x1000, 1, 0), 0x1000)
+        return data[:8] + struct.pack('>I', outstanding) + data[12:]
+
+    def scenario(name, steps, spsp=0x1000):
+        """steps: (send, data[, response]) per exchange."""
+        eid = TCG_NAMES_EID + len(cases)
+        assert eid <= 0x2F and name not in cases
+        cases[name] = []
+        for tag, (send, data, *response) in enumerate(steps):
+            answer = response[0] if response else admin_resp_with_data(b'' if send else data)
+            cases[name].append(len(packets) + (1 if send else 2))
+            packets.extend((mi_admin_frame(True, mi_security_request(send, 1, spsp, data),
+                                           eid, tag % 8),
+                            mi_admin_frame(False, answer, eid, tag % 8)))
+
+    get, set_, next_ = 0x0000000600000016, 0x0000000600000017, 0x0000000600000008
+    ranges = [0x0000080200030001 + i for i in range(4)]
+    cellblock = b'\xf0\xf1'
+
+    # 3Fh and 01h are also method status values; 1234h is none.  The last call
+    # but one is not aborted and is denied; the last asks for an abort (05h) but
+    # gets another status.
+    scenario('abort', [
+        (True, cp(call(ranges[0], set_, status=b'\x3f') + call(ranges[1], set_, status=b'\x01')
+                  + call(ranges[2], set_, status=b'\x82\x12\x34')
+                  + call(ranges[3], get, cellblock) + call(ranges[0], get, cellblock,
+                                                            status=b'\x05'))),
+        (False, cp(result(status=b'\x81\x3f') + result(status=b'\x01')
+                   + result(status=b'\x82\x12\x34') + result(status=b'\x01')
+                   + result(status=b'\x01')))])
+    # The result list and the status list come in two Packets.
+    scenario('abort-two-packets', [
+        (True, cp(call(ranges[0], set_, status=b'\x3f'))),
+        (False, cp(b'\xf0\xf1\xf9')), (False, cp(b'\xf0\x3f\x00\x00\xf1'))])
+    # The data of a Receive that completes with an error is no answer: the
+    # next one still answers the call.
+    failed = admin_response_payload(STATUS_SUCCESS, cqe3=admin_cqe3(
+        cqe_status_word(sc=0x04, phase=1)))
+    aborted = cp(result(status=b'\x3f'))
+    scenario('abort-failed-receive', [
+        (True, cp(call(ranges[0], set_, status=b'\x3f'))),
+        (False, aborted, failed + aborted), (False, aborted)])
+    # The call is not in the capture.
+    scenario('abort-unpaired', [(False, aborted)])
+
+    table, row = 0x0000110100000000, 0x0000110100000001
+    scenario('data-removal', [
+        (True, cp(call(row, set_, opt(1, b'\xf0' + opt(1, b'\x05') + b'\xf1'))
+                  + call(0x0000000100001101, get, cellblock) + call(table, next_))),
+        (False, cp(result() + result(b'\xf0\xf1') + result(b'\xf0' + uid(row) + b'\xf1')))])
+
+    # An unlisted method, so that every value is a numbered parameter.
+    scenario('atoms', [(True, cp(call(1, 0x00000006000000AA, b'\xa0', b'\xff',
+                                      tcg_short_int_wide(1 << 64, 9),
+                                      tcg_long_int(-2, 10, signed=True),
+                                      tcg_long_int(1 << 63, 9, signed=True),
+                                      tcg_short_int_wide((1 << 64) - 1, 9))))])
+
+    scenario('outstanding', [(False, cp(result(), outstanding))
+                             for outstanding in (1, 0xFFFFFFFF, 60, 0)])
+
+    def level0(length, features=b''):
+        return struct.pack('>IHH', length, 0, 1) + bytes(40) + features
+
+    codes = b''.join(tcg_l0_feature(code, 1, b'\xa5' * 4)
+                     for code in (0x0004, 0x0400, 0xBFFF, 0xC000, 0xFFFF))
+    scenario('features', [(False, level0(44 + len(codes), codes))], spsp=1)
+    # Length 43 and 44 with the whole header, then 40 in 44 bytes of data.
+    scenario('level0-length', [(False, level0(43)), (False, level0(44)),
+                               (False, level0(40)[:44])], spsp=1)
+
+    # HSN 1 in nine bytes and TSN 4803h in five: the shortest atom is only a
+    # SHOULD (3.2.2.3.1).  The session's keys make its Packet a secure one.
+    smuid, spid = int.from_bytes(TCG_SMUID, 'big'), int.from_bytes(TCG_ADMIN_SP, 'big')
+    hsn, tsn = tcg_short_int_wide(1, 9), b'\x85' + (0x4803).to_bytes(5, 'big')
+    key = opt(1, b'\xa4KEY!')
+
+    def session(tokens, tsn=0, hsn=0, seq=0):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn, hsn, seq), 0x1000)
+
+    scenario('long-session-numbers', [
+        (True, session(call(smuid, 0xff02, hsn, uid(spid), b'\x01'))),
+        (False, session(call(smuid, 0xff03, hsn, tsn))),
+        (True, session(call(smuid, 0xff04, hsn, tsn, key))),
+        (False, session(call(smuid, 0xff05, hsn, tsn, key))),
+        (False, session(result(), 0x4803, 1, 1))])
+    # Authenticate as the PSID authority (Linux sed-opal's OPAL_PSID_UID); the
+    # C_PIN row of the same number is not named, the next number is an AdminN.
+    scenario('psid', [(True, cp(b''.join(
+        call(1, 0x000000060000001C, uid(authority)) for authority in (
+            0x000000090001FF01, 0x0000000B0001FF01, 0x000000090001FF02))))])
+    return packets, cases
+
+
+def build_tcg_names_pcapng(output_path):
+    packets, _ = tcg_names_vectors()
+    write_pcapng(output_path, packets, 1739000000 * 1_000_000)
+
+
+TCG_BLOCK_SID_EID = 0x20
+TCG_BLOCK_SID_PORT = 55600
+
+
+def tcg_block_sid_vectors():
+    """Block SID Authentication: IF-SEND, Protocol 02h, ComID 0005h, with a
+    non-zero Transfer Length: Clear Events, Freeze SPs and reserved bytes
+    (Block SID 1.01 4.2.1 Table 3); the Freeze SPs byte may be left out (4.2.2).
+    The payloads of 1 and 2 bytes go over NVMe/TCP (host port
+    TCG_BLOCK_SID_PORT), as NVMe-MI data is dword aligned.  The controls are
+    ComID management: a stack reset of ComID 07FEh, and an IF-RECV from ComID
+    0005h, which has no Block SID response.
+    Return ((interface, frame) list, {case: data frame})."""
+    import runpy
+    tcpgen = runpy.run_path(os.path.join(os.path.dirname(__file__),
+                                         'gen-nvme-tcp-test-capture.py'))
+    packets, cases = [], {}
+
+    def mi(name, spsp, data, send=True):
+        tag = len(cases) % 8
+        cases[name] = len(packets) + (1 if send else 2)
+        for is_request, body in (
+                (True, mi_security_request(send, 2, spsp, data)),
+                (False, admin_resp_with_data(b'' if send else data))):
+            packets.append((0, mi_admin_frame(is_request, body, TCG_BLOCK_SID_EID, tag)[0]))
+
+    mi('4-bytes', 5, b'\x01\x00\x00\x00')
+    mi('8-bytes', 5, b'\x00\x01' + bytes(6))
+    mi('512-bytes', 5, b'\x01\x01' + bytes(510))
+    mi('reserved-set', 5, b'\xfe\xfe\xa5\xa5')
+    reset = struct.pack('>HHI', 0x07FE, 0, 2)     # STACK_RESET
+    mi('stack-reset', 0x07FE, reset + bytes(8))
+    mi('stack-reset-result', 0x07FE, reset + struct.pack('>HHI', 0, 4, 0), send=False)
+    mi('receive', 5, bytes(16), send=False)
+
+    sequence = [1, 1]
+    host = (TCG_BLOCK_SID_PORT, tcpgen['HOST_IP'], tcpgen['HOST_MAC'])
+    ctrl = (tcpgen['CTRL_PORT'], tcpgen['CTRL_IP'], tcpgen['CTRL_MAC'])
+
+    def emit(pdu, send):
+        side = 0 if send else 1
+        (sport, sip, smac), (dport, dip, dmac) = (host, ctrl) if send else (ctrl, host)
+        segment = tcpgen['tcp'](sport, dport, sequence[side], sequence[1 - side], pdu)
+        packets.append((1, tcpgen['eth'](dmac, smac, tcpgen['ipv4'](
+            sip, dip, segment, 0x8000 + len(packets)))))
+        sequence[side] += len(pdu)
+
+    emit(tcpgen['capsule_cmd_pdu'](tcpgen['sqe'](6, 1, cdw10=1)), True)
+    for cid, (name, data) in enumerate((('1-byte', b'\x01'), ('2-bytes', b'\x01\x01')), 2):
+        entry = tcpgen['sqe'](NVME_AQ_OPC_SECURITY_SEND, cid,
+                              cdw10=security_cdw10(2, 5), cdw11=len(data))
+        emit(struct.pack('<BBBBI', 4, 0, 72, 72, 72 + len(data)) + entry + data, True)
+        cases[name] = len(packets)
+        emit(tcpgen['capsule_resp_pdu'](cid, sqid=0, status=0), False)
+    return packets, cases
+
+
+def build_tcg_block_sid_pcapng(output_path):
+    packets, _ = tcg_block_sid_vectors()
+    write_pcapng(output_path, [(packet, None, interface) for interface, packet in packets],
+                 1740000000 * 1_000_000, idb() + idb(link_type=1))
+
+
+TCG_PAIRING_RECOVERY_EID = 0x7C     # 7Ch and 7Dh
+TCG_PAIRING_RECOVERY_PORT = 55700   # 55700 to 55702
+
+
+def tcg_pairing_recovery_vectors():
+    """Responses and completions after which the next response has to answer
+    the right call:
+    - over NVMe-MI, a Security Receive response, or the completion of a TPer
+      Reset, that the capture holds only as a Replay (NVMe-MI 2.2 4.2.1.5);
+    - over NVMe/TCP, a response in a structurally invalid Packet.  Under the
+      synchronous protocol the host sends its next call only when it has the
+      entire response (Core 2.01 3.3.10.2.1 item 3), so that response has
+      answered the calls before;
+    - over NVMe/TCP, a TPer Reset that completes with and without an error
+      (Opal SSC 2.30 3.2.3).
+    Return ((interface, frame) list, {(scenario, step): frame of the data, or
+    of a Security Send's completion})."""
+    import runpy
+    tcpgen = runpy.run_path(os.path.join(os.path.dirname(__file__),
+                                         'gen-nvme-tcp-test-capture.py'))
+    packets, cases = [], {}
+    failed = cqe_status_word(sc=0x0c, dnr=1, phase=1)   # Command Sequence Error
+
+    def uid(value):
+        return tcg_bytes_atom(value.to_bytes(8, 'big'))
+
+    def call(method, invoking=0x0000080200000001):
+        return b'\xf8' + uid(invoking) + uid(method) + b'\xf0\xf0\xf1\xf1' + TCG_EOD_STATUS_SUCCESS
+
+    get, set_ = call(0x0000000600000016), call(0x0000000600000017)
+    # NOT_AUTHORIZED in two bytes makes nine token bytes, so there is a pad.
+    result = b'\xf0\xf1\xf9\xf0\x81\x01\x00\x00\xf1'
+
+    def cp(tokens, tsn, hsn=1, seq=0, comid=0x1000):
+        return tcg_compacket(tcg_packet(tcg_subpacket(tokens), tsn, hsn, seq), comid)
+
+    # NVMe-MI: one Send with a Get and a Set, their results in two Receives.
+    def mi(key, send, spsp, data, how='good', eid=TCG_PAIRING_RECOVERY_EID):
+        tag, secp = len(cases) % 4, 2 if spsp == 4 else 1
+        response = admin_resp_with_data(b'' if send else data)
+        frames = [mi_admin_frame(True, mi_security_request(send, secp, spsp, data), eid, tag)]
+        if how == 'bad-mic':
+            frames.append(mi_admin_frame(False, response, eid, tag, 'bad'))
+        elif how == 'mpr':
+            frames.append(mi_admin_frame(False, admin_response_payload_short(STATUS_MPR), eid, tag))
+        if how == 'good':
+            frames.append(mi_admin_frame(False, response, eid, tag))
+        else:
+            frames += mi_replay_frames(eid, 5, 0x70 + tag, response)
+        cases[key] = len(packets) + (1 if send and spsp != 4 else len(frames))
+        if how == 'twice':
+            frames += mi_replay_frames(eid, 6, 0x74 + tag, response)
+        packets.extend((0, frame) for frame, _ in frames)
+
+    for tsn, how in enumerate(('lost', 'bad-mic', 'mpr', 'twice'), 0x7100):
+        mi((how, 'calls'), True, 0x1000, cp(get + set_, tsn))
+        mi((how, 'result-get'), False, 0x1000, cp(result, tsn), how)
+        mi((how, 'result-set'), False, 0x1000, cp(result, tsn))
+    eid = TCG_PAIRING_RECOVERY_EID + 1
+    mi(('reset-replayed', 'get'), True, 0x1000, cp(get, 0x7104), eid=eid)
+    mi(('reset-replayed', 'reset'), True, 4, bytes(4), 'lost', eid)
+    mi(('reset-replayed', 'set'), True, 0x1000, cp(set_, 0x7104), eid=eid)
+    mi(('reset-replayed', 'result-set'), False, 0x1000, cp(result, 0x7104), eid=eid)
+
+    def connection(port):
+        """exchange(key, send, data[, ok][, secp][, spsp]) on a connection of its own."""
+        host = (port, tcpgen['HOST_IP'], tcpgen['HOST_MAC'])
+        ctrl = (tcpgen['CTRL_PORT'], tcpgen['CTRL_IP'], tcpgen['CTRL_MAC'])
+        sequence, cid = [1, 1], [1]
+
+        def emit(pdu, send):
+            side = 0 if send else 1
+            (sport, sip, smac), (dport, dip, dmac) = (host, ctrl) if send else (ctrl, host)
+            segment = tcpgen['tcp'](sport, dport, sequence[side], sequence[1 - side], pdu)
+            packets.append((1, tcpgen['eth'](dmac, smac, tcpgen['ipv4'](
+                sip, dip, segment, 0x9000 + len(packets)))))
+            sequence[side] += len(pdu)
+
+        def exchange(key, send, data, ok=True, secp=1, spsp=0x1000):
+            cid[0] += 1
+            entry = tcpgen['sqe'](NVME_AQ_OPC_SECURITY_SEND if send else NVME_AQ_OPC_SECURITY_RECV,
+                                  cid[0], cdw10=security_cdw10(secp, spsp), cdw11=len(data))
+            if send:
+                emit(struct.pack('<BBBBI', 4, 0, 72, 72, 72 + len(data)) + entry + data, True)
+            else:
+                emit(tcpgen['capsule_cmd_pdu'](entry), True)
+                emit(tcpgen['c2h_data_pdu'](cid[0], data, pdo=24, last=True), False)
+            cases[key] = len(packets)
+            emit(tcpgen['capsule_resp_pdu'](cid[0], sqid=0, status=0 if ok else failed), False)
+
+        emit(tcpgen['capsule_cmd_pdu'](tcpgen['sqe'](6, 1, cdw10=1)), True)
+        return exchange
+
+    exchange = connection(TCG_PAIRING_RECOVERY_PORT)
+    credit = tcg_subpacket(bytes(8), kind=0x8001)       # its Length has to be 4
+
+    def unsound(kind, tsn, seq=0, comid=0x1000):
+        data = cp(result, tsn, seq=seq, comid=comid)
+        if kind == 'pad':
+            return data[:-1] + b'\xaa'
+        if kind == 'length':                            # Packet Length 4 too large
+            return data[:40] + struct.pack('>I', len(data) - 44 + 4) + data[44:]
+        return tcg_compacket(tcg_packet((tcg_subpacket(result) if kind == 'credit' else b'')
+                                        + credit, tsn, 1, seq), comid)
+
+    # The unsound response answered the Get: the later ones answer their own.
+    for tsn, kind in enumerate(('pad', 'length', 'credit'), 0x7200):
+        exchange((kind, 'get'), True, cp(get, tsn))
+        exchange((kind, 'unsound'), False, unsound(kind, tsn))
+        exchange((kind, 'set'), True, cp(set_, tsn))
+        exchange((kind, 'result-set'), False, cp(result, tsn))
+        exchange((kind, 'get-2'), True, cp(get, tsn))
+        exchange((kind, 'result-get-2'), False, cp(result, tsn))
+    # An unsound Packet without a response answers nothing.
+    tsn = 0x7203
+    exchange(('credit-only', 'get'), True, cp(get, tsn))
+    exchange(('credit-only', 'unsound'), False, unsound('credit-only', tsn))
+    exchange(('credit-only', 'set'), True, cp(set_, tsn))
+    exchange(('credit-only', 'result-get'), False, cp(result, tsn))
+    exchange(('credit-only', 'result-set'), False, cp(result, tsn))
+    # The Set fails at the interface and is sent again.
+    tsn = 0x7204
+    exchange(('send-failed', 'get'), True, cp(get, tsn))
+    exchange(('send-failed', 'unsound'), False, unsound('pad', tsn))
+    exchange(('send-failed', 'failed'), True, cp(set_, tsn), ok=False)
+    exchange(('send-failed', 'set'), True, cp(set_, tsn))
+    exchange(('send-failed', 'result-set'), False, cp(result, tsn))
+    # The Set fails and is not sent again: the next result answers the Get.
+    tsn = 0x7205
+    exchange(('restored', 'get'), True, cp(get, tsn))
+    exchange(('restored', 'unsound'), False, unsound('pad', tsn))
+    exchange(('restored', 'failed'), True, cp(set_, tsn), ok=False)
+    exchange(('restored', 'result-get'), False, cp(result, tsn))
+    # The Receive with the unsound response fails: it answered nothing.
+    tsn = 0x7206
+    exchange(('receive-failed', 'get'), True, cp(get, tsn))
+    exchange(('receive-failed', 'unsound'), False, unsound('pad', tsn), ok=False)
+    exchange(('receive-failed', 'set'), True, cp(set_, tsn))
+    exchange(('receive-failed', 'result-get'), False, cp(result, tsn))
+    exchange(('receive-failed', 'result-set'), False, cp(result, tsn))
+    # The response to the first of two calls comes again before the next call.
+    tsn = 0x7208
+    exchange(('sent-again', 'calls'), True, cp(get + set_, tsn))
+    exchange(('sent-again', 'unsound'), False, unsound('pad', tsn))
+    exchange(('sent-again', 'result-get'), False, cp(result, tsn))
+    exchange(('sent-again', 'get-2'), True, cp(get, tsn))
+    exchange(('sent-again', 'result-set'), False, cp(result, tsn))
+    exchange(('sent-again', 'result-get-2'), False, cp(result, tsn))
+
+    values = b'\xf0' + b''.join(b'\xf2' + tcg_bytes_atom(key) + value + b'\xf3'
+                                for key, value in ((b'SequenceNumbers', b'\x01'),
+                                                   (b'Asynchronous', b'\x00'))) + b'\xf1'
+    header = b'\xf8' + tcg_bytes_atom(TCG_SMUID) + uid(0xff01)
+    host_values = b'\xf2\x00' + values + b'\xf3'
+
+    def startup(exchange, name, tsn, comid=0x1000):
+        """Properties, which numbers the Packets, then StartSession."""
+        for step, send, tokens, seq in (
+                ('properties', True, header + b'\xf0' + host_values, 1),
+                ('properties-result', False, header + b'\xf0' + values + host_values, 1),
+                ('start', True, tcg_startup(0xff02, 1, tsn), 2),
+                ('sync', False, tcg_startup(0xff03, 1, tsn), 2)):
+            if seq == 1:
+                tokens += b'\xf1' + TCG_EOD_STATUS_SUCCESS
+            exchange((name, step), send, cp(tokens, 0, 0, seq, comid), spsp=comid)
+
+    # A numbered response that was not acted on comes again (Core 3.3.9),
+    # here after the next call.
+    startup(exchange, 'numbered', 0x7207, 0x1001)
+    for step, send, data in (
+            ('get', True, cp(get, 0x7207, 1, 1, 0x1001)),
+            ('unsound', False, unsound('pad', 0x7207, 1, 0x1001)),
+            ('set', True, cp(set_, 0x7207, 1, 2, 0x1001)),
+            ('result-get', False, cp(result, 0x7207, 1, 1, 0x1001)),
+            ('result-set', False, cp(result, 0x7207, 1, 2, 0x1001))):
+        exchange(('numbered', step), send, data, spsp=0x1001)
+
+    # A call waits when the TPer Reset is sent; then the same session numbers
+    # and SeqNumbers start again.
+    for port, (name, ok) in enumerate((('reset', True), ('reset-failed', False)),
+                                      TCG_PAIRING_RECOVERY_PORT + 1):
+        exchange = connection(port)
+        startup(exchange, name + '-before', 0x7300)
+        exchange((name, 'get'), True, cp(get, 0x7300, 1, 1))
+        exchange((name, 'reset'), True, bytes(16), ok, secp=2, spsp=4)
+        startup(exchange, name, 0x7300)
+        exchange((name, 'set'), True, cp(set_, 0x7300, 1, 1))
+        exchange((name, 'result-set'), False, cp(result, 0x7300, 1, 1))
+    return packets, cases
+
+
+def build_tcg_pairing_recovery_pcapng(output_path):
+    packets, _ = tcg_pairing_recovery_vectors()
+    write_pcapng(output_path, [(packet, None, interface) for interface, packet in packets],
+                 1741000000 * 1_000_000, idb() + idb(link_type=1))
+
+
+TCG_UID_NAMES_EID = 0xF8
+
+
+def tcg_uid_names_vectors():
+    """UIDs that a feature set assigns, in a session to the Locking SP: the rows
+    of its SPTemplates table (Opal SSC 2.30 Table 35); the tables of Additional
+    DataStore Tables 1.01 (4.4.2.1, DataStore2 to DataStore2048 at 1002h to
+    1800h) with the UIDs that other documents assign in that range; and the
+    methods Assign and Deassign (Configurable Namespace Locking 1.01 3.1.1) and
+    Reactivate (Single User Mode 1.00 3.1.1.1).
+    Each case is a Security Send and the Security Receive that answers it.
+    Return ((packet, original length) list, {case: (call frame, result
+    frame)})."""
+    packets, cases = [], {}
+
+    def uid(v):
+        return tcg_bytes_atom(v.to_bytes(8, 'big'))
+
+    def call(invoking, method, *params):
+        return (b'\xf8' + uid(invoking) + uid(method) + b'\xf0' + b''.join(params)
+                + b'\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    def result(*values):
+        return b'\xf0' + b''.join(values) + b'\xf1' + TCG_EOD_STATUS_SUCCESS
+
+    def exchange(name, tokens, answer, tsn=0x5001, hsn=1):
+        tag = 2 * len(cases) % 8
+        cases[name] = (len(packets) + 1, len(packets) + 4)
+        for i, (send, stream) in enumerate(((True, tokens), (False, answer))):
+            data = tcg_compacket(tcg_packet(tcg_subpacket(stream), tsn, hsn, 0), 0x1000)
+            packets.extend((
+                mi_admin_frame(True, mi_security_request(send, 1, 0x1000, data),
+                               TCG_UID_NAMES_EID, tag + i),
+                mi_admin_frame(False, admin_resp_with_data(b'' if send else data),
+                               TCG_UID_NAMES_EID, tag + i)))
+
+    smuid, locking_sp = int.from_bytes(TCG_SMUID, 'big'), 0x0000020500000002
+    this_sp, locking_table = 1, 0x0000080200000000
+    get, cellblock = 0x0000000600000016, b'\xf0\xf1'
+
+    exchange('start', call(smuid, 0xFF02, b'\x01', uid(locking_sp), b'\x01'),
+             call(smuid, 0xFF03, b'\x01', tcg_short_uint(0x5001, 2)), tsn=0, hsn=0)
+
+    def gets(name, objects):
+        exchange(name, b''.join(call(v, get, cellblock) for v in objects),
+                 b''.join(result(b'\xf0\xf1') for _ in objects))
+
+    gets('templates', [0x0000000300000001, 0x0000000300000002])
+    # The first and last tables, both sides of 128/129, and the neighbours of
+    # each UID that is not a DataStore table.
+    gets('datastores', [table << 32 for table in (
+        0x1001, 0x1002, 0x1080, 0x1081, 0x1100, 0x1101, 0x1102, 0x1200, 0x1201, 0x1204,
+        0x1205, 0x1700, 0x1701, 0x1702, 0x1800, 0x1801)])
+    # Rows of the Table table, and a row of a DataStore table.
+    gets('descriptors', [0x0000000100001002, 0x0000000100001201, 0x0000100200000001])
+
+    range1 = 0x0000080200030001
+    # 802h has no name.  Reactivate ends the session, so it comes last.
+    exchange('methods',
+             call(locking_table, 0x0000000600000804, tcg_bytes_atom(b'\x00\x00\x00\x01'))
+             + call(locking_table, 0x0000000600000805, uid(range1))
+             + call(locking_table, 0x0000000600000802)
+             + call(this_sp, 0x0000000600000801, b'\xf2', tcg_short_uint(0x060000, 3),
+                    uid(locking_table), b'\xf3'),
+             result(uid(range1), b'\x01') + result() + result() + result())
+    return packets, cases
+
+
+def build_tcg_uid_names_pcapng(output_path):
+    packets, _ = tcg_uid_names_vectors()
+    write_pcapng(output_path, packets, 1744000000 * 1_000_000)
+
+
+TCG_SELECTORS_EID = 0xF9
+
+
+def tcg_selectors_vectors():
+    """Traffic of the Key Per I/O SSC 1.00: Namespace Level 0 Discovery
+    (Protocol 01h, ComID 0002h, 3.1.2), whose IF-SEND data the TPer discards,
+    and the Get Nonce response (Protocol 02h, ComID 0006h, 3.2.6).  Then three
+    sessions whose startup methods split bytes values into continued atoms
+    (Core 3.2.2.3.1): 'keys' exchanges session keys and is encrypted after
+    that; 'no-keys' only authenticates; 'unfinished' has a value that no last
+    atom ends, so its StartTrustedSession is not valid.
+    Return ((packet, original length) list, {case: frame or frames})."""
+    packets, cases = [], {}
+
+    def pair(send, secp, spsp, data, nsid=0, mic='good'):
+        """One command; return the frame that carries its data."""
+        tag = len(packets) // 2 % 8
+        request = bytearray(mi_security_request(send, secp, spsp, data))
+        struct.pack_into('<I', request, 4, nsid)
+        packets.extend((
+            mi_admin_frame(True, bytes(request), TCG_SELECTORS_EID, tag, mic=mic),
+            mi_admin_frame(False, admin_resp_with_data(b'' if send else data),
+                           TCG_SELECTORS_EID, tag)))
+        return len(packets) - (1 if send else 0)
+
+    # Namespace Geometry Reporting: ALIGN, 4096-byte blocks, granularity 8.
+    geometry = tcg_l0_feature(0x0405, 1, b'\x01' + bytes(7) + struct.pack('>IQQ', 4096, 8, 3))
+    discovery = struct.pack('>II', 44 + len(geometry), 1) + bytes(40) + geometry
+    cases['discovery'] = pair(False, 1, 2, discovery + bytes(16), nsid=1)
+    cases['send'] = pair(True, 1, 2, bytes(range(16)), nsid=1)
+    cases['send-bad-mic'] = pair(True, 1, 2, bytes(range(16)), nsid=1, mic='bad')
+    cases['nonce'] = pair(False, 2, 6, bytes(range(0xA0, 0xC0)) + bytes(16), nsid=1)
+
+    def split(data):
+        return bytes([0xB0 | 4]) + data[:4] + tcg_bytes_atom(data[4:])
+
+    def option(name, value):
+        return b'\xf2' + tcg_tiny_uint(name) + value + b'\xf3'
+
+    def call(invoking, method, *params):
+        return (b'\xf8' + tcg_bytes_atom(invoking) + tcg_bytes_atom(method) + b'\xf0'
+                + b''.join(params) + b'\xf1' + TCG_EOD_STATUS_SUCCESS)
+
+    def packet(send, tokens, tsn=0, hsn=0):
+        return pair(send, 1, 0x1000, tcg_compacket(tcg_packet(
+            tcg_subpacket(tokens), tsn, hsn, 0), 0x1000))
+
+    keys = option(1, split(b'KEYSKEYS')) + option(2, split(b'keyskeys'))
+    unfinished = option(1, split(b'KEYSKEYS')[:5] + tcg_tiny_uint(1))
+    global_range, get = bytes.fromhex('0000080200000001'), bytes.fromhex('0000000600000016')
+    for hsn, (name, host, tper) in enumerate((
+            ('keys', keys, keys),
+            ('no-keys', option(0, split(b'response')), b''),
+            ('unfinished', unfinished, keys)), 1):
+        tsn = 0x6000 + hsn
+        session = tcg_tiny_uint(hsn) + tcg_short_uint(tsn, 2)
+        packet(True, call(TCG_SMUID, TCG_STARTSESSION, tcg_tiny_uint(hsn), split(TCG_ADMIN_SP),
+                          b'\x01', option(0, split(b'password'))))
+        packet(False, call(TCG_SMUID, TCG_SYNCSESSION, session, option(0, split(b'password'))))
+        packet(True, call(TCG_SMUID, bytes.fromhex('000000000000FF04'), session, host))
+        packet(False, call(TCG_SMUID, bytes.fromhex('000000000000FF05'), session, tper))
+        cases[name] = (
+            (packet(True, bytes.fromhex('F8A812345678ABCDEF01F1F9'), tsn, hsn),
+             packet(False, bytes.fromhex('F0A1B2F9F0000000F1'), tsn, hsn)) if name == 'keys' else
+            (packet(True, call(global_range, get, b'\xf0\xf1'), tsn, hsn),
+             packet(False, b'\xf0\xf0\xf1\xf1' + TCG_EOD_STATUS_SUCCESS, tsn, hsn)))
+    return packets, cases
+
+
+def build_tcg_selectors_pcapng(output_path):
+    packets, _ = tcg_selectors_vectors()
+    write_pcapng(output_path, packets, 1747000000 * 1_000_000)
+
+
 def tcg_sections():
     """The section builders of nvme-mi-tcg.pcapng, in order.  The NVMe/TCP twins
     of tcg_conformance_vectors() move to host port 55100, as the first section
@@ -15889,11 +17369,19 @@ def tcg_sections():
             build_tcg_trusted_failure_pcapng,
             build_tcg_level0_versions_pcapng,
             build_tcg_level0_coverage_pcapng,
-            build_tcg_trusted_race_pcapng)
+            build_tcg_trusted_race_pcapng,
+            build_tcg_state_eligibility_pcapng,
+            build_tcg_reserved_token_pcapng,
+            build_tcg_call_place_pcapng,
+            build_tcg_names_pcapng,
+            build_tcg_block_sid_pcapng,
+            build_tcg_pairing_recovery_pcapng,
+            build_tcg_uid_names_pcapng,
+            build_tcg_selectors_pcapng)
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-spec-revisions.pcapng - values NVMe-MI 2.2, NVMe Base 2.4 and the
+# nvme-mi-admin-features.pcapng F153-F220 - values NVMe-MI 2.2, NVMe Base 2.4 and the
 # NVM Command Set 1.3 assigned or renamed.  Every exchange is on an EID of its
 # own, so no request supersedes another.
 #
@@ -15910,7 +17398,7 @@ def tcg_sections():
 #            SCT 1h SC 42h, 43h, 44h and Reserved 45h (Fig 104)
 #   F29-F34  Get Log Page LID 24h, 27h, 28h (Base 2.4 Fig 209, NVM CS 1.3)
 #   F35-F40  Set Features FID 26h, 27h, 28h; answered with SCT 0h SC 2Dh,
-#            Reserved 2Eh and Success (Figs 103/385)
+#            2Eh (TP4219) and Success (Figs 103/385)
 #   F41-F46  Configurable Device Personality PERID 03h, C5h (Set) and FFh
 #            (Get, completion DW0 PERID 02h), Base 2.4 Fig 512
 #   F47-F48  Get Log Page CSI 30h, Base 2.4 Fig 326 Vendor Specific range
@@ -15960,7 +17448,7 @@ def build_spec_revisions_pcapng(output_path):
 
     pair(NVME_MI_TYPE_MI, mi_request_payload(0x01, cdw1=0x80000000),
          mi_response_payload_with_data(STATUS_SUCCESS, nshds()))
-    pair(NVME_MI_TYPE_MI, mi_request_payload(0x02, cdw1=0x80000001),
+    pair(NVME_MI_TYPE_MI, mi_request_payload(0x02, cdw0=0x01000000, cdw1=0x80000001),
          mi_response_payload_with_data(
              STATUS_SUCCESS, chds(1, 0x0101, 0x0136, 3, 100, 0x00, 0x2101),
              nmresp=0x010000))
@@ -16064,7 +17552,7 @@ def _bmc_pair(packets, eid):
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-spec-revisions-fields.pcapng - bits and bytes NVMe Base 2.4, the
+# nvme-mi-admin-logpage.pcapng F691-F724 - bits and bytes NVMe Base 2.4, the
 # NVM Command Set 1.3 and NVMe-MI 2.2 added to structures that earlier
 # revisions already defined.  One EID per exchange.
 #
@@ -16170,7 +17658,7 @@ def build_spec_revisions_fields_pcapng(output_path):
                  idb(name='mctp-sll-spec-revisions-fields'))
 
 # ---------------------------------------------------------------------------
-# nvme-mi-voltage.pcapng -- Device Voltage Monitor (Base 2.4 8.1.32), the
+# nvme-mi-admin-features.pcapng F137-F152 -- Device Voltage Monitor (Base 2.4 8.1.32), the
 # MI-reachable pieces: Set/Get Features FID 26h/27h, Get Log Page LID 27h
 # and the NVMe-MI 2.2 Voltage Threshold Event AE (0Fh).
 #
@@ -16248,7 +17736,7 @@ def build_voltage_pcapng(output_path):
                  idb(name='mctp-sll-voltage'))
 
 # ---------------------------------------------------------------------------
-# nvme-mi-rate-limiting.pcapng -- Rate Limiting (NVM CS 1.3 4.1.3.9,
+# nvme-mi-admin-features.pcapng F111-F136 -- Rate Limiting (NVM CS 1.3 4.1.3.9,
 # 4.1.4.8), reached over the NVMe-MI Admin tunnel.
 #
 #   F1-F2    Set Features FID 28h TGT 0 TID 1 with the Fig 107 data buffer
@@ -16268,6 +17756,13 @@ def build_voltage_pcapng(output_path):
 #   F13-F14  LID 28h with 200 Port descriptors a dword apart, each with
 #            the maximum entry count: their lists overlap, and each dword
 #            is read as an offset once
+#   F15-F16  LID 28h under CSI 02h (Zoned Namespace): a 16-byte header
+#            whose LPL is shorter than its port list, shown raw (no expert)
+#   F17-F18  LID 28h under CSI 01h (Key Value): F11-F12's bytes, shown raw
+#   F19-F24  F7-F8's descriptors, then Rate Limiting Data that no offset refers
+#            to: 8 bytes 0h and targets 0 and 200; 4 bytes 0h and target 192;
+#            8 bytes 0h and target 0 only, which looks like F7-F8 with a longer PAD
+#   F25-F26  the same with 4 bytes 0h and targets 3, 0, 0, 0 and 0
 # ---------------------------------------------------------------------------
 
 def build_rate_limiting_pcapng(output_path):
@@ -16278,13 +17773,13 @@ def build_rate_limiting_pcapng(output_path):
 
     ok = admin_cqe3(cqe_status_word(phase=1))
 
-    def admin(opcode, cdw10=0, cdw11=0, data=None, req_data=None):
+    def admin(opcode, cdw10=0, cdw11=0, data=None, req_data=None, cdw14=0):
         n = len(data) if data is not None else 0
         rn = len(req_data) if req_data is not None else 0
         if opcode == 0x02:
             cdw10 |= (n // 4 - 1) << 16    # NUMDL
         pair(NVME_MI_TYPE_ADMIN,
-             admin_request_payload(opcode, cns=cdw10, cdw11=cdw11,
+             admin_request_payload(opcode, cns=cdw10, cdw11=cdw11, cdw14=cdw14,
                                    flags=0x01 if (n or rn) else 0,
                                    dlen=n or rn) + (req_data or b''),
              admin_response_payload(STATUS_SUCCESS, cqe3=ok) + (data or b''))
@@ -16353,12 +17848,26 @@ def build_rate_limiting_pcapng(output_path):
                 + b''.join(struct.pack('<I', 204 + i) for i in range(ports))
                 + struct.pack('<I', 0xffff0000) * ((size - 16 - 4 * ports) // 4)))
 
+    # Figure 117 is the NVM Command Set layout of LID 28h, which uses CSI
+    # (NVM CS 1.3 Figure 109): under other Command Sets the bytes stay raw.
+    admin(0x02, cdw10=0x28, cdw14=0x02 << 24,
+          data=struct.pack('<HHIIHH', 0, 0, 4, 7, 0, 0))
+    admin(0x02, cdw10=0x28, cdw14=0x01 << 24,
+          data=log([5], 2, 477, b'')[:20] + bytes(44))
+
+    body = (port(0, [263, 345]) + ctrl(0, [427, 443]) + ctrl(1, [427, 443])
+            + nsma(2, 1, []) + nsma(2, 2, [460]) + nsma(3, 5, []))
+    for gap, targets in ((8, [0, 200]), (4, [192]), (8, [0]), (4, [3, 0, 0, 0, 0])):
+        lpl = 476 + gap // 4 + (len(targets) + 3) // 4
+        admin(0x02, cdw10=0x28,
+              data=log([5], len(targets), lpl, body + bytes(gap), bytes(targets)))
+
     write_pcapng(output_path, packets, 1735000000 * 1_000_000,
                  idb(name='mctp-sll-rate-limiting'))
 
 
 # ---------------------------------------------------------------------------
-# nvme-mi-mfr-defaults.pcapng -- Restore Manufacturing Default Settings
+# nvme-mi-admin-identify.pcapng F456-F487 -- Restore Manufacturing Default Settings
 # (TP4195) and Lockdown Persistence Personality (TP4200), Base 2.4.
 #
 #   F1-F2    Get Log Page LID 24h: MDCSV 0, MDCS DSCS and DCCS (Fig 304)
@@ -16504,9 +18013,8 @@ def build_pda_pcapng(output_path):
       F17-18  PDA Read, Invalid Parameter, PEL at DOFST
       F19     PDA Write Zeroes, 8 bytes (truncated request)
 
-    DLEN above a conservative per-DFORMAT ceiling from Figures 109/111 is
-    flagged: 4096 for 1h, 512 for 2h (its "512B" maximum may mean units or
-    bytes) and 4096 for Write 3h; Read 3h ("Byte Level") has no maximum:
+    DLEN above a per-DFORMAT maximum (Figures 109 and 111) is flagged: 4096 for 1h,
+    512 for 2h and 4096 for Write 3h; Read 3h has no maximum:
       F20-21  PDA Read, DFORMAT 1h, DLEN 4097: flagged
       F22-23  PDA Read, DFORMAT 1h, DLEN 4096: silent
       F24-25  PDA Read, DFORMAT 2h, DLEN 4097: flagged
@@ -16975,19 +18483,41 @@ def build_decode_correctness_pcapng(output_path):
       F9-10   SMART / Health, INFW 00h
       F11-12  Telemetry Host-Initiated (LID 07h), TCDA 1h
       F13-14  Telemetry Controller-Initiated (LID 08h), TCDA 0h
+
+    Base 2.4 unless noted; only the bytes named are not 0h:
+
+      F15-16  Identify Controller bytes 252-255: NVMSR 03h, VWCI 85h, MEC 03h
+      F17-18  the same with VWCI 05h: VWCR without VWCRV
+      F19-24  Sanitize Status: SOS 2h and SSI 00h; SOS 3h and SSI 22h; SOS 0h
+              and SSI 00h
+      F25-26  Error Information: an entry with LPVER 1h, one with LPVER 0h
+      F27-28  Error Information, LPVER 0h: only bytes 0-39
+      F29-30  Discovery: RDMA entries with TSAS 0/0/0, 3/6/2 and FFh
+      F31-36  Host Discovery by index 0: bytes 0-15 and 0-1023 of the header,
+              and 0-1023 with RECFMT 1h
+      F37-38  Security Receive SECP 00h: the Security Protocol list
+      F39-52  Get Log Page, SCT 1h SC 04h, 17h, 2Eh, 9Dh, B5h, B6h and B8h
+      F53-60  Get Features data windows inside an entry: APST bytes 12-15,
+              Timestamp 4-7, LBA Range Type (NUM 0) 24-31 and 100-107
+      F61-64  Get Features Voltage Measurement with 16 bytes, ACT 0h and 1h
+      F65-72  Features with every bit of the dwords set: Get Temperature
+              Threshold and Flexible Data Placement, Set Flexible Data
+              Placement and Power Measurement
     """
     packets = []
     eid = [0x60]
 
-    def pair(opcode, cdw10, data):
+    def pair(opcode, cdw10, data, cqe1=0, status=None, req_data=b'', **kw):
         bmc = eid[0]
         eid[0] += 1
-        req = admin_request_payload(opcode, ctrl_id=0x0001, cns=cdw10,
-                                    dlen=len(data))
-        packets.append(make_packet(True, NVME_MI_TYPE_ADMIN, 0, req,
+        kw.setdefault('dlen', len(data))
+        req = admin_request_payload(opcode, ctrl_id=0x0001, cns=cdw10, **kw)
+        packets.append(make_packet(True, NVME_MI_TYPE_ADMIN, 0, req + req_data,
                                    bmc_eid=bmc))
-        packets.append(make_packet(False, NVME_MI_TYPE_ADMIN, 0,
-                                   admin_resp_with_data(data), bmc_eid=bmc))
+        resp = admin_resp_with_data(data, cqe1=cqe1)
+        if status is not None:
+            resp = admin_response_payload(STATUS_SUCCESS, cqe3=admin_cqe3(status))
+        packets.append(make_packet(False, NVME_MI_TYPE_ADMIN, 0, resp, bmc_eid=bmc))
 
     def pcc(crt):
         buf = bytearray(4096)
@@ -17016,6 +18546,56 @@ def build_decode_correctness_pcapng(output_path):
         pair(NVME_AQ_OPC_GET_LOG_PAGE, log_cdw10(0x02, 512), smart(infw))
     pair(NVME_AQ_OPC_GET_LOG_PAGE, log_cdw10(0x07, 512), telemetry(0x07, 1))
     pair(NVME_AQ_OPC_GET_LOG_PAGE, log_cdw10(0x08, 512), telemetry(0x08, 0))
+
+    for vwci in (0x85, 0x05):                                         # F15-F18
+        pair(NVME_AQ_OPC_IDENTIFY, 0x01, bytes([0, 0x03, vwci, 0x03]), flags=3, doff=252)
+
+    def log_page(lid, data, **kw):
+        pair(NVME_AQ_OPC_GET_LOG_PAGE, log_cdw10(lid, len(data)), data, **kw)
+
+    for sstat, ssi in ((2, 0x00), (3, 0x22), (0, 0x00)):              # F19-F24
+        page = bytearray(512)
+        page[2], page[36] = sstat, ssi
+        log_page(0x81, bytes(page))
+
+    def error_entry(ecnt, lpver, csi=0, opc=0):
+        entry = bytearray(64)
+        struct.pack_into('<QHHHH', entry, 0, ecnt, 0, 0x21, 0x4004, 0xffff)
+        entry[30], entry[31], entry[63] = csi, opc, lpver
+        return bytes(entry)
+
+    log_page(0x01, error_entry(10, 1, opc=0x06) + error_entry(9, 0))  # F25
+    log_page(0x01, error_entry(9, 0)[:40])                            # F27
+
+    tsas = (bytes(3), bytes([3, 6, 2]), b'\xff' * 3)
+    page = bytearray(1024 * (1 + len(tsas)))
+    struct.pack_into('<QQ', page, 0, 7, len(tsas))
+    for i, value in enumerate(tsas, 1):
+        page[1024 * i:1024 * i + 3] = bytes([1, 1, 2])                # TRTYPE RDMA
+        page[1024 * i + 768:1024 * i + 771] = value
+    log_page(0x70, bytes(page))                                       # F29
+    header = bytearray(1024)
+    struct.pack_into('<QQHBxI', header, 0, 5, 0, 0, 1, 1024)          # GENCTR to THDLL
+    log_page(0x71, bytes(header[:16]), cdw14=1 << 23)                 # F31
+    log_page(0x71, bytes(header), cdw14=1 << 23)                      # F33
+    header[16] = 1
+    log_page(0x71, bytes(header), cdw14=1 << 23)                      # F35
+
+    protocols = bytes([0x00, 0x01, 0x07, 0x20, 0x21, 0x40, 0x41, 0xeb, 0xec, 0xed, 0xef])
+    data = bytes(6) + struct.pack('>H', len(protocols)) + protocols + bytes(1)
+    pair(0x82, 0, data, cdw11=len(data))                              # F37
+
+    for sc in (0x04, 0x17, 0x2e, 0x9d, 0xb5, 0xb6, 0xb8):             # F39-F52
+        pair(NVME_AQ_OPC_GET_LOG_PAGE, log_cdw10(0x02, 512), b'', dlen=512,
+             status=cqe_status_word(sct=1, sc=sc, phase=1))
+
+    for fid, doff, dlen in ((0x0c, 12, 4), (0x0e, 4, 4), (0x03, 24, 8), (0x03, 100, 8)):
+        pair(0x0a, fid, bytes(range(1, dlen + 1)), flags=3, doff=doff)
+    for act in (0, 1):                                                # F61-F64
+        pair(0x0a, 0x27, bytes(range(16)), cdw11=act)
+    ones = 0xffffffff
+    for opcode, fid in ((0x0a, 0x04), (0x0a, 0x1d), (0x09, 0x1d), (0x09, 0x25)):
+        pair(opcode, fid, b'', cqe1=ones, cdw11=ones, cdw12=ones, cdw14=ones)
 
     write_pcapng(output_path, packets, 1735000000 * 1_000_000,
                  idb(name='mctp-sll-decode-correctness'))
@@ -17051,6 +18631,16 @@ def build_frame_rules_pcapng(output_path):
               per set bit, on that bit (Figure 20)
       F27/F28 Get State with neither bit set: silent request; its Success
               response with MEB set: flagged without Invalid Parameter
+      F29-F38 Configuration Get of 01h and 03h, and Set of 01h, 02h and 03h,
+              each answered with 4 bytes of Response Data: flagged (5.1, 5.2)
+      F39/F40 Configuration Get of vendor specific C0h with data: silent
+      F41/F42 Configuration Get, 1 byte after the AE Supported List: flagged
+      F43     AEM, 2 bytes after the AE Occurrence List: flagged (4.4.4)
+      F44     AEM, an overflowed list with an occurrence: flagged
+      F45     AEM, an overflowed list without a body: silent
+      F46/F47 Configuration Set, 2 bytes after the AE Enable List, which the
+              Management Endpoint ignores (5.2.4): silent; 1 byte after the AE
+              Occurrence List of the response: flagged
     """
     packets = []
     eid = [0x70]
@@ -17119,6 +18709,21 @@ def build_frame_rules_pcapng(output_path):
     packets.append(make_packet(False, NVME_MI_TYPE_CONTROL, 0,
                                cp_response_payload(STATUS_SUCCESS, tag=0x21),
                                bmc_eid=eid[0], meb=True))
+    eid[0] += 1
+
+    for opcode, cdw0, cdw1 in ((0x04, 0x01, 0), (0x04, 0x03, 0), (0x03, 0x101, 0),
+                               (0x03, 0x02, 1), (0x03, 0x03, 64), (0x04, 0xC0, 0)):
+        pair(NVME_MI_TYPE_MI, mi_request_payload(opcode, cdw0=cdw0, cdw1=cdw1),
+             mi_response_payload_with_data(STATUS_SUCCESS, b'\xde\xad\xbe\xef'))
+    # One entry each: Composite Temperature (06h), supported or enabled.
+    listed = bytes([1, 0, 8, 0, 5, 3, 0x06, 0x80])
+    pair(NVME_MI_TYPE_MI, mi_request_payload(0x04, cdw0=0x04),
+         mi_response_payload_with_data(STATUS_SUCCESS, listed + b'\xaa'))
+    packets.append(aem(None, lst=aeo_list([temp]) + b'\xde\xad'))
+    packets.append(aem(None, lst=aeo_list([], overflow=True) + temp))
+    packets.append(aem([], lst=aeo_list([], overflow=True)))
+    pair(NVME_MI_TYPE_MI, mi_request_payload(0x03, cdw0=0x04) + listed + b'\x11\x22',
+         mi_response_payload_with_data(STATUS_SUCCESS, aeo_list([temp]) + b'\xaa'))
     write_pcapng(output_path, packets, 1735000000 * 1_000_000,
                  idb(name='mctp-sll-frame-rules'))
 
@@ -17196,7 +18801,12 @@ if __name__ == '__main__':
     #   F600-F603  build_inband_pcapng (raw NVMe-MI on LINKTYPE_USER0, which
     #              only a test's Lua shim decodes)
     #   F604-F653  reserved_vectors
-    #   F654-F761  edge_case_vectors
+    #   F654-F795  edge_case_vectors
+    #   F796-F833  build_control_coverage_pcapng
+    #   F834-F880  build_frame_rules_pcapng
+    #   F881-F904  build_sliced_context_pcapng
+    #   F905-F909  build_ror_tag_owner_pcapng
+    #   F910-F946  build_mi4_regressions_pcapng
     build_merged(os.path.join(captures_dir, 'nvme-mi-types.pcapng'),
                  build_comprehensive_pcapng, build_pcapng, build_reserved_type_pcapng,
                  build_typemismatch_pcapng, build_framing_conformance_pcapng,
@@ -17205,7 +18815,10 @@ if __name__ == '__main__':
                  lambda path: write_vectors_pcapng(path, 'nvme-mi-reserved', 1740000000000000,
                                                    reserved_vectors()),
                  lambda path: write_vectors_pcapng(path, 'nvme-mi-quality-review',
-                                                   1741000000000000, edge_case_vectors()))
+                                                   1741000000000000, edge_case_vectors()),
+                 build_control_coverage_pcapng, build_frame_rules_pcapng,
+                 build_sliced_context_pcapng, build_ror_tag_owner_pcapng,
+                 build_mi4_regressions_pcapng)
     print()
 
     # nvme-mi-transactions.pcapng — Command Slot, version context and
@@ -17236,6 +18849,10 @@ if __name__ == '__main__':
     #   F430-F436  build_replay_eid_alias_pcapng, 'alias'
     #   F437-F443  build_replay_eid_alias_pcapng, 'between'
     #   F444-F451  build_replay_eid_alias_pcapng, 'lost'
+    #   F452-F492  build_cp_request_time_pcapng
+    #   F493-F524  build_null_dest_slot_owner_pcapng
+    #   F525-F572  build_replay_latest_pcapng
+    #   F573-F856  build_cp_slots_pcapng
     build_merged(os.path.join(captures_dir, 'nvme-mi-transactions.pcapng'),
                  build_slot_lifecycle_pcapng, build_version_context_pcapng,
                  build_mctp_bridge_pcapng, build_error_paths_pcapng,
@@ -17252,30 +18869,49 @@ if __name__ == '__main__':
                    for v in ('transmit', 'partial', 'alias', 'between', 'mismatch',
                              'unanswered')),
                  *(lambda path, v=v: build_replay_eid_alias_pcapng(path, v)
-                   for v in ('stale', 'abort', 'alias', 'between', 'lost')))
-    print()
-
-    build_merged(os.path.join(captures_dir, 'nvme-mi-mi4.pcapng'),
-                 build_mi4_regressions_pcapng)
-    print()
-
-    build_merged(os.path.join(captures_dir, 'nvme-mi-pel.pcapng'),
-                 build_pel_header_pcapng)
-    build_merged(os.path.join(captures_dir, 'nvme-mi-pel-events.pcapng'),
-                 build_pel_events_pcapng)
+                   for v in ('stale', 'abort', 'alias', 'between', 'lost')),
+                 build_cp_request_time_pcapng, build_null_dest_slot_owner_pcapng,
+                 build_replay_latest_pcapng, build_cp_slots_pcapng)
     print()
 
     # nvme-mi-admin-identify.pcapng — Admin Identify response payload decode
     # F1-F28, Admin SQE CDW10-15 shared decode F29-F41, Admin
     # response status + CQE DW0 decode F42-F51, admin_completion_vectors
-    # F52-F75, mi12_admin_vectors F76-F141
+    # F52-F75, mi12_admin_vectors F76-F141, set_features_sc_vectors F142-F147,
+    # identify_label_vectors F148-F163, l4_value_unit_vectors F164-F177,
+    # status_attribution_vectors F178-F191,
+    # nsid_descriptor_window_vectors F192-F201,
+    # count_order_offset_vectors F202-F361,
+    # build_identify_win_pcapng F362-F445,
+    # build_identify_underlying_pcapng F446-F455,
+    # build_mfr_defaults_pcapng F456-F487, build_nvme_p2_5_pcapng F488-F601,
+    # build_decode_correctness_pcapng F602-F673,
+    # build_admin_transfer_pcapng F674-F888
     build_merged(os.path.join(captures_dir, 'nvme-mi-admin-identify.pcapng'),
                  build_admin_identify_pcapng, build_admin_decode_pcapng,
                  build_admin_resp_pcapng,
                  lambda path: write_vectors_pcapng(path, 'nvme-mi-spec-review',
                                                    1741000000000000, admin_completion_vectors()),
                  lambda path: write_vectors_pcapng(path, 'nvme-mi-admin-selectors',
-                                                   1742000000000000, mi12_admin_vectors()))
+                                                   1742000000000000, mi12_admin_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-admin-status',
+                                                   1743000000000000, set_features_sc_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-identify-labels',
+                                                   1744000000000000, identify_label_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-l4-units',
+                                                   1745000000000000, l4_value_unit_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-status-attribution',
+                                                   1746000000000000,
+                                                   status_attribution_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-nsid-desc-window',
+                                                   1747000000000000,
+                                                   nsid_descriptor_window_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'nvme-mi-count-order-offset',
+                                                   1748000000000000,
+                                                   count_order_offset_vectors()),
+                 build_identify_win_pcapng, build_identify_underlying_pcapng,
+                 build_mfr_defaults_pcapng, build_nvme_p2_5_pcapng,
+                 build_decode_correctness_pcapng, build_admin_transfer_pcapng)
     print()
 
     # nvme-mi-admin-logpage.pcapng — Admin Get Log Page response payload
@@ -17288,6 +18924,13 @@ if __name__ == '__main__':
     #   F416-F430  build_m8_pcapng
     #   F431-F454  build_admin_eom_pcapng
     #   F455-F460  discovery_index_tsas_vectors
+    #   F465-F490  persistent_event_action_vectors
+    #   F491-F548  build_pel_header_pcapng
+    #   F549-F610  build_pel_events_pcapng
+    #   F611-F644  build_logpage_fixed_pcapng
+    #   F645-F674  build_logpage_desc_pcapng
+    #   F675-F690  build_csi_lid_names_pcapng
+    #   F691-F724  build_spec_revisions_fields_pcapng
     build_merged(os.path.join(captures_dir, 'nvme-mi-admin-logpage.pcapng'),
                  build_admin_logpage_pcapng, build_admin_logpage_windowed_pcapng,
                  build_admin_window_pcapng,
@@ -17297,22 +18940,27 @@ if __name__ == '__main__':
                  build_m8_pcapng, build_admin_eom_pcapng,
                  lambda path: write_vectors_pcapng(path, 'discovery-index-tsas',
                                                    1731000000000000,
-                                                   discovery_index_tsas_vectors()))
+                                                   discovery_index_tsas_vectors()),
+                 lambda path: write_vectors_pcapng(path, 'persistent-event-action',
+                                                   1732000000000000,
+                                                   persistent_event_action_vectors()),
+                 build_pel_header_pcapng, build_pel_events_pcapng,
+                 build_logpage_fixed_pcapng, build_logpage_desc_pcapng,
+                 build_csi_lid_names_pcapng, build_spec_revisions_fields_pcapng)
     print()
 
     # nvme-mi-admin-features.pcapng — Admin Get/Set Features payload decode
-    # F1-F44; F45-F66 the windowed transfers
-    # (build_features_windowed_pcapng)
+    # F1-F44, then a section per builder:
+    #   F45-F66    build_features_windowed_pcapng
+    #   F67-F110   build_features_sel_pcapng
+    #   F111-F136  build_rate_limiting_pcapng
+    #   F137-F152  build_voltage_pcapng
+    #   F153-F220  build_spec_revisions_pcapng
+    #   F221-F267  build_pda_pcapng
     build_merged(os.path.join(captures_dir, 'nvme-mi-admin-features.pcapng'),
-                 build_admin_features_pcapng, build_features_windowed_pcapng)
-    print()
-
-    # nvme-mi-features-sel.pcapng — Get Features Select and feature units
-    build_features_sel_pcapng(os.path.join(captures_dir, 'nvme-mi-features-sel.pcapng'))
-    build_identify_win_pcapng(os.path.join(captures_dir, 'nvme-mi-identify-win.pcapng'))
-    build_logpage_fixed_pcapng(os.path.join(captures_dir, 'nvme-mi-logpage-fixed.pcapng'))
-    build_logpage_desc_pcapng(os.path.join(captures_dir, 'nvme-mi-logpage-desc.pcapng'))
-    build_nvme_p2_5_pcapng(os.path.join(captures_dir, 'nvme-mi-p2-5.pcapng'))
+                 build_admin_features_pcapng, build_features_windowed_pcapng,
+                 build_features_sel_pcapng, build_rate_limiting_pcapng,
+                 build_voltage_pcapng, build_spec_revisions_pcapng, build_pda_pcapng)
     print()
 
     # nvme-mi-security.pcapng — Security Send/Receive payload decode, a
@@ -17324,11 +18972,12 @@ if __name__ == '__main__':
     #   F43-F58  build_tcg_comid_mgmt_pcapng
     #   F59-F70  build_tcg_malformed_pcapng
     #   F71-F98  build_security_selector_pcapng
+    #   F99-F118 build_tcg_field_checks_pcapng
     build_merged(os.path.join(captures_dir, 'nvme-mi-security.pcapng'),
                  build_admin_security_pcapng, build_security_short_xfer_pcapng,
                  build_security_windowed_pcapng, build_tcg_atom_classes_pcapng,
                  build_tcg_comid_mgmt_pcapng, build_tcg_malformed_pcapng,
-                 build_security_selector_pcapng)
+                 build_security_selector_pcapng, build_tcg_field_checks_pcapng)
     print()
 
     # nvme-mi-mi-commands.pcapng - MI Command Set bodies, a section per builder:
@@ -17344,7 +18993,11 @@ if __name__ == '__main__':
     #   F785-F791  build_aeo_overrun_pcapng
     #   F792-F828  build_mi9_command_set_pcapng
     #   F829-F848  build_mi_response_format_pcapng
-    #   F849-      build_ae_enable_list_extra_pcapng
+    #   F849-F864  build_ae_enable_list_extra_pcapng
+    #   F865-F876  build_mi_display_rules_pcapng
+    #   F877-F931  build_k7_checks_pcapng
+    #   F932-F933  build_aeovsh_pcapng
+    #   F934-F964  vpd_topology_end_vectors
     build_merged(os.path.join(captures_dir, 'nvme-mi-mi-commands.pcapng'),
                  build_mi_structures_pcapng, build_mi_events_config_pcapng,
                  build_mi_contract_pcapng,
@@ -17354,32 +19007,12 @@ if __name__ == '__main__':
                  build_reset_sliced_pcapng, build_meb_port_lists_pcapng,
                  build_aeo_overrun_pcapng, build_mi9_command_set_pcapng,
                  build_mi_response_format_pcapng,
-                 build_ae_enable_list_extra_pcapng)
+                 build_ae_enable_list_extra_pcapng, build_mi_display_rules_pcapng,
+                 build_k7_checks_pcapng, build_aeovsh_pcapng,
+                 lambda path: write_vectors_pcapng(path, 'mi-vpd-topology-end',
+                                                   1732000000000000,
+                                                   vpd_topology_end_vectors()))
     print()
-
-    # The promoted session artefacts and the multi-interface shapes.  These
-    # take no positional argument: they postdate the numbered list above, and
-    # extending it would make the ordering of the existing entries load-bearing
-    # in a way it is not.
-    for name, builder in (
-            ('nvme-mi-sliced-context.pcapng',   build_sliced_context_pcapng),
-            ('nvme-mi-control.pcapng', build_control_coverage_pcapng),
-            ('nvme-mi-spec-revisions.pcapng', build_spec_revisions_pcapng),
-            ('nvme-mi-spec-revisions-fields.pcapng', build_spec_revisions_fields_pcapng),
-            ('nvme-mi-voltage.pcapng', build_voltage_pcapng),
-            ('nvme-mi-rate-limiting.pcapng', build_rate_limiting_pcapng),
-            ('nvme-mi-mfr-defaults.pcapng', build_mfr_defaults_pcapng),
-            ('nvme-mi-csi-lid-names.pcapng', build_csi_lid_names_pcapng),
-            ('nvme-mi-identify-underlying.pcapng', build_identify_underlying_pcapng),
-            ('nvme-mi-pda.pcapng', build_pda_pcapng),
-            ('nvme-mi-ror-tag-owner.pcapng', build_ror_tag_owner_pcapng),
-            ('nvme-mi-decode-correctness.pcapng', build_decode_correctness_pcapng),
-            ('nvme-mi-admin-transfer.pcapng', build_admin_transfer_pcapng),
-            ('nvme-mi-tcg-field-checks.pcapng', build_tcg_field_checks_pcapng),
-            ('nvme-mi-frame-rules.pcapng', build_frame_rules_pcapng),
-    ):
-        builder(os.path.join(captures_dir, name))
-        print()
 
     build_merged(os.path.join(captures_dir, 'nvme-mi-csi-candidate.pcapng'),
                  build_csi_candidate_pcapng)

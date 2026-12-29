@@ -42,6 +42,7 @@ typedef struct {
     uint32_t value;         /* bus number or interface ID, per kind */
     uint32_t interface_id_valid;
     uint32_t interface_id;  /* the record's interface; a bus number refines it */
+    uint32_t ifindex;       /* Linux interface index, or 0; also refines it */
 } mctp_ingress_scope;       /* message and transaction key material */
 
 typedef struct {

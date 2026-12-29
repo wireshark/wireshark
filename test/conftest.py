@@ -8,12 +8,15 @@
 '''pytest configuration'''
 
 
+import gzip
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -63,6 +66,12 @@ def pytest_configure(config):
         'affected_by(*patterns): the source files the test depends on;'
         ' with --changed-since it runs only when one of them changed'
         ' (see test/change_select.py)')
+    config.addinivalue_line('markers',
+        'nvme_mctp: the NVMe, NVMe-MI, MCTP and TCG Storage dissector tests,'
+        ' which share captures (run them with -m nvme_mctp)')
+    config.addinivalue_line('markers',
+        'deep: tests of the details of a dissector, as opposed to its base'
+        ' tests (leave them out with -m "not deep")')
 
 
 def _dissection_skip(config):
@@ -133,8 +142,7 @@ def capture_interface(request, cmd_dumpcap):
                             stderr=subprocess.PIPE, universal_newlines=True)
     outs, errs = proc.communicate()
     if proc.returncode != 0:
-        print('"dumpcap -D" exited with %d. stderr:\n%s' %
-              (proc.returncode, errs))
+        print(f'"dumpcap -D" exited with {proc.returncode}. stderr:\n{errs}')
         pytest.skip('Test requires capture privileges and an interface.')
     # Matches: "lo (Loopback)" (Linux), "lo0 (Loopback)" (macOS) or
     # "\Device\NPF_{...} (Npcap Loopback Adapter)" (Windows)
@@ -150,9 +158,7 @@ def capture_interface(request, cmd_dumpcap):
                                 universal_newlines=True)
         return iface
     except subprocess.CalledProcessError as e:
-        print('"dumpcap -L -i %s" exited with %d. Output:\n%s' % (iface,
-                                                                  e.returncode,
-                                                                  e.output))
+        print(f'"dumpcap -L -i {iface}" exited with {e.returncode}. Output:\n{e.output}')
         pytest.skip('Test requires capture privileges.')
 
 
@@ -529,7 +535,7 @@ def make_screenshot():
                 print("Creating a screenshot on this platform is not supported")
                 return
             size = os.path.getsize(filename)
-            print("Created screenshot %s (%d bytes)" % (filename, size))
+            print(f"Created screenshot {filename} ({size} bytes)")
         except (subprocess.CalledProcessError, OSError) as e:
             print("Failed to take screenshot:", e)
     return make_screenshot_real
@@ -598,10 +604,10 @@ def assert_frames_match(tshark_fields):
             exprs.setdefault(f, []).append(f'({e})')
         terms = [f'(frame.number == {f} && {" && ".join(es)})' for f, es in exprs.items()]
         stdout = tshark_fields(filename, ' || '.join(terms), two_pass=two_pass)
-        got = sorted(int(x) for x in stdout.split())
-        expected = sorted(exprs)
-        assert got == expected, \
-            f'matched frames {got}, expected {expected}; cases={cases}'
+        failed = sorted(exprs.keys() - {int(x) for x in stdout.split()})
+        assert not failed, '\n'.join(
+            [f'{filename}{" -2" if two_pass else ""}: no match for',
+             *(f'frame {f}: {" && ".join(exprs[f])}' for f in failed)])
     return check
 
 
@@ -680,8 +686,64 @@ class Pdml:
         return sorted(n for n in self.packets if self.fields(n, name))
 
 
+@contextmanager
+def file_lock(path):
+    '''Holds an exclusive lock on path, which the OS drops if the process dies.'''
+    with open(path, 'wb') as f:
+        if sys.platform == 'win32':
+            import msvcrt
+            while True:
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except PermissionError:     # another process has it
+                    time.sleep(0.01)
+            try:
+                yield
+            finally:
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
+
 @pytest.fixture(scope='session')
-def dissect_pdml(cmd_tshark, capture_file, make_env, tmp_path_factory, field_registry):
+def shared_tshark(cmd_tshark, make_env, tmp_path_factory, request):
+    '''Returns the output of `tshark <args>`, run once for all xdist workers.
+
+    Session fixtures are per worker, so without this every worker would
+    dissect the same captures again. The first worker to need a run stores
+    its output in the directory that holds the workers' temporary
+    directories, and the others wait for it. A failed run is not stored.
+    '''
+    env = make_env(home=str(tmp_path_factory.mktemp('shared-tshark-home')))
+    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
+
+    def tshark(args):
+        return subprocess.check_output([cmd_tshark, *args], encoding='utf-8', env=env)
+
+    if not hasattr(request.config, 'workerinput'):
+        return tshark
+    store = tmp_path_factory.getbasetemp().parent / 'shared-tshark'
+    store.mkdir(exist_ok=True)
+
+    def run(args):
+        path = store / hashlib.sha256('\0'.join(args).encode()).hexdigest()
+        with file_lock(path.with_suffix('.lock')):
+            if path.exists():
+                return gzip.decompress(path.read_bytes()).decode()
+            output = tshark(args)
+            # Renamed when complete, so that no worker reads part of a file.
+            partial = path.with_suffix('.partial')
+            partial.write_bytes(gzip.compress(output.encode(), 1))
+            partial.replace(path)
+        return output
+    return run
+
+
+@pytest.fixture(scope='session')
+def dissect_pdml(shared_tshark, capture_file, field_registry):
     '''Returns a Pdml for `tshark -r <capture> [-o ...] [-2] [-Y ...] -Tpdml`.
 
     Spawning tshark is the dominant cost of a dissector suite, so each
@@ -689,44 +751,47 @@ def dissect_pdml(cmd_tshark, capture_file, make_env, tmp_path_factory, field_reg
     that asserts on it reads the cached tree.  The whole capture is dissected,
     as a -Y run would, so per-frame state is the same as in tshark_fields.
     '''
-    env = make_env(home=str(tmp_path_factory.mktemp('dissect-pdml-home')))
-    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
     cache = {}
 
     def run(filename, prefs=None, two_pass=False, dfilter=None):
         key = (filename, tuple(sorted((prefs or {}).items())), two_pass, dfilter)
         if key not in cache:
-            cmd = [cmd_tshark, '-r', capture_file(filename)]
+            args = ['-r', capture_file(filename)]
             for pref, value in (prefs or {}).items():
-                cmd += ['-o', f'{pref}:{value}']
+                args += ['-o', f'{pref}:{value}']
             if two_pass:
-                cmd.append('-2')
+                args.append('-2')
             if dfilter is not None:
-                cmd += ['-Y', dfilter]
-            cmd.append('-Tpdml')
-            cache[key] = Pdml(subprocess.check_output(cmd, encoding='utf-8', env=env),
-                              field_registry.keys())
+                args += ['-Y', dfilter]
+            args.append('-Tpdml')
+            cache[key] = Pdml(shared_tshark(args), field_registry.keys())
         return cache[key]
     return run
 
 
+#: What tests ask for on captures that do not have it, to check for errors.
+ERROR_FIELDS = frozenset({
+    '_ws.dissector_bug', '_ws.expert', '_ws.malformed', '_ws.malformed.expert',
+    '_ws.short', '_ws.unreassembled',
+})
+
+
 @pytest.fixture(scope='session')
-def fields_table(dissect_pdml, field_registry, cmd_tshark, capture_file, make_env,
-                 tmp_path_factory):
+def fields_table(dissect_pdml, registry_rows, shared_tshark, cmd_tshark, capture_file):
     '''Returns {frame: {field: value}} from `tshark -Tfields`.
 
     Values are exactly what tshark_fields prints (repeated occurrences joined
     with ','; '' when absent).  The first request on a (capture, prefs,
-    two_pass) runs -Tfields once for every field in its cached dissect_pdml
-    tree plus the Info and Protocol columns, so later requests on the capture
-    are lookups; fields outside that set take a run of their own.
+    two_pass) runs -Tfields once for every field and protocol in its cached
+    dissect_pdml tree plus ERROR_FIELDS and the Info and Protocol columns, so
+    later requests on the capture are lookups; fields outside that set take a
+    run of their own.
     '''
-    env = make_env(home=str(tmp_path_factory.mktemp('fields-table-home')))
-    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
+    registered = {row[2] for row in registry_rows}
     cache = {}
 
     def tfields(filename, fields, prefs, two_pass):
-        head = [cmd_tshark, '-r', capture_file(filename)]
+        head = ['-r', capture_file(filename)]
         for pref, value in (prefs or {}).items():
             head += ['-o', f'{pref}:{value}']
         if two_pass:
@@ -736,19 +801,19 @@ def fields_table(dissect_pdml, field_registry, cmd_tshark, capture_file, make_en
         # A capture with many distinct fields would overrun Windows' 32767-character
         # command line, so the fields go in several runs whose rows are merged.
         chunks, chunk = [], []
-        size = sum(len(a) + 1 for a in head)
+        head_size = size = sum(len(a) + 1 for a in [cmd_tshark, *head])
         for field in fields:
             if chunk and size + len(field) + 4 > 30000:
                 chunks.append(chunk)
-                chunk, size = [], sum(len(a) + 1 for a in head)
+                chunk, size = [], head_size
             chunk.append(field)
             size += len(field) + 4
         chunks.append(chunk)
         table = {}
         for chunk in chunks:
-            cmd = head + [a for field in chunk for a in ('-e', field)]
+            args = head + [a for field in chunk for a in ('-e', field)]
             # Not splitlines(): string fields may hold \x1c-\x1e, which it splits on.
-            for line in subprocess.check_output(cmd, encoding='utf-8', env=env).split('\n')[:-1]:
+            for line in shared_tshark(args).split('\n')[:-1]:
                 number, *values = line.split('\t')
                 table.setdefault(int(number), {'frame.number': number}).update(zip(chunk, values))
         return table
@@ -757,8 +822,9 @@ def fields_table(dissect_pdml, field_registry, cmd_tshark, capture_file, make_en
         filename, prefs, two_pass = key
         if key not in cache:
             pdml = dissect_pdml(filename, dict(prefs), two_pass)
-            names = {f.get('name') for f in pdml.root.iter('field')} & field_registry.keys()
-            names = sorted(names - {'frame.number'} | {'_ws.col.info', '_ws.col.protocol'})
+            names = {f.get('name') for f in pdml.root.iter()} & registered
+            names = sorted(names - {'frame.number'} | ERROR_FIELDS
+                           | {'_ws.col.info', '_ws.col.protocol'})
             cache[key] = tfields(filename, names, dict(prefs), two_pass)
         table = cache[key]
         missing = tuple(dict.fromkeys(
@@ -776,7 +842,7 @@ def fields_table(dissect_pdml, field_registry, cmd_tshark, capture_file, make_en
 
 
 @pytest.fixture(scope='session')
-def expert_tap_counts(cmd_tshark, capture_file, make_env, tmp_path_factory):
+def expert_tap_counts(shared_tshark, capture_file):
     '''Returns {summary: count} from `tshark -q -z expert`, which builds no tree.
 
     Compare it with the _ws.expert.message values of a tree dissection to
@@ -784,16 +850,11 @@ def expert_tap_counts(cmd_tshark, capture_file, make_env, tmp_path_factory):
     Rows are sliced by the tap's fixed format, printf("%12d %10s %18s  %s"),
     because protocol names may contain spaces.
     '''
-    env = make_env(home=str(tmp_path_factory.mktemp('expert-tap-home')))
-    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
-
     def run(filename, span=None):
         tap = 'expert'
         if span:
             tap += f',frame.number >= {span[0]} && frame.number <= {span[1]}'
-        stdout = subprocess.check_output(
-            [cmd_tshark, '-r', capture_file(filename), '-q', '-z', tap],
-            encoding='utf-8', env=env)
+        stdout = shared_tshark(['-r', capture_file(filename), '-q', '-z', tap])
         counts = Counter()
         for line in stdout.splitlines():
             frequency = line[:12].strip()
@@ -805,23 +866,24 @@ def expert_tap_counts(cmd_tshark, capture_file, make_env, tmp_path_factory):
 
 
 @pytest.fixture(scope='session')
-def field_registry(cmd_tshark, make_env, tmp_path_factory):
-    '''{abbrev: row} of `tshark -G fields` field rows, split on tabs.'''
-    env = make_env(home=str(tmp_path_factory.mktemp('field-registry-home')))
-    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
-    output = subprocess.check_output([cmd_tshark, '-G', 'fields'], encoding='utf-8', env=env)
-    return {row[2]: row for row in (line.split('\t') for line in output.splitlines())
-            if len(row) >= 7 and row[0] == 'F'}
+def registry_rows(shared_tshark):
+    '''The protocol and field rows of `tshark -G fields`, split on tabs.'''
+    rows = [line.split('\t') for line in shared_tshark(['-G', 'fields']).splitlines()]
+    return [row for row in rows
+            if len(row) >= 3 and row[0] == 'P' or len(row) >= 7 and row[0] == 'F']
 
 
 @pytest.fixture(scope='session')
-def range_strings(cmd_tshark, make_env, tmp_path_factory):
+def field_registry(registry_rows):
+    '''{abbrev: row} of the field rows of registry_rows.'''
+    return {row[2]: row for row in registry_rows if row[0] == 'F'}
+
+
+@pytest.fixture(scope='session')
+def range_strings(shared_tshark):
     '''{abbrev: [(low, high, label)]} of `tshark -G values` range rows.'''
-    env = make_env(home=str(tmp_path_factory.mktemp('range-strings-home')))
-    env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
-    output = subprocess.check_output([cmd_tshark, '-G', 'values'], encoding='utf-8', env=env)
     ranges = {}
-    for row in (line.split('\t') for line in output.splitlines()):
+    for row in (line.split('\t') for line in shared_tshark(['-G', 'values']).splitlines()):
         if row[0] == 'R':
             ranges.setdefault(row[1], []).append((int(row[2], 0), int(row[3], 0), row[4]))
     return ranges
@@ -851,13 +913,17 @@ def sharkd_revisits(program, capture_file, make_env, tmp_path_factory):
     This is what selecting frames in the GUI does after the first pass.
     Returns each frame's tree as a list of tuples of the node `keys`, in tree
     order, and checks that no tree has a dissector bug or malformed item.
+    With live=n, sharkd also dissects the n frames before each new frame again
+    while it loads the capture, as selecting them during a live capture does.
     '''
     env = make_env(home=str(tmp_path_factory.mktemp('sharkd-home')))
     env['WIRESHARK_RUN_FROM_BUILD_DIRECTORY'] = '1'
 
-    def run(capture, order, keys=('fn', 'l')):
-        reqs = [{'jsonrpc': '2.0', 'id': 1, 'method': 'load',
-                 'params': {'file': capture_file(capture)}}]
+    def run(capture, order, keys=('fn', 'l'), live=0):
+        load = {'file': capture_file(capture)}
+        if live:
+            load['revisit_packets'] = live
+        reqs = [{'jsonrpc': '2.0', 'id': 1, 'method': 'load', 'params': load}]
         reqs += [{'jsonrpc': '2.0', 'id': i, 'method': 'frame',
                   'params': {'frame': f, 'proto': True}}
                  for i, f in enumerate(order, 2)]
@@ -882,12 +948,30 @@ def sharkd_revisits(program, capture_file, make_env, tmp_path_factory):
     return run
 
 
+@pytest.fixture(scope='session')
+def assert_live_parity(sharkd_revisits, fields_table):
+    '''Asserts that selecting older frames during a live capture changes no tree.
+
+    A dissector sees the old frame again while later frames still have their
+    first pass to come, so a revisit must not change the state that those use.
+    tshark -2 and sharkd_revisits do not show this: they finish the first pass
+    before any revisit.
+    '''
+    def check(filename):
+        frames = list(fields_table(filename, ('frame.number',)))
+        loaded = sharkd_revisits(filename, frames)
+        live = sharkd_revisits(filename, frames, live=20)
+        bad = [n for n, a, b in zip(frames, loaded, live, strict=True) if a != b]
+        assert not bad, f'{filename}: frames {bad} differ after revisits during loading'
+    return check
+
+
 #: Fields that legitimately differ between tshark's first and second pass.
 PASS_DEPENDENT_FIELDS = frozenset({
     # Links to a later frame, which only a second pass has seen.
     'mctp.reassembled.in', 'mctpc.response_in', 'nvme-mi.response_in', 'nvme.cqe_pkt',
     'nvme.fabrics.cqe_pkt', 'nvme.data.tr0', 'nvme.data_req',
-    'tcg-storage.response_in',
+    'nvme.cmd.security.data.reassembled_in', 'tcg-storage.response_in',
     # TCP conversation analysis, completed at the end of the stream.
     'tcp.completeness', 'tcp.completeness.data', 'tcp.completeness.str',
     'tcp.stream.client.contiguity_count', 'tcp.stream.server.contiguity_count',

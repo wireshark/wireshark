@@ -47,6 +47,7 @@
 #define MCTP_ASSEMBLY_SEQ_GAP   3  /* 8.9: out-of-sequence packet sequence number */
 #define MCTP_ASSEMBLY_PACKET_LIMIT 4  /* the packet cap below, not a DSP0236 rule */
 #define MCTP_ASSEMBLY_TIMEOUT   5  /* 8.9: timed-out continuation dropped */
+#define MCTP_ASSEMBLY_UNUSABLE  6  /* rest of a message the capture or the cap lost */
 
 void proto_register_mctp(void);
 void proto_reg_handoff_mctp(void);
@@ -219,6 +220,9 @@ mctp_ingress_scope_get(const packet_info *pinfo, mctp_ingress_scope *scope)
         }
     }
 
+    /* A Linux "any" capture is one capture interface for every network. */
+    scope->ifindex = sll_get_ifindex((packet_info *)pinfo);
+
     data = (const mctp_dissector_data *)p_get_proto_data(
         pinfo->pool, (packet_info *)pinfo, proto_mctp,
         MCTP_PROTO_DATA_INGRESS_SCOPE);
@@ -248,7 +252,7 @@ typedef struct _mctp_fragment_key {
 
 /* The scope is hashed and compared as bytes: no padding, and
  * mctp_ingress_scope_get() zero-fills it. */
-static_assert(sizeof(mctp_ingress_scope) == 5 * sizeof(uint32_t),
+static_assert(sizeof(mctp_ingress_scope) == 6 * sizeof(uint32_t),
               "mctp_ingress_scope must have no padding");
 
 static unsigned
@@ -349,6 +353,7 @@ static const reassembly_table_functions mctp_reassembly_table_functions = {
 /* SOM metadata. */
 typedef struct {
     unsigned payload_len;
+    unsigned type;          /* message type, without IC */
     nstime_t start_time;
 } mctp_start_metadata;
 
@@ -400,6 +405,77 @@ mctp_drop_assembly(const packet_info *pinfo, fragment_head *head,
     dropped = fragment_delete(&mctp_reassembly_table, pinfo, tag, NULL);
     if (dropped)
         tvb_free(dropped);
+}
+
+/* Messages whose assembly was dropped here, because the capture cut a packet
+ * short or at the packet cap, although the endpoint goes on with them. */
+typedef struct {
+    unsigned next_seq;      /* last sequence number + 1 */
+} mctp_unusable_message;
+
+static wmem_map_t *mctp_unusable;
+
+static void
+mctp_unusable_add(const packet_info *pinfo, uint8_t tag, unsigned next_seq)
+{
+    mctp_fragment_key *key = wmem_new(wmem_file_scope(), mctp_fragment_key);
+    mctp_unusable_message *msg = wmem_new(wmem_file_scope(), mctp_unusable_message);
+
+    copy_address_wmem(wmem_file_scope(), &key->phys_src, &pinfo->net_src);
+    copy_address_wmem(wmem_file_scope(), &key->phys_dst, &pinfo->net_dst);
+    copy_address_wmem(wmem_file_scope(), &key->eid_src, &pinfo->src);
+    copy_address_wmem(wmem_file_scope(), &key->eid_dst, &pinfo->dst);
+    key->id = tag;
+    mctp_ingress_scope_get(pinfo, &key->scope);
+    msg->next_seq = next_seq;
+    wmem_map_insert(mctp_unusable, key, msg);
+}
+
+/* This fragment ends its assembly, though not for the endpoint. */
+static void
+mctp_unusable_fragment(const packet_info *pinfo, uint8_t tag, unsigned fst,
+                       unsigned seq)
+{
+    fragment_head *head = fragment_get(&mctp_reassembly_table, pinfo, tag, NULL);
+
+    if (head)
+        mctp_drop_assembly(pinfo, head, tag);
+    if (fst & 0x40) {
+        void *key = mctp_fragment_temporary_key(pinfo, tag, NULL);
+        wmem_map_remove(mctp_unusable, key);
+        mctp_fragment_free_temporary_key(key);
+    } else {
+        mctp_unusable_add(pinfo, tag, seq + 1);
+    }
+}
+
+/* What a packet without an assembly in progress is, on the first pass. */
+static unsigned
+mctp_unusable_check(const packet_info *pinfo, uint8_t tag, unsigned fst,
+                    unsigned seq)
+{
+    void *key = mctp_fragment_temporary_key(pinfo, tag, NULL);
+    mctp_unusable_message *msg = wmem_map_lookup(mctp_unusable, key);
+    unsigned assembly;
+
+    if (fst & 0x80)
+        assembly = MCTP_ASSEMBLY_OK;
+    else if (!msg)
+        /* 8.7: a middle or end packet without a start is dropped. */
+        assembly = MCTP_ASSEMBLY_ORPHAN;
+    else if (seq != (msg->next_seq & 0x03))
+        assembly = MCTP_ASSEMBLY_SEQ_GAP;
+    else
+        assembly = MCTP_ASSEMBLY_UNUSABLE;
+
+    if (msg) {
+        if (assembly == MCTP_ASSEMBLY_UNUSABLE && !(fst & 0x40))
+            msg->next_seq = seq + 1;
+        else
+            wmem_map_remove(mctp_unusable, key);
+    }
+    mctp_fragment_free_temporary_key(key);
+    return assembly;
 }
 
 /* DSP0237 Table 8: the slave address byte may take 250 us (PT1b), and the
@@ -535,13 +611,8 @@ mctp_reassemble(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mctp_tree,
      * drop the assembly, and let the bounds check mark the frame short. */
     if (!tvb_bytes_exist(tvb, 4, len - 4)) {
         col_append_fstr(pinfo->cinfo, COL_INFO, " fragment, seq %u", seq);
-        if (!PINFO_FD_VISITED(pinfo)) {
-            fragment_head *head = fragment_get(&mctp_reassembly_table, pinfo,
-                                               tag, NULL);
-
-            if (head)
-                mctp_drop_assembly(pinfo, head, tag);
-        }
+        if (!PINFO_FD_VISITED(pinfo))
+            mctp_unusable_fragment(pinfo, tag, fst, seq);
         tvb_ensure_bytes_exist(tvb, 4, len - 4);
     }
 
@@ -566,6 +637,7 @@ mctp_reassemble(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mctp_tree,
                     wmem_new(wmem_file_scope(), mctp_start_metadata);
 
                 metadata->payload_len = len - 4;
+                metadata->type = tvb_get_uint8(tvb, 4) & 0x7f;
                 metadata->start_time = pinfo->abs_ts;
                 state->start = metadata;
                 state->packets = 0;
@@ -676,6 +748,10 @@ dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /* Only SOM carries an IC/type byte. Render it even before reassembly
      * completes, but leave it in the payload passed to the reassembler. */
     if (fst & 0x80) {
+        /* Cut after the header: the type byte below ends the dissection. */
+        if (!PINFO_FD_VISITED(pinfo) && !tvb_bytes_exist(tvb, 4, 1) &&
+            !(binding_data && binding_data->drop_from_assembly))
+            mctp_unusable_fragment(pinfo, tag, fst, seq);
         type = mctp_add_message_type(tvb, 4, mctp_tree);
         /* DSP0236 11.6: control messages fit in a single packet. */
         if (!(fst & 0x40) && (type & 0x7f) == 0)
@@ -738,20 +814,19 @@ dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             }
         } else if (timed_out && mctp_drop_timed_out_assembly) {
             assembly = MCTP_ASSEMBLY_TIMEOUT;
-        } else if (!head) {
-            /* 8.7: a middle or end packet without a start is dropped. */
-            assembly = MCTP_ASSEMBLY_ORPHAN;
-        } else {
+        } else if (head) {
             /* 8.9: out-of-sequence packet. */
             if (state && seq != (state->next_seq & 0x03)) {
                 mctp_drop_assembly(pinfo, head, tag);
                 assembly = MCTP_ASSEMBLY_SEQ_GAP;
             } else if (state && state->packets >= MCTP_ASSEMBLY_PACKET_CAP) {
                 /* This packet would take the assembly past the cap. */
-                mctp_drop_assembly(pinfo, head, tag);
+                mctp_unusable_fragment(pinfo, tag, fst, seq);
                 assembly = MCTP_ASSEMBLY_PACKET_LIMIT;
             }
         }
+        if (assembly == MCTP_ASSEMBLY_OK && !head)
+            assembly = mctp_unusable_check(pinfo, tag, fst, seq);
         if (assembly != MCTP_ASSEMBLY_OK)
             p_add_proto_data(wmem_file_scope(), pinfo, proto_mctp,
                              MCTP_PROTO_DATA_ASSEMBLY,
@@ -791,6 +866,13 @@ dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             "Final packet payload is %u bytes, exceeding the "
             "start packet's %u bytes (DSP0236 8.4.2)",
             len - 4, start->payload_len);
+    } else if (start && len == MCTP_HDR_LENGTH &&
+               start->type == MCTP_TYPE_NVME) {
+        /* DSP0236 allows a header-only continuation; NVMe-MI does not. */
+        proto_tree_add_expert_format_remaining(mctp_tree, pinfo,
+            &ei_mctp_tu_mismatch, tvb, 4,
+            "Final packet of an NVMe-MI message has an empty payload; each "
+            "NVMe-MI packet payload holds at least 1 byte (NVMe-MI 3.2.1)");
     }
 
     if (timeout) {
@@ -818,10 +900,13 @@ dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     if (assembly == MCTP_ASSEMBLY_RESTARTED)
         expert_add_info(pinfo, tti, &ei_mctp_assembly_restarted);
 
-    if (assembly == MCTP_ASSEMBLY_ORPHAN || assembly == MCTP_ASSEMBLY_SEQ_GAP ||
-        assembly == MCTP_ASSEMBLY_PACKET_LIMIT || assembly == MCTP_ASSEMBLY_TIMEOUT) {
+    if (assembly != MCTP_ASSEMBLY_OK && assembly != MCTP_ASSEMBLY_RESTARTED) {
         /* Dropped (8.7/8.9, or the cap): nothing to hand to a type dissector. */
-        if (assembly == MCTP_ASSEMBLY_ORPHAN) {
+        if (assembly == MCTP_ASSEMBLY_UNUSABLE) {
+            /* The endpoint takes this packet, so there is no expert info. */
+            col_append_fstr(pinfo->cinfo, COL_INFO,
+                            " fragment, seq %u, not reassembled", seq);
+        } else if (assembly == MCTP_ASSEMBLY_ORPHAN) {
             expert_add_info(pinfo, tti, &ei_mctp_assembly_orphan);
             col_append_str(pinfo->cinfo, COL_INFO,
                            " dropped, no assembly in progress");
@@ -843,6 +928,8 @@ dissect_mctp_message(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         /* Still show the bytes, as the bad-version path does. */
         if (tvb_captured_length_remaining(tvb, 4) > 0)
             call_data_dissector(tvb_new_subset_remaining(tvb, 4), pinfo, tree);
+        if (assembly == MCTP_ASSEMBLY_UNUSABLE && !tvb_bytes_exist(tvb, 4, len - 4))
+            tvb_ensure_bytes_exist(tvb, 4, len - 4);
 
     } else if ((fst & 0xc0) != 0xc0) {
         /* if we're not both the start and end of a message, handle as a
@@ -978,17 +1065,17 @@ proto_register_mctp(void)
             NULL, HFILL },
         },
         { &hf_mctp_ver,
-          { "Version", "mctp.version",
+          { "Header version", "mctp.version",
             FT_UINT8, BASE_DEC, NULL, 0x0f,
             NULL, HFILL },
         },
         { &hf_mctp_dst,
-          { "Destination", "mctp.dst",
+          { "Destination endpoint ID", "mctp.dst",
             FT_UINT8, BASE_DEC | BASE_RANGE_STRING | BASE_SPECIAL_VALS, RVALS(mctp_dst_eid_vals), 0x00,
             NULL, HFILL },
         },
         { &hf_mctp_src,
-          { "Source", "mctp.src",
+          { "Source endpoint ID", "mctp.src",
             FT_UINT8, BASE_DEC | BASE_RANGE_STRING | BASE_SPECIAL_VALS, RVALS(mctp_src_eid_vals), 0x00,
             NULL, HFILL },
         },
@@ -1008,7 +1095,7 @@ proto_register_mctp(void)
             NULL, HFILL },
         },
         { &hf_mctp_seq,
-          { "Sequence", "mctp.seq",
+          { "Packet sequence number", "mctp.seq",
             FT_UINT8, BASE_HEX, NULL, 0x30,
             NULL, HFILL },
         },
@@ -1023,7 +1110,7 @@ proto_register_mctp(void)
             NULL, HFILL },
         },
         { &hf_mctp_tag_value,
-          { "Tag value", "mctp.tag.value",
+          { "Message tag", "mctp.tag.value",
             FT_UINT8, BASE_HEX, NULL, 0x07,
             NULL, HFILL },
         },
@@ -1240,6 +1327,9 @@ proto_register_mctp(void)
     mctp_assembly = wmem_map_new_autoreset(wmem_epan_scope(),
                                            wmem_file_scope(),
                                            g_direct_hash, g_direct_equal);
+    mctp_unusable = wmem_map_new_autoreset(wmem_epan_scope(),
+                                           wmem_file_scope(),
+                                           mctp_fragment_hash, mctp_fragment_equal);
 
     mctp_handle = register_dissector("mctp", dissect_mctp, proto_mctp);
     mctp_vdm_handle = register_dissector_with_description("mctp-vdm",

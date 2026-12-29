@@ -59,9 +59,11 @@ int sharkd_load_cap_file(void);
  *
  * @param max_packet_count The maximum number of packets to load.
  * @param max_byte_count The maximum number of bytes to load.
+ * @param revisit_count How many of the preceding packets to dissect again after each packet,
+ * as selecting them during a live capture does; 0 for none. Used to test dissectors.
  * @return 0 on success, non-zero on failure.
  */
-int sharkd_load_cap_file_with_limits(int max_packet_count, int64_t max_byte_count);
+int sharkd_load_cap_file_with_limits(int max_packet_count, int64_t max_byte_count, uint32_t revisit_count);
 
 /**
  * @brief Retaps all packets in the current capture file.

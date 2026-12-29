@@ -10,6 +10,7 @@
 
 import json
 import subprocess
+from typing import ClassVar
 
 import pytest
 from matchers import MatchAny, MatchList, MatchObject, MatchRegExp
@@ -115,6 +116,17 @@ class TestSharkd:
              },
         ), (
             {"jsonrpc":"2.0","id":1,"result":{"status":"OK"}},
+        ))
+
+    def test_sharkd_req_load_with_revisits(self, check_sharkd_session, capture_file):
+        check_sharkd_session((
+            {"jsonrpc":"2.0", "id": 1, "method":"load",
+             "params":{"file":capture_file('sip-rtp.pcapng'), "max_packets":10, "revisit_packets":3}
+             },
+            {"jsonrpc":"2.0", "id": 2, "method":"status"},
+        ), (
+            {"jsonrpc":"2.0","id":1,"result":{"status":"OK"}},
+            {"jsonrpc":"2.0","id":2,"result":MatchObject({"frames":10})},
         ))
 
     def test_sharkd_req_load_and_analyse_with_no_limits(self, check_sharkd_session, capture_file):
@@ -1829,7 +1841,7 @@ class TestSharkdRtpCodecs:
 
     CAPTURE = 'rtp_codecs_coverage.pcap.gz'
     # rtp:<src>_<sport>_<dst>_<dport>_<ssrc>; each call has its own ports
-    TOKENS = {
+    TOKENS: ClassVar = {
         'g711': 'rtp:192.0.2.2_40002_192.0.2.1_40000_11220000',
         'l16': 'rtp:192.0.2.2_40012_192.0.2.1_40010_11220001',
         'l24': 'rtp:192.0.2.2_40022_192.0.2.1_40020_11220002',
@@ -1868,7 +1880,7 @@ class TestSharkdRtpCodecs:
     def samples(wav):
         import struct
         data = wav[44:]
-        return struct.unpack('<%dh' % (len(data) // 2), data)
+        return struct.unpack(f'<{len(data) // 2}h', data)
 
     def test_rtp_codecs_dissection(self, cmd_tshark, capture_file, test_env):
         '''Eight SIP calls with RTP streams dissect without malformed

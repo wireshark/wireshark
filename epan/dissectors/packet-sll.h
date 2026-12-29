@@ -12,6 +12,8 @@
 
 #include "ws_symbol_export.h"
 
+#include <epan/packet_info.h>
+
 /*
  * The LINUX_SLL_ values for "sll_protocol".
  * https://github.com/torvalds/linux/blob/master/include/uapi/linux/if_ether.h
@@ -27,5 +29,11 @@
 #define LINUX_SLL_P_ISI		0x00F5  /* Intelligent Service Interface */
 #define LINUX_SLL_P_IEEE802154	0x00f6	/* 802.15.4 on monitor interface */
 #define LINUX_SLL_P_MCTP	0x00fa	/* Management Component Transport Protocol */
+
+/*
+ * The interface index in this packet's LINKTYPE_LINUX_SLL2 header, or 0 if it
+ * has no such header (LINKTYPE_LINUX_SLL does not record the interface).
+ */
+uint32_t sll_get_ifindex(packet_info *pinfo);
 
 #endif

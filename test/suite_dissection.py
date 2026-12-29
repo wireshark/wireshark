@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from typing import ClassVar
 
 import pytest
 from change_select import TSHARK
@@ -105500,9 +105501,10 @@ class TestDissectMctpControl:
 
     def test_mctp_control_protocols(self, cmd_tshark, capture_file, test_env):
         '''All 52 frames are MCTP Control.  The messages that are too short
-        or carry bytes the command does not define have an error expert
-        info, and frame 36, whose reported length ends inside a closed
-        layout, is the one that raises a reported-bounds exception.'''
+        have an error expert info and those that carry bytes the command
+        does not define a warning; frame 36, whose reported length ends
+        inside a closed layout, is the one that raises a reported-bounds
+        exception.'''
         lines = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Tfields', '-e_ws.col.protocol')
         assert lines == ['MCTP Control'] * 52
@@ -105513,8 +105515,11 @@ class TestDissectMctpControl:
             lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
                     '-Y', '_ws.expert.severity >= 0x00800000', '-Tfields',
                     '-eframe.number')
-            assert lines == [str(n) for n in (31, 34, 36, 40, 43, 44, 46,
-                                              49, 50, 51, 52)]
+            assert lines == [str(n) for n in (36, 49, 50, 51, 52)]
+            lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', 'mctpc.length.excess && !_ws.malformed', '-Tfields',
+                    '-eframe.number')
+            assert lines == [str(n) for n in (31, 34, 40, 43, 44, 46)]
 
     def test_mctp_control_bogus_length(self, cmd_tshark, capture_file, test_env):
         '''A control message shorter than 3 bytes, and a response of 3 bytes
@@ -121092,16 +121097,20 @@ class TestDissectNvme:
 
     def test_nvme_no_errors(self, cmd_tshark, capture_file, test_env):
         '''Every frame is NVMe/TCP, 1217 of them carry an NVMe command,
-        completion or data. No frame has an error expert info. The 19
+        completion or data. No frame has an error expert info. The 25
         frames that carry a warning, three of them flagged malformed
-        (365, 479, 689), are the ones that deliberately hold a value the
+        (365, 479, 689), are the ones that hold a value the
         specifications do not allow (a reserved Identify CNS, a
-        descriptor whose length does not match its type, an EOM header
+        descriptor whose length does not match its type, a namespace
+        descriptor list without a namespace identifier, an EOM header
         size of 0, Security Send with protocol 0 or a window past TL,
-        ...), in one pass and in two.'''
-        warned = ['203', '257', '365', '479', '689', '746', '749', '752',
-                  '1146', '1148', '1151', '1156', '1158', '1161', '1166',
-                  '1168', '1171', '1181', '1191']
+        a VPD Write Cycles Remaining count with its Valid bit clear,
+        a Domain List that counts 102 entries, a Telemetry offset of
+        64, ...), in one pass and in two.'''
+        warned = ['203', '221', '254', '257', '365', '451', '479', '689', '746', '749',
+                  '752', '1146', '1148', '1151', '1156', '1158', '1161',
+                  '1166', '1168', '1171', '1181', '1191', '1225', '1287',
+                  '1290']
         for passes in ((), ('-2',)):
             lines = self._fields(cmd_tshark, capture_file, test_env, 'nvme-tcp',
                                  'frame.number', opts=passes)
@@ -121128,6 +121137,18 @@ class TestDissectNvme:
         two = self._fields(cmd_tshark, capture_file, test_env, 'nvme',
                            'frame.number', '_ws.col.info', opts=('-2',))
         assert one == two
+
+    def test_nvme_reserved_cns_info(self, cmd_tshark, capture_file, test_env):
+        '''A reserved Identify CNS (7Fh, NVMe Base 2.4 Figure 336) is named
+        Reserved in the command, data and completion Info, in one pass and
+        in two.'''
+        for passes in ((), ('-2',)):
+            lines = self._fields(cmd_tshark, capture_file, test_env,
+                                 'frame.number in {256, 257, 258}',
+                                 'frame.number', '_ws.col.info', opts=passes)
+            assert lines == ['256\tNVMe Identify Reserved',
+                             '257\tNVMeOF Data for Identify Reserved, offset 0',
+                             '258\tNVMe CQE for Identify Reserved']
 
     def test_nvme_queue_types(self, cmd_tshark, capture_file, test_env):
         '''Fabrics Connect sets the queue ID; a queue without a Connect
@@ -121156,7 +121177,7 @@ class TestDissectNvme:
         out = self._tree(cmd_tshark, capture_file, test_env, 'tcp.port == 40007')
         lines = [l.strip() for l in out.splitlines()
                  if l.strip().startswith('Self-test Result Data Structure')]
-        assert lines == ['Self-test Result Data Structure %d (RDS%d)' % (i, i)
+        assert lines == [f'Self-test Result Data Structure {i} (RDS{i})'
                          for i in range(1, 4)]
 
     def test_nvme_ctrl_rab_mdts_overflow(self, cmd_tshark, capture_file, test_env):
@@ -121175,7 +121196,7 @@ class TestDissectNvme:
     def test_nvme_numd_64bit(self, cmd_tshark, capture_file, test_env):
         '''The byte count of the largest NUMD is computed in 64 bits.'''
         out = self._tree(cmd_tshark, capture_file, test_env, 'tcp.port == 40007')
-        assert 'Number of Dwords: 4294967295 (17179869184 bytes)' in out
+        assert 'Number of Dwords: 0xffffffff (4294967296) (17179869184 bytes)' in out
 
     def test_nvme_data_response_cid0(self, cmd_tshark, capture_file, test_env):
         '''C2HData PDUs for command IDs 0 and 3 of one queue are matched
@@ -121213,10 +121234,10 @@ class TestDissectNvme:
         '''The Discovery log page lists an RDMA, a TCP and a PCIe entry; the
         entries are also decoded in windows that start at later records.'''
         lines = self._fields(cmd_tshark, capture_file, test_env,
-                             'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                             'frame.number', 'nvme.cmd.get_logpage.identify.numrec',
-                             'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                             'nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_qptype')
+                             'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                             'frame.number', 'nvme.cmd.get_logpage.discovery.numrec',
+                             'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                             'nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_qptype')
         assert lines[0] == '725\t3\t0x01,0x03,0x02\t0x01'
         assert lines[2].startswith('731\t\t0x03,0x02')
 
@@ -121272,22 +121293,23 @@ class TestDissectNvmeMiMi:
 
     def test_nvme_mi_mi_protocols(self, cmd_tshark, capture_file, test_env):
         '''All 204 frames decode: 196 NVMe-MI messages, 6 over SMBus and two
-        Exported PDUs. 22 frames carry a warning or error expert info, in
+        Exported PDUs. 27 frames carry a warning or error expert info, in
         one and two passes: the ones where the capture holds a message the
         specification does not allow (a Successful Response without its
         Response Data, a DLEN that the data does not match, a reserved
-        MAXRENT, a second MPR, ...). 17 of them are flagged malformed.'''
+        MAXRENT, a health poll response whose request selects no
+        controller type, a second MPR, ...). 17 of them are flagged malformed.'''
         lines = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Tfields', '-e_ws.col.protocol')
         assert len(lines) == 204
         assert lines.count('NVMe-MI') == 196
         assert lines.count('SMBus/I2C / NVMe-MI') == 6
         assert lines.count('') == 2
-        warned = ['59', '80', '82', '84', '86', '88', '90', '91', '92', '93', '94',
-                  '96', '98', '139', '140', '142', '143', '144', '153', '161',
-                  '186', '196']
-        malformed = ['84', '86', '88', '90', '91', '92', '93', '94', '96', '98',
-                     '139', '140', '142', '143', '144', '153', '186']
+        warned = ['58', '59', '60', '62', '80', '82', '84', '86', '88', '90', '91', '92',
+                  '93', '94', '96', '98', '100', '139', '140', '142', '143', '144', '153',
+                  '161', '186', '196', '202']
+        malformed = ['84', '86', '88', '90', '91', '92', '93', '94', '96', '98', '100',
+                     '139', '140', '142', '143', '144', '153']
         for passes in ((), ('-2',)):
             lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
                     '-Y', self.BAD, '-Tfields', '-eframe.number')
@@ -121371,7 +121393,7 @@ class TestDissectNvmeMiMi:
         lines = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Y', 'nvme-mi.mi.reserved_configid || nvme-mi.mi.reserved_dtyp'
                       ' || nvme-mi.mi.reserved_value', '-Tfields', '-eframe.number')
-        assert lines == ['27', '29', '101', '103', '105', '107', '109', '111', '113',
+        assert lines == ['12', '27', '29', '101', '103', '105', '107', '109', '111', '113',
                          '115', '129', '135', '145']
         lines = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Y', 'nvme-mi.mi.config.sfreq_cur || nvme-mi.mi.config.mtus_cur'
@@ -121448,19 +121470,25 @@ class TestDissectNvmeRdma:
 
     def test_nvme_rdma_protocols(self, cmd_tshark, capture_file, test_env):
         '''All 173 frames are RoCE v2: the RDMA CM exchanges, commands in
-        RC SEND and data in RDMA READ/WRITE reach NVMe/RDMA (78 frames) and
-        NVMe (80 frames); there is no malformed packet and no warning or
-        error expert info in one and two passes.'''
+        RC SEND and data in RDMA READ/WRITE reach NVMe/RDMA (77 frames) and
+        NVMe (81 frames); there is no malformed packet. The only warnings, in
+        one and two passes, are for a CNTLID in a REQ for an Admin Queue (1,
+        145), a Record Format that is not 0h (143, 146) and capsules of a
+        wrong size (75-77, 79).'''
         lines = self._tshark(cmd_tshark, capture_file, test_env,
                 '-Tfields', '-e_ws.col.protocol')
         assert len(lines) == 173
-        assert lines.count('NVMe Fabrics RDMA') == 78
-        assert lines.count('NVMe') == 80
+        assert lines.count('NVMe Fabrics RDMA') == 77
+        assert lines.count('NVMe') == 81
         assert lines.count('RRoCE') == 15
         for passes in ((), ('-2',)):
-            lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
-                    '-Y', self.BAD, '-Tfields', '-eframe.number')
-            assert count_output('\n'.join(lines)) == 0
+            for bad, frames in (
+                    ('nvme-rdma.cm.req.cntlid.not_zero', ['1', '145']),
+                    ('nvme-rdma.cm.recfmt.not_defined', ['143', '146']),
+                    ('nvme-rdma.capsule_size.invalid', ['75', '76', '77', '79']),
+                    (self.BAD, ['1', '75', '76', '77', '79', '143', '145', '146'])):
+                assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                        '-Y', bad, '-Tfields', '-eframe.number') == frames
 
     def test_nvme_rdma_cm_private_data(self, cmd_tshark, capture_file, test_env):
         '''The NVMe/RDMA private data of the CM REQ, REP and REJ messages.'''
@@ -121480,6 +121508,22 @@ class TestDissectNvmeRdma:
                 '-Y', 'nvme-rdma.cm.rej.recfmt', '-Tfields', '-eframe.number',
                 '-envme-rdma.cm.rej.status')
         assert lines == ['144\t0x0001']
+
+    def test_nvme_rdma_command_links(self, cmd_tshark, capture_file, test_env):
+        '''Data of a Fabrics command (Connect, Authentication Send) links to it
+        as a Fabrics command, all other data as an NVMe command.'''
+        data = ('(nvme-rdma.read_to_host_req || nvme-rdma.read_from_host_resp ||'
+                ' nvme-rdma.write_to_host_req)')
+        for passes in ((), ('-2',)):
+            lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', data + ' && nvme.fabrics.cmd_pkt', '-Tfields', '-eframe.number')
+            assert lines == ['5', '6', '27', '28', '90', '91']
+            lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', data + ' && nvme.cmd_pkt && frame.number < 100',
+                    '-Tfields', '-eframe.number', '-envme.cmd_pkt')
+            assert lines == ['37\t36', '38\t36', '39\t36', '40\t36', '43\t42', '44\t42',
+                             '45\t42', '46\t42', '49\t48', '65\t64', '66\t64', '69\t68',
+                             '70\t68', '71\t68', '94\t93', '97\t96', '98\t96', '99\t96']
 
     def test_nvme_rdma_queue_and_transfers(self, cmd_tshark, capture_file, test_env):
         '''The queue id comes from the CM REQ (also when the first packet of
@@ -121508,6 +121552,22 @@ class TestDissectNvmeRdma:
         assert lines == ['5\tRC RDMA Read Request QP=0x000a10 | NVMeOF Data Request for Connect',
                          '6\tRC RDMA Read Response Only QP=0x000b10 | NVMeoF Data for Connect, offset 0',
                          '7\tRC Send Only QP=0x000a10 | NVMeOF CQE for Connect']
+
+    def test_nvme_rdma_cm_queue_id_label(self, cmd_tshark, dirs, test_env, tmp_path):
+        '''The Queue ID of a CM REQ is shown in decimal, as in Connect.'''
+        import runpy
+        rdma = runpy.run_path(os.path.join(dirs.capture_dir, 'generators', 'nvme_rdma',
+                                           'mknvme_rdma.py'))
+        for i, qid in enumerate((0, 16)):
+            rdma['Session'](0x10 + i, 0x000a10 + i, 0x000b10 + i, qid).connect()
+        path = str(tmp_path / 'nvme-rdma-qid.pcap')
+        rdma['write_pcap'](path, rdma['FRAMES'])
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *passes, '-r', path,
+                    '-Y', 'nvme-rdma.cm.req.qid', '-Onvme-rdma',
+                ), encoding='utf-8', env=test_env).splitlines()
+            assert [line.strip() for line in lines if 'Queue I' in line] == [
+                'Queue ID (QID): 0 (AQ)', 'Queue ID (QID): 16 (IOQ)']
 
     def test_nvme_rdma_unmatched_packets(self, cmd_tshark, capture_file, test_env):
         '''Transfers that match no command and SENDs of the wrong size are
@@ -121546,6 +121606,213 @@ class TestDissectNvmeRdma:
                     '-Y', 'data', '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env, timeout=120).splitlines()
             assert lines == ['2', '3']
+
+
+class TestDissectNvmeRdmaTransfers:
+    '''nvme_rdma_transfers.pcap.gz: RDMA READs and WRITEs that each move a part
+    of SGL1 (NVMe/RDMA 1.3 Figure 8), that interleave, whose PSN wraps or that
+    end in pad bytes; CM rejects.'''
+
+    # Command frame: its data packets in order, with the offset of their data
+    # in the Info column, which has none for a Security Receive.
+    DATA: ClassVar = {
+        4: ((5, 0), (6, 256)),                                  # two WRITEs
+        8: ((11, 0), (12, 1024), (13, 2048)),                   # two READs
+        15: ((18, 0), (20, 1024), (22, 2048)),                  # a WRITE, between
+        16: ((19, 0), (21, 1024), (23, 2048)),                  # the READ Responses
+        26: ((27, 0),),                                         # SGL1 of 26 is
+        29: ((30, 0), (31, 256), (32, 512), (33, 768)),         # a part of that of 29
+        35: ((36, 0), (37, 1024), (38, 2048), (39, 3072)),      # PSN FFFFFEh to 1h
+        41: ((43, 0), (44, 1024), (45, 2048)),                  # PSN FFFFFFh to 1h
+        47: ((48, 0), (49, 1024), (50, 2048), (51, 3072)),      # the PSNs of 35 again
+        53: ((55, 0),),
+        57: ((58, 0), (59, 1024)),
+        64: ((65, 0), (66, 1024), (67, 2048), (68, 3072)),      # Identify, two WRITEs
+        83: ((84, ''), (85, '')),                               # Security Receive, two WRITEs
+    }
+    # RDMA READ Request: its command and its first Response packet.
+    READS: ClassVar = {9: (8, 11), 10: (8, 13), 17: (16, 19), 42: (41, 43), 54: (53, 55)}
+
+    @staticmethod
+    def _tshark(cmd_tshark, capture_file, test_env, *args):
+        return subprocess.check_output((cmd_tshark,
+                '-r', capture_file('nvme_rdma_transfers.pcap.gz'), *args,
+            ), encoding='utf-8', env=test_env).splitlines()
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_data_packets(self, cmd_tshark, capture_file, test_env, passes):
+        '''Every data packet has its own command and offset, and is linked to
+        the packets of that command before and, in two passes, after it.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.read_from_host_resp || nvme-rdma.write_to_host_req',
+                '-Tfields', '-eframe.number', '-envme.cmd_pkt', '-e_ws.col.Info',
+                '-envme-rdma.read_from_host_prev', '-envme-rdma.write_to_host_prev',
+                '-envme-rdma.read_from_host_next', '-envme-rdma.write_to_host_next')
+        found = {}
+        for line in lines:
+            frame, cmd, info, *links = line.split('\t')
+            offset = info.partition(', offset ')[2]
+            found[int(frame)] = (cmd, offset, ''.join(links[:2]), ''.join(links[2:]))
+        expected = {}
+        for cmd, packets in self.DATA.items():
+            frames = ['', *(str(frame) for frame, _ in packets), '']
+            for i, (frame, offset) in enumerate(packets):
+                expected[frame] = (str(cmd), str(offset), frames[i],
+                                   frames[i + 2] if passes else '')
+        assert found == expected
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_read_requests(self, cmd_tshark, capture_file, test_env, passes):
+        '''A READ Request and its own Responses are linked, also when a second
+        Request for the same command comes before the first Response.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.read_to_host_req', '-Tfields', '-eframe.number',
+                '-envme.cmd_pkt', '-envme-rdma.data_resp', '-e_ws.col.Info')
+        assert [line.split(' ')[0] for line in lines] == [
+            f'{frame}\t{cmd}\t{resp if passes else ""}\tRC'
+            for frame, (cmd, resp) in self.READS.items()]
+        assert all(line.endswith('| NVMeOF Data Request for Write') for line in lines)
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.read_from_host_resp', '-Tfields', '-eframe.number',
+                '-envme.fabrics.data_req')
+        assert lines == ['11\t9', '12\t9', '13\t10', '19\t17', '21\t17', '23\t17',
+                         '43\t42', '44\t42', '45\t42', '55\t54']
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_pad_bytes(self, cmd_tshark, capture_file, test_env, passes):
+        '''The two pad bytes after 510 bytes of data are not data.'''
+        for length, frames in ((510, ['55', '59']), (512, [])):
+            assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                    '-Y', f'len(nvme) == {length} || len(nvme-rdma) == {length} ||'
+                          f' len(nvme-rdma.read_from_host_resp) == {length}',
+                    '-Tfields', '-eframe.number') == frames
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_reject_status_and_warnings(self, cmd_tshark, capture_file, test_env, passes):
+        '''The names of the Status values (Figure 11); only a Record Format
+        that is not 0h and SENDs of several packets by the controller, not by
+        the host, draw a warning.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.cm.rej.status', '-Onvme-rdma')
+        assert [line.strip() for line in lines if 'Status' in line] == [
+            'Status (STS): RDMA Invalid CNTLID (0x0009)',
+            'Status (STS): Not defined (0x0000)',
+            'Status (STS): Reserved (0x000a)']
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', '_ws.expert || _ws.malformed', '-Tfields', '-eframe.number',
+                '-e_ws.expert.message')
+        assert [line.split('\t')[0] for line in lines] == ['71', '73', '79']
+        assert lines[0].endswith('\tA response capsule has 16 bytes, too few for a SEND of'
+                                 ' several packets')
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_level0_discovery_prefix(self, cmd_tshark, capture_file, test_env, passes):
+        '''The first of two WRITEs with Level 0 Discovery data is decoded. It
+        is not reported as a short transfer, as the second one follows.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'tcg-storage.level0_discovery', '-Tfields', '-eframe.number',
+                '-e_ws.expert.message')
+        assert [line.rstrip() for line in lines] == ['84']
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'frame.number == 85', '-Onvme')
+        assert any(line.endswith('(offset 1024, 1024 bytes)') for line in lines)
+
+
+class TestDissectNvmeRdmaCompleted:
+    '''nvme_rdma_completed.pcap.gz: RDMA READs and WRITEs whose address, key
+    and length are those of a completed command. All transfers of a command
+    come before its response capsule (NVMe/RDMA 1.3 Figure 8), so only a
+    retransmitted one belongs to it.'''
+
+    # Data transfer frame: its command, or '' if that is not known
+    COMMANDS: ClassVar = {
+        5: 4, 7: 4,                             # a WRITE, and retransmitted
+        10: '', 11: '', 12: '',                 # a command with an SGL list
+        15: 14, 16: 14, 18: 14, 19: 14,         # a READ, and retransmitted
+        22: '', 23: '',                         # a command with an SGL list
+        29: 28, 31: 28,                         # a PSN wrap before the CQE
+        33: '', 34: '', 35: '',                 # commands that were not captured
+    }
+
+    @staticmethod
+    def _tshark(cmd_tshark, capture_file, test_env, *args):
+        return subprocess.check_output((cmd_tshark,
+                '-r', capture_file('nvme_rdma_completed.pcap.gz'), *args,
+            ), encoding='utf-8', env=test_env).splitlines()
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_transfers(self, cmd_tshark, capture_file, test_env, passes):
+        '''Only a retransmission is matched to the completed command.'''
+        assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.read_to_host_req || nvme-rdma.read_from_host_resp ||'
+                      ' nvme-rdma.write_to_host_req',
+                '-Tfields', '-eframe.number', '-envme.cmd_pkt') == [
+            f'{frame}\t{cmd}' for frame, cmd in self.COMMANDS.items()]
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_decoded_data(self, cmd_tshark, capture_file, test_env, passes):
+        '''Data of a command that was not captured is not Identify Controller
+        data, and nothing draws an expert info.'''
+        assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme.cmd.identify.ctrl.vid', '-Tfields', '-eframe.number',
+                '-envme.cmd.identify.ctrl.vid') == ['29\t0x1b36', '31\t0x1b36']
+        assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', '_ws.expert || _ws.malformed', '-Tfields', '-eframe.number') == []
+
+
+class TestDissectNvmeRdmaSplitCapsules:
+    '''nvme_rdma_split_capsules.pcap.gz: command capsules in a SEND of several
+    packets (NVMe/RDMA 1.3 section 3.3 allows in-capsule data). The first
+    packet holds the SQE; the packets are not joined.'''
+
+    # First packet of a capsule: its CQE
+    COMMANDS: ClassVar = {4: 6, 7: 13, 9: 12, 14: 18, 22: 24}
+    # First packet of a retransmitted capsule: the command's own frame
+    RESENT: ClassVar = {16: 14, 19: 14}
+    # Frame: number of its bytes that are not decoded. 21 is a retransmitted
+    # CQE, 26 the CQE of a command that was not captured.
+    RAW: ClassVar = {4: 960, 5: 64, 7: 960, 8: 64, 9: 960, 10: 1024, 11: 64, 14: 960, 15: 64,
+           16: 1024, 17: 64, 19: 1024, 20: 64, 21: 16, 22: 960, 23: 64, 25: 64, 26: 16, 27: 40}
+
+    @staticmethod
+    def _tshark(cmd_tshark, capture_file, test_env, *args):
+        return subprocess.check_output((cmd_tshark,
+                '-r', capture_file('nvme_rdma_split_capsules.pcap.gz'), *args,
+            ), encoding='utf-8', env=test_env).splitlines()
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_commands(self, cmd_tshark, capture_file, test_env, passes):
+        '''The command and its completion are decoded and linked, and a
+        retransmitted capsule is not a second command.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme.cmd.opc || nvme.fabrics.cmd.opc', '-Tfields', '-eframe.number',
+                '-envme.cqe_pkt', '-envme.fabrics.cqe_pkt', '-e_ws.col.Info')
+        assert [line.replace('\t', '') for line in lines] == [
+            f'{frame}{cqe if passes else ""}RC Send First QP=0x000f70 | {name}'
+            for (frame, cqe), name in zip(self.COMMANDS.items(),
+                                          ['NVMeOF Connect'] + 4 * ['NVMe Write'])]
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme.cmd_pkt || nvme.fabrics.cmd_pkt', '-Tfields', '-eframe.number',
+                '-envme.cmd_pkt', '-envme.fabrics.cmd_pkt')
+        links = {cqe: cmd for cmd, cqe in self.COMMANDS.items()} | self.RESENT
+        assert [line.split() for line in lines] == [
+            [str(frame), str(cmd)] for frame, cmd in sorted(links.items())]
+
+    @pytest.mark.parametrize('passes', [(), ('-2',)])
+    def test_other_bytes(self, cmd_tshark, capture_file, test_env, passes):
+        '''All bytes after the SQE stay raw, and nothing draws an expert info.'''
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', 'nvme-rdma.unknown_data', '-Tfields', '-eframe.number',
+                '-envme-rdma.unknown_data')
+        raw = dict(line.split('\t') for line in lines)
+        assert {int(frame): len(data) // 2 for frame, data in raw.items()} == self.RAW
+        lines = self._tshark(cmd_tshark, capture_file, test_env, *passes, '-Onvme-rdma')
+        for label, count in (('Part of a Command Capsule in several packets (not decoded)', 15),
+                             ('First part of a retransmitted Command Capsule (not decoded)', 2),
+                             ('Dissection unsupported', 2)):
+            assert sum(line.strip().startswith(label) for line in lines) == count
+        assert self._tshark(cmd_tshark, capture_file, test_env, *passes,
+                '-Y', '_ws.expert || _ws.malformed', '-Tfields', '-eframe.number') == []
 
 
 class TestDissectNvmeTcp:
@@ -160544,14 +160811,16 @@ class TestDissectTcgStorage:
 
     def test_tcg_storage_clean(self, cmd_tshark, capture_file, test_env):
         '''All 118 frames are NVMe-MI, 58 of them carry TCG Storage; no
-        frame has an error expert info. 19 frames carry a warning, 18 of
+        frame has an error expert info. 21 frames carry a warning, 20 of
         them flagged malformed, in one and two passes: the ones where the
         capture holds a structure the specifications do not allow (a
         Geometry feature of 32 bytes where Opal says 28, a Pyrite SSC 2.00
         feature of Length 12 where Pyrite SSC 2.01 says 0x10, a zero length
-        integer atom, a status list of fewer than three elements, a Credit
+        integer atom, a status list of fewer than three elements, a
+        malformed method header (77, 79), a Credit
         Control Subpacket that is not 4 bytes long, TPer Reset with a
-        zero Transfer Length, ...). The responses have no MIC, so every one
+        zero Transfer Length, a ComPacket on the ComID of Namespace Level 0
+        Discovery (94), ...). The responses have no MIC, so every one
         also has a note that the IC bit shall be set. Frame 4 also carries
         an Additional DataStore Tables descriptor of Length 16 and Opalite
         and Pyrite 1.0 descriptors of Length 12, where nvme-cli's
@@ -160559,9 +160828,9 @@ class TestDissectTcgStorage:
         warned, as their layouts were not checked against the TCG
         specifications.'''
         warned = ['2', '4', '6', '8', '12', '21', '60', '61', '64', '66', '68', '70',
-                  '72', '74', '76', '77', '87', '102', '111']
+                  '72', '74', '76', '77', '79', '87', '94', '102', '111']
         malformed = ['2', '4', '6', '8', '12', '21', '60', '61', '64', '66', '68',
-                     '70', '72', '74', '76', '77', '87', '102']
+                     '70', '72', '74', '76', '77', '79', '87', '94', '102']
         for passes in ((), ('-2',)):
             cap = capture_file(self.CAP)
             assert len(self._fields(cmd_tshark, cap, test_env, 'nvme-mi',
@@ -160625,13 +160894,14 @@ class TestDissectTcgStorage:
 
     def test_tcg_storage_atoms(self, cmd_tshark, capture_file, test_env):
         '''Frame 60 holds tiny, short, medium and long atoms: the signed
-        and unsigned values are decoded (a 12 and a 16 octet integer and
-        the 9 and 15 octet ones are shown as bytes). An integer atom of
-        zero length is flagged and has no value.'''
+        and unsigned values are decoded, also those of a 12, 15 and 16
+        octet integer, whose leading octets are zero (the 9 octet one does
+        not fit in 64 bits and is shown as bytes). An integer atom of zero
+        length is flagged and has no value.'''
         rows = self._fields(cmd_tshark, capture_file(self.CAP), test_env,
                 'frame.number == 60', ['tcg-storage.tok.int', 'tcg-storage.tok.uint'])
-        assert rows == ['-5,7,-2,-300,5,-1,-7,-129\t'
-                        '63,18446744073709551615,1234,73588229205,0,0']
+        assert rows == [('-5,7,-2,-300,5,-1,-7,-129\t'
+                         '63,18446744073709551615,1,1234,5,73588229205,1,0,0')]
 
     def test_tcg_storage_packets(self, cmd_tshark, capture_file, test_env):
         '''Frame 87: a ComPacket with three Packets and Subpackets of the

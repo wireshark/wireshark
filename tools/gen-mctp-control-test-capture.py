@@ -4,7 +4,7 @@
 Generate a pcapng test capture for the MCTP Control Protocol dissector
 (epan/dissectors/packet-mctp-control.c) command-specific payload decode.
 
-Produces test/captures/mctp-control.pcapng (407 frames in ten pcapng
+Produces test/captures/mctp-control.pcapng (459 frames in fifteen pcapng
 sections).  F1-F53, mapped below, exercise the per-command payload layouts of
 DSP0236 1.3.3 clause 12.  The other sections number their frames from 1 in
 their own maps:
@@ -19,6 +19,15 @@ their own maps:
   F378       size_section (DSP0236 11.6 64-byte control payload):  F(377 + n)
   F379-F389  get_version_section (Table 18 entry count):  F(378 + n)
   F390-F407  response_values_section (Tables 2, 14, 15, 19):  F(389 + n)
+  F408-F418  get_version_vendor_section (Table 18 7Eh/7Fh responses):
+             F(407 + n)
+  F419-F420  length_excess_section (Table 32 response with surplus bytes):
+             F(418 + n)
+  F421-F431  broadcast_discovery_section (null-EID broadcast responses):
+             F(420 + n)
+  F432-F435  smbus_broadcast_section (the same, told apart by SMBus
+             address):  F(431 + n)
+  F436-F459  commands_1_4_section (DSP0236 1.4.0 Tables 12/13):  F(435 + n)
 
   1/2   Set Endpoint ID (0x01) Set op request + accepted response with
         "requires EID pool allocation" status (Table 14)
@@ -44,18 +53,15 @@ their own maps:
 
 Adversarial frames:
   23    Get Endpoint ID response with error CC (0x05 unsupported command)
-        carrying 3 stale payload bytes: per section 12.3 the payload must
-        NOT be decoded as fields; the bytes must fall to mctpc.data
+        and 3 payload bytes, which are data, not fields (section 12.3)
   24    Truncated Set Endpoint ID response: CC=0 but only 1 of 3 payload
-        bytes present — must raise a tvb bounds exception (_ws.malformed),
-        not crash or over-read
+        bytes -> tvb bounds exception (_ws.malformed)
   25    Get MCTP Version Support response claiming count=10 with only one
-        4-byte entry present — loop must terminate via bounds exception
-  26    Get Endpoint ID response with 2 extra trailing bytes after a fully
-        decoded payload — fields decoded AND leftovers in mctpc.data
-  27    Get MCTP Version Support response with a spec-illegal 0xFF major
-        BCD byte (only the update byte may be 0xFF, section 12.7.2) —
-        must raise the mctpc.get_ver.entry.invalid_bcd expert warning
+        4-byte entry -> bounds exception
+  26    Get Endpoint ID response with 2 extra trailing bytes -> mctpc.data
+  27    Get MCTP Version Support response with a 0xFF major BCD byte (only
+        the update byte may be 0xFF, section 12.7.2)
+        -> mctpc.get_ver.entry.invalid_bcd
 
   28    Get Routing Table Entries (0x0A) response with two entries of
         different shape (Table 27): a dynamic single-endpoint entry with
@@ -65,41 +71,33 @@ Adversarial frames:
         carrying only one entry's bytes
   30    Routing table entry declaring a 255-byte physical address with
         only 2 address bytes present
-  31    Routing table entry whose 6-byte fixed header is itself split
-        (3 bytes present) — 29/30/31 must each raise the precise
-        mctpc.payload.truncated expert and no generic
-        _ws.malformed
+  31    Routing table entry whose 6-byte fixed header is cut to 3 bytes;
+        29/30/31 each raise mctpc.payload.truncated, not _ws.malformed
 
 Reserved-bit-run frames (DSP0236 1.3.3 section 5.3):
   32    Set Endpoint ID request whose Table 14 byte 1 [7:2] reserved run
         is non-zero (0x21), operation [1:0] still 00b
   33/34 Allocate Endpoint IDs request and response whose Table 23 byte 1
-        / byte 2 [7:2] reserved runs are non-zero (0x32 / 0x1F) — the
-        same defect as 32, so a fix applied to only one command fails
+        / byte 2 [7:2] reserved runs are non-zero (0x32 / 0x1F)
 
 Clause 11 flag-bit conformance frames:
-  36    Control message with the IC bit set, which section 11.4.2 says
-        shall always be 0b
-  37/38 (TO, Rq, D) triples of (0b,1b,0b) and (1b,0b,1b), neither a row of
-        section 11.7 Table 11, which has the receiver silently discard such
-        a message — so neither completion code nor payload may be decoded
-  39    (1b,1b,1b), Table 11's Datagram row and therefore legal: the only
-        frame in the capture with D set, so a check that just required
-        D = 0b would fail here
-  40    MCTP header byte 0 = 0xF1: version 1 with a non-zero DSP0236
-        Table 1 RSVD nibble, contrary to section 5.3's zero requirement
+  36    Control message with the IC bit set (shall be 0b, section 11.4.2)
+  37/38 (TO, Rq, D) triples of (0b,1b,0b) and (1b,0b,1b), which are in no row
+        of section 11.7 Table 11: discarded, so not decoded
+  39    (1b,1b,1b), Table 11's Datagram row
+  40    MCTP header byte 0 = 0xF1: version 1 with a non-zero RSVD nibble
+        (DSP0236 Table 1)
 
 Values the specs name:
-  41/42 Completion codes 0x06 and 0x7F, the ends of Table 13's closing
-        "All other | Reserved" row
-  43    Completion code 0x80, the first COMMAND_SPECIFIC code and the
-        neighbour that Reserved row must not swallow
-  44/45 Get Endpoint ID responses with Table 15 Endpoint Type [5:4] =
-        10b and 11b, both named "reserved" there
-  46/47 Get MCTP Version Support requests for message types 0x7E and
-        0x7F, which Table 18 calls out by number
-  48    Routing entry with physical media type 0x07, DSP0239 Table 2's
-        one discrete Reserved row (and next handle 0xFF)
+  41/42 Completion code 0x06, DELAYED_RESPONSE since DSP0236 1.4.0, and 0x7F,
+        Reserved (Table 13)
+  43    Completion code 0x80, the first COMMAND_SPECIFIC code
+  44/45 Get Endpoint ID responses with Endpoint Type [5:4] = 10b and 11b,
+        both reserved (Table 15)
+  46/47 Get MCTP Version Support requests for message types 0x7E and 0x7F
+        (Table 18)
+  48    Routing entry with physical media type 0x07, Reserved (DSP0239
+        Table 2), and next handle 0xFF
 
 Version alpha byte (section 12.7.2):
   49    Version entry 0xF1F3F330 — alpha byte '0', neither 0x00 nor
@@ -312,10 +310,7 @@ def build_capture(path):
                         bytes([1, 0x10, 0x02]))))
 
     # -- Non-zero [7:2] reserved runs (Tables 14 and 23) -------------------
-    # DSP0236 5.3 requires reserved bit fields be written as 0; a sender that
-    # does not is only visible if the run is registered.  Each frame keeps
-    # the [1:0] enum at a known value so a mask error is distinguishable
-    # from a missing field.
+    # Reserved bit fields shall be written as 0 (DSP0236 section 5.3).
     # 32: Set Endpoint ID request, op byte 0x84 -> rsvd [7:2] = 0x21,
     #     operation [1:0] = 00b (Set EID)
     frames.append(frame(True, ctrl_request(0x01, 21, bytes([0x84, 0x42]))))
@@ -370,8 +365,8 @@ def build_capture(path):
     # -- Named-but-unenumerated table values -------------------------------
     # Each of these renders "Unknown" unless the spec's own name for the
     # value is carried in the dissector's table.
-    # 41/42: completion codes at both ends of Table 13's closing
-    #     "All other | Reserved" row, which is the 0x06 - 0x7F run.
+    # 41/42: completion code 0x06 (DELAYED_RESPONSE since DSP0236 1.4.0) and
+    #     the end of Table 13's closing "All other | Reserved" row.
     frames.append(frame(False, ctrl_response(0x02, 29, cc=0x06)))
     frames.append(frame(False, ctrl_response(0x02, 30, cc=0x7F)))
     # 43: completion code 0x80, the first COMMAND_SPECIFIC code.  It is the
@@ -421,9 +416,13 @@ def build_capture(path):
                 + control_conformance_section() + lengths_section()
                 + pairing_section() + smbus_pairing_section()
                 + eid_ranges_section() + size_section()
-                + get_version_section() + response_values_section())
+                + get_version_section() + response_values_section()
+                + get_version_vendor_section() + length_excess_section()
+                + broadcast_discovery_section() + smbus_broadcast_section()
+                + commands_1_4_section())
 
-    print(f'wrote {path} ({len(frames)} + 43 + 8 + 206 + 36 + 13 + 18 + 1 + 11 + 18 frames)')
+    print(f'wrote {path} ({len(frames)} + 43 + 8 + 206 + 36 + 13 + 18 + 1 + 11 + 18'
+          ' + 11 + 2 + 11 + 4 + 24 frames)')
 
 def payloads_section():
     """DSP0236 Tables 20-39: 26 representative frames and 17 bounds/open-layout controls.
@@ -453,12 +452,8 @@ def payloads_section():
     40    Snaplen loss in Resolve UUID address, correct reported length.
     41    Non-success vendor response: residue, no payload decode.
     42    Resolve UUID zero entries: trailing bytes are excess.
-    43    Resolve EID response whose address tail is one byte, on a binding
-          that is not SMBus/I2C.  DSP0237 6.8 Table 3's one-byte form applies
-          only to a bus using that binding, and this capture is SLL-framed, so
-          the tail must stay the raw Table 22 field: the size coincidence must
-          not be mistaken for the binding.  Frame 8's three-byte tail cannot
-          prove that, since its length alone rules Table 3 out.
+    43    Resolve EID response whose address tail is one byte, over SLL: not the
+          SMBus/I2C form of DSP0237 6.8 Table 3, so it stays raw.
     """
     frames = []
 
@@ -523,9 +518,8 @@ def payloads_section():
 # mctp-control.pcapng F97-F104 (control_conformance_section) - DSP0236 Table 11, 12.7.2
 # ---------------------------------------------------------------------------
 #
-# Table 11 lists five legal MCTP control message classes and closes with a
-# "Reserved for future definition | all other" row, and its first column is
-# the *destination EID*:
+# DSP0236 Table 11 lists five legal message classes; all other combinations are
+# reserved:
 #
 #   Command/Request      Target EID     TO 1b  Rq 1b  D 0b
 #   Response             Target EID     TO 0b  Rq 0b  D 0b
@@ -542,8 +536,6 @@ def payloads_section():
 #   F7  dst FFh            TO 0 Rq 0 D 0            no Table 11 row
 #   F8  Get MCTP Version Support response, five entries covering 12.7.2
 #
-# Each pair differs in one input: F2/F3 in the completion code, F1/F4 in D,
-# F1/F5, F4/F6 and F2/F7 in the destination.
 
 # Get Endpoint ID response payload (Table 15): EID 30h, endpoint type byte,
 # medium-specific info.  Present so that F2's successful response has
@@ -989,13 +981,13 @@ BASE_TS_GET_VERSION_US = 1713657600 * 1_000_000
 
 
 def _packets_get_version():
-    """DSP0236 Table 18: the Version Number Entry count is 1-based, except
-    for the vendor-defined 7Eh/7Fh selectors.
+    """DSP0236 Table 18: the Version Number Entry count is 1-based; the
+    response to a vendor-defined 7Eh/7Fh selector is vendor-specific.
 
     1/2   Selector 00h; success with count 0.
     3/4   Selector 00h; success with count 1 (1.3.3).
-    5/6   Selector 7Eh; success with count 0.
-    7/8   Selector 7Fh; success with count 0.
+    5/6   Selector 7Eh; success with vendor-defined data 00h.
+    7/8   Selector 7Fh; success with vendor-defined data 00h.
     9/10  Selector 00h; completion code 80h, no data.
     11    Unmatched success with count 0.
     """
@@ -1065,6 +1057,210 @@ def response_values_section():
     packets = _packets_response_values()
     assert len(packets) == 18
     return section(packets, BASE_TS_RESPONSE_VALUES_US, step_us=1000)
+
+
+BASE_TS_GET_VERSION_VENDOR_US = 1713830400 * 1_000_000
+
+
+def _packets_get_version_vendor():
+    """DSP0236 12.7.1 NOTE and Table 18: the response to a 7Eh/7Fh
+    selector has a vendor-specific format, not the count and BCD entries.
+
+    1/2   Selector 7Eh; success, vendor data 10 01 02 03 04 (a "count" of
+          16 with one "entry").
+    3/4   Selector 7Fh; success, vendor data 01 01 02 03 04 05 06 07 08
+          (one non-BCD "entry" and four bytes past it).
+    5/6   Selector 7Eh; success with no vendor data.
+    7/8   Selector 7Fh; completion code 80h, no data.
+    9/10  Selector 00h; success with the body of 1/2: standard layout,
+          too short for its count.
+    11    Unmatched success with the body of 1/2: standard layout.
+    """
+    def rq(iid, selector):
+        return control_frame(DEV_EID, HOST_EID, True, True, False, 0x04,
+                             bytes([selector]), iid)
+
+    def rsp(iid, payload):
+        return control_frame(HOST_EID, DEV_EID, False, False, False, 0x04,
+                             payload, iid)
+
+    body = b'\x10\x01\x02\x03\x04'
+    return [
+        rq(1, 0x7e), rsp(1, b'\x00' + body),
+        rq(2, 0x7f), rsp(2, b'\x00\x01\x01\x02\x03\x04\x05\x06\x07\x08'),
+        rq(3, 0x7e), rsp(3, b'\x00'),
+        rq(4, 0x7f), rsp(4, b'\x80'),
+        rq(5, 0x00), rsp(5, b'\x00' + body),
+        rsp(6, b'\x00' + body),
+    ]
+
+
+def get_version_vendor_section():
+    packets = _packets_get_version_vendor()
+    assert len(packets) == 11
+    return section(packets, BASE_TS_GET_VERSION_VENDOR_US, step_us=1000)
+
+
+BASE_TS_LENGTH_EXCESS_US = 1713916800 * 1_000_000
+
+
+def _packets_length_excess():
+    """Bytes past a complete layout leave the message decodable (DSP0236
+    12.3, Table 13), so they are a protocol warning, not malformed.
+
+    1/2   Query Hop request (target 42h, type 04h); success response with
+          the four transmission unit bytes (Table 32) and DE AD past them.
+    """
+    def rq(iid, payload):
+        return control_frame(DEV_EID, HOST_EID, True, True, False, 0x0F,
+                             payload, iid)
+
+    def rsp(iid, payload):
+        return control_frame(HOST_EID, DEV_EID, False, False, False, 0x0F,
+                             payload, iid)
+
+    return [
+        rq(1, bytes([0x42, 0x04])),
+        rsp(1, bytes.fromhex('00' '50' '04' '0001' '0002' 'dead')),
+    ]
+
+
+def length_excess_section():
+    packets = _packets_length_excess()
+    assert len(packets) == 2
+    return section(packets, BASE_TS_LENGTH_EXCESS_US, step_us=1000)
+
+
+BASE_TS_BROADCAST_DISCOVERY_US = 1714003200 * 1_000_000
+
+
+def _packets_broadcast_discovery():
+    """Broadcast discovery (DSP0236 12.14, 12.15; DSP0238 6.10.3): endpoints
+    without an EID answer from the null EID, and the cooked capture has no
+    physical address to tell them apart.
+
+    1     Broadcast Prepare for Endpoint Discovery.
+    2/3   Two responses from the null EID, both -> 1.
+    4     Broadcast Endpoint Discovery.
+    5-7   Responses from the null EID, 42h and the null EID, all -> 4.
+    8     42h answers again: unmatched.
+    9     Null-EID response with another Instance ID: unmatched.
+    10    Unicast Endpoint Discovery to 42h with 4's tag and Instance ID,
+          which ends 4.
+    11    A late null-EID response to 4: unmatched.
+    """
+    H, E, B, N = HOST_EID, ENDPOINT_EID, BCAST_EID, 0x00
+    return [
+        _tagged(H, B, 1, True, 0x0B, 1),
+        _tagged(N, H, 1, False, 0x0B, 1, cc=0),
+        _tagged(N, H, 1, False, 0x0B, 1, cc=0),
+        _tagged(H, B, 2, True, 0x0C, 2),
+        _tagged(N, H, 2, False, 0x0C, 2, cc=0),
+        _tagged(E, H, 2, False, 0x0C, 2, cc=0),
+        _tagged(N, H, 2, False, 0x0C, 2, cc=0),
+        _tagged(E, H, 2, False, 0x0C, 2, cc=0),
+        _tagged(N, H, 2, False, 0x0C, 3, cc=0),
+        _tagged(H, E, 2, True, 0x0C, 2),
+        _tagged(N, H, 2, False, 0x0C, 2, cc=0),
+    ]
+
+
+def broadcast_discovery_section():
+    packets = _packets_broadcast_discovery()
+    assert len(packets) == 11
+    return section(packets, BASE_TS_BROADCAST_DISCOVERY_US, step_us=1000)
+
+
+BASE_TS_SMBUS_BROADCAST_US = 1714089600 * 1_000_000
+
+
+def _packets_smbus_broadcast():
+    """SMBus addresses tell null-EID responders apart, so each answers once.
+    SMBus endpoints refuse the command (DSP0236 12.14).
+
+    1     Broadcast Endpoint Discovery.
+    2/3   ERROR_UNSUPPORTED_CMD from the null EID at 1Dh and 1Eh, both -> 1.
+    4     1Dh answers again: unmatched.
+    """
+    H, A, B = SMBUS_HOST_ADDR, SMBUS_DEV_A_ADDR, SMBUS_DEV_B_ADDR
+    return [
+        _smbus(A, H, BCAST_EID, HOST_EID, 1, True, 0x0C, 1),
+        _smbus(H, A, HOST_EID, 0x00, 1, False, 0x0C, 1, cc=0x05),
+        _smbus(H, B, HOST_EID, 0x00, 1, False, 0x0C, 1, cc=0x05),
+        _smbus(H, A, HOST_EID, 0x00, 1, False, 0x0C, 1, cc=0x05),
+    ]
+
+
+def smbus_broadcast_section():
+    packets = _packets_smbus_broadcast()
+    assert len(packets) == 4
+    data = shb() + idb(DLT_LINUX_I2C)
+    for i, packet in enumerate(packets):
+        data += epb(packet, BASE_TS_SMBUS_BROADCAST_US + i * 1000)
+    return data
+
+
+BASE_TS_COMMANDS_1_4_US = 1714608000 * 1_000_000
+
+
+def _packets_commands_1_4():
+    """The commands and the completion code that DSP0236 1.4.0 adds to
+    Tables 12 and 13.  Their data is not decoded.
+
+    1/2   Query Endpoint Advanced Capabilities (Table 39): 1 message, BTU 64.
+    3/4   Request EID pool (Table 40), 8 EIDs; DELAYED_RESPONSE, handle 1.
+    5/6   The same request with handle 1; success, one section (Table 41).
+    7/8   Release EID pool (Table 42), 4 EIDs; DELAYED_RESPONSE with handle 2
+          and a first section of 2 EIDs.
+    9/10  Query Supported Recovery Actions (Table 43), level 1, EID 42h.
+    11/12 Recovery Request (Table 45), level 1, EID 42h.
+    13/14 Query MCTP Device Type (Table 46).
+    15-18 Commands 16h, 19h, 1Fh and EFh: the ends of the reserved ranges.
+    19/20 Get Endpoint ID; completion code 07h, reserved.
+    21/22 Request EID pool; ERROR_NOT_READY with two bytes past it, which an
+          error does not have (13.3).
+    23/24 Get Endpoint ID; DELAYED_RESPONSE with a byte past it: this command
+          has no handle (Table 15).
+    """
+    H, E = HOST_EID, ENDPOINT_EID
+    out = []
+
+    def rq(src, dst, cmd, payload=b''):
+        iid = len(out) + 1
+        out.append(_tagged(src, dst, 1, True, cmd, iid, payload))
+
+    def rsp(src, dst, cmd, cc, payload=b''):
+        out.append(_tagged(src, dst, 1, False, cmd, len(out), payload, cc=cc))
+
+    rq(H, E, 0x15)
+    rsp(E, H, 0x15, 0x00, bytes([0x01, 0x00, 0x40]))
+    rq(E, H, 0x1A, bytes([8, 0]))
+    rsp(H, E, 0x1A, 0x06, bytes([1, 0, 0]))
+    rq(E, H, 0x1A, bytes([8, 1]))
+    rsp(H, E, 0x1A, 0x00, bytes([0, 8, 1]) + bytes([8, 0, 0, 0x50]))
+    rq(H, E, 0x1B, bytes([4, 0]))
+    rsp(E, H, 0x1B, 0x06, bytes([2, 2, 1]) + bytes([2, 0, 0, 0x54]))
+    rq(H, E, 0x1C, bytes([1, 1, 0x42, 0, 0]))
+    rsp(E, H, 0x1C, 0x00, b'\x01')
+    rq(H, E, 0x1D, bytes([1, 1, 0x42, 0, 0]))
+    rsp(E, H, 0x1D, 0x00)
+    rq(H, E, 0x1E)
+    rsp(E, H, 0x1E, 0x00, b'\x00')
+    for cmd in (0x16, 0x19, 0x1F, 0xEF):
+        rq(H, E, cmd)
+    rq(H, E, 0x02)
+    rsp(E, H, 0x02, 0x07)
+    rq(E, H, 0x1A, bytes([8, 0]))
+    rsp(H, E, 0x1A, 0x04, b'\xde\xad')
+    rq(H, E, 0x02)
+    rsp(E, H, 0x02, 0x06, b'\x01')
+    return out
+
+
+def commands_1_4_section():
+    packets = _packets_commands_1_4()
+    assert len(packets) == 24
+    return section(packets, BASE_TS_COMMANDS_1_4_US, step_us=1000)
 
 
 def main():

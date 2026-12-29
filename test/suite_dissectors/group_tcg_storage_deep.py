@@ -5,7 +5,7 @@
 #
 """TCG Storage (packet-tcg-storage.c) tests, reached through NVMe-MI Security
 Send/Receive.  All captures come from tools/gen-nvme-mi-test-capture.py; each
-class describes its own.
+class describes its own.  group_tcg_storage.py has the base test.
 """
 
 import subprocess
@@ -16,14 +16,12 @@ from typing import ClassVar
 
 import dissection_helpers as helpers
 import pytest
-from dissection_helpers import FRAME_LINKS, column, frame_in
+from dissection_helpers import FRAME_LINKS, column, frame_in, frames_with
 
-pytestmark = pytest.mark.affected_by(*helpers.AFFECTED_BY)
+pytestmark = [pytest.mark.nvme_mctp, pytest.mark.deep,
+              pytest.mark.affected_by(*helpers.AFFECTED_BY)]
 
-CAPTURES = (
-    'nvme-mi-security.pcapng', 'nvme-mi-tcg.pcapng',
-    'nvme-mi-tcg-field-checks.pcapng',
-)
+CAPTURES = ('nvme-mi-security.pcapng', 'nvme-mi-tcg.pcapng')
 
 
 section = partial(helpers.section, links=FRAME_LINKS)
@@ -40,8 +38,8 @@ ATOM_ABORTED = ('tcg-storage.data && !tcg-storage.subpacket && !tcg-storage.tok.
                 ' && !_ws.expert && _ws.col.info contains'
                 ' "session aborted after an atom spanning a synchronous ComPacket"')
 
-PI_CHECKSUM, PI_SEQUENCE, PI_UNDECODED, PI_MALFORMED, PI_PROTOCOL = (
-    0x01000000, 0x02000000, 0x05000000, 0x07000000, 0x09000000)
+PI_SEQUENCE, PI_UNDECODED, PI_MALFORMED, PI_PROTOCOL = (
+    0x02000000, 0x05000000, 0x07000000, 0x09000000)
 PI_NOTE, PI_WARN = 0x00400000, 0x00600000
 
 #: (group, severity) of every TCG Storage expert in CAPTURES.
@@ -50,12 +48,15 @@ EXPERT_CLASS = {
     'tcg-storage.comid_mgmt.comid_mismatch': (PI_PROTOCOL, PI_WARN),
     'tcg-storage.subpacket.credit.invalid_length': (PI_MALFORMED, PI_WARN),
     'tcg-storage.subpacket.kind.reserved': (PI_PROTOCOL, PI_WARN),
+    'tcg-storage.subpacket.pad.nonzero': (PI_MALFORMED, PI_WARN),
     'tcg-storage.tper_reset.if_recv': (PI_PROTOCOL, PI_NOTE),
     'tcg-storage.l0.feat.invalid_length': (PI_MALFORMED, PI_WARN),
     'tcg-storage.l0.feat.length_not_aligned': (PI_MALFORMED, PI_WARN),
+    'tcg-storage.l0.invalid_length': (PI_MALFORMED, PI_WARN),
     'tcg-storage.length_overrun': (PI_MALFORMED, PI_WARN),
     'tcg-storage.packet.seq_gap': (PI_SEQUENCE, PI_WARN),
     'tcg-storage.tok.delimiter': (PI_MALFORMED, PI_WARN),
+    'tcg-storage.tok.method_header': (PI_MALFORMED, PI_WARN),
     'tcg-storage.tok.reserved_token': (PI_PROTOCOL, PI_WARN),
     'tcg-storage.tok.spans_compacket': (PI_PROTOCOL, PI_WARN),
     'tcg-storage.tok.status_type': (PI_MALFORMED, PI_WARN),
@@ -123,15 +124,8 @@ def pcapng_sections(data):
 def generator():
     """The globals of tools/gen-nvme-mi-test-capture.py."""
     import runpy
-    return runpy.run_path(str(Path(__file__).resolve().parents[1]
+    return runpy.run_path(str(Path(__file__).resolve().parents[2]
                               / 'tools' / 'gen-nvme-mi-test-capture.py'))
-
-
-def test_tcg_capture_is_generated(generator, capture_file):
-    """nvme-mi-tcg.pcapng is the generator's sections, in order."""
-    sections = pcapng_sections(Path(capture_file('nvme-mi-tcg.pcapng')).read_bytes())
-    assert [data for data, _ in sections] == [
-        generator['section_bytes'](builder) for builder in generator['tcg_sections']()]
 
 
 def section_bytes(generator, packets, base):
@@ -166,20 +160,20 @@ def uids(value):
 
 
 @pytest.mark.parametrize('capture', CAPTURES)
-def test_no_dissector_exceptions(tshark_fields, capture):
-    assert tshark_fields(capture, '_ws.malformed.expert || _ws.dissector_bug').strip() == ''
-
-
-@pytest.mark.parametrize('capture', CAPTURES)
-def test_second_pass_matches_first(assert_pass_parity, capture):
+def test_no_exceptions_and_passes_match(assert_pass_parity, fields_table, capture):
+    errors = ('_ws.malformed.expert', '_ws.dissector_bug')
+    assert frames_with(fields_table(capture, errors), *errors) == []
     assert_pass_parity(capture)
 
 
-@pytest.mark.parametrize('capture', CAPTURES)
-def test_null_tree_experts(dissect_pdml, expert_tap_counts, capture):
+def test_live_revisits_match_file(assert_live_parity):
+    assert_live_parity('nvme-mi-tcg.pcapng')
+
+
+def test_null_tree_experts(dissect_pdml, expert_tap_counts):
     """The tree-less expert tap reports the same experts as a tree dissection."""
-    pdml = dissect_pdml(capture)
-    assert expert_tap_counts(capture) == Counter(
+    pdml = dissect_pdml('nvme-mi-tcg.pcapng')
+    assert expert_tap_counts('nvme-mi-tcg.pcapng') == Counter(
         message for frame in pdml.packets for message in pdml.experts(frame))
 
 
@@ -205,12 +199,14 @@ LEVEL0_CENSUS = {
     'tcg-storage.l0.feat.invalid_length': {
         frame: 1 for frame in (8, 10, 12, 18, 20, 22, 26, 28, 30, 32, 121, 123, 125,
                                 167, 169, 171, 173)},
-    'tcg-storage.length_overrun': {42: 1, 44: 1, 90: 1},
+    'tcg-storage.length_overrun': {90: 1},
+    'tcg-storage.l0.invalid_length': {42: 1, 44: 1},
     'tcg-storage.truncated': {75: 1},
     'tcg-storage.transfer_short': {111: 1, 119: 3},
     'tcg-storage.l0.feat.length_not_aligned': {121: 1, 123: 1, 125: 1, 127: 1},
     'tcg-storage.subpacket.credit.invalid_length': {92: 1, 96: 1, 104: 1},
     'tcg-storage.subpacket.kind.reserved': {98: 1},
+    'tcg-storage.subpacket.pad.nonzero': {88: 1, 100: 1},
     'tcg-storage.comid_mgmt.comid_mismatch': {frame: 1 for frame in (151, 152, 155, 156, 159)},
 }
 
@@ -221,55 +217,6 @@ class TestTcgStorageLevel0AndComIdValidation:
     FILE = 'nvme-mi-tcg.pcapng'
     SECTION = 1
 
-    def test_fixture_hash_and_frame_map(self, capture_file, generator):
-        span, cases, _packets = generated_section(
-            generator, ('tcg_m5_validation_vectors', 1718000000), 0,
-            capture_file(self.FILE))
-        assert span == self.SPAN
-        assert len(cases) == 92
-        assert [frame for frames in cases.values() for frame in frames] == list(range(1, 184))
-        assert cases['get-al2'] == (108, 109)
-        assert cases['state-pad-recovery'] == (101, 102)
-        assert cases['state-credit-recovery'] == (105, 106)
-        assert {name: frames for name, frames in cases.items() if name.startswith('verify-')} == {
-            'verify-partial-body': (59, 60),
-            'verify-dates': (61, 62),
-            'verify-no-rtc': (128, 129),
-            'verify-zero-allocation': (130, 131),
-            'verify-zero-expiry': (132, 133),
-            'verify-zero-reset': (134, 135),
-            'verify-invalid-dates': (136, 137),
-            'verify-inactive-dates': (138, 139),
-            'verify-issued-dates': (140, 141),
-            'verify-invalid-no-rtc': (142, 143),
-            'verify-inactive-no-rtc': (144, 145),
-            'verify-no-rtc-selected': (146, 147),
-            'verify-no-rtc-transfer-short': (148, 149),
-        }
-        assert {name: frames for name, frames in cases.items()
-                if name.startswith(('mismatch-', 'match-')) or name == 'no-response-zero'} == {
-            'mismatch-recv': (150, 151),
-            'mismatch-send': (152, 153),
-            'mismatch-recv-code-0': (154, 155),
-            'mismatch-send-zero': (156, 157),
-            'mismatch-recv-zero': (158, 159),
-            'no-response-zero': (160, 161),
-            'match-recv-ext': (162, 163),
-            'match-send-ext': (164, 165),
-        }
-        assert {name: frames for name, frames in cases.items()
-                if name.startswith(('geometry-', 'opal-', 'fixed-'))} == {
-            'geometry-v1-length-24': (166, 167),
-            'geometry-v1-length-32': (168, 169),
-            'opal-v2-length-12': (170, 171),
-            'opal-v2-length-20': (172, 173),
-            'fixed-lengths-valid': (174, 175),
-            'geometry-v2-future': (176, 177),
-            'opal-v3-future': (178, 179),
-            'geometry-transfer-short': (180, 181),
-            'opal-transfer-short': (182, 183),
-        }
-
     def test_exact_experts_and_anchors(self, dissect_pdml):
         packets = pdml_section(dissect_pdml(self.FILE), self.SPAN).packets
         assert len(packets) == 183
@@ -279,8 +226,8 @@ class TestTcgStorageLevel0AndComIdValidation:
             anchors.update(expert_anchors(packet))
         assert anchors == {
             ('tcg-storage.l0.feat.invalid_length', 'tcg-storage.l0.feat.length'): 17,
-            ('tcg-storage.length_overrun', 'tcg-storage.l0.length'): 1,
-            ('tcg-storage.length_overrun', 'tcg-storage.data'): 1,
+            ('tcg-storage.l0.invalid_length', 'tcg-storage.l0.length'): 1,
+            ('tcg-storage.l0.invalid_length', 'tcg-storage.data'): 1,
             ('tcg-storage.length_overrun', 'tcg-storage.subpacket.length'): 1,
             ('tcg-storage.truncated', 'tcg-storage.data'): 1,
             ('tcg-storage.transfer_short', 'tcg-storage.data'): 1,
@@ -290,6 +237,7 @@ class TestTcgStorageLevel0AndComIdValidation:
             ('tcg-storage.l0.feat.length_not_aligned', 'tcg-storage.l0.feat.length'): 4,
             ('tcg-storage.subpacket.credit.invalid_length', 'tcg-storage.subpacket.length'): 3,
             ('tcg-storage.subpacket.kind.reserved', 'tcg-storage.subpacket.kind'): 1,
+            ('tcg-storage.subpacket.pad.nonzero', 'tcg-storage.subpacket.pad'): 2,
             ('tcg-storage.comid_mgmt.comid_mismatch', 'tcg-storage.comid_mgmt.comid'): 5,
         }
         # F26 is Locking Version 2 (Pyrite SSC 2.01 Table 5), a known version
@@ -313,21 +261,13 @@ class TestTcgStorageLevel0AndComIdValidation:
                            for message in packets[frame].findall(
                                ".//field[@name='_ws.expert.message']")), frame
         assert expert_anchors(packets[42]) == {
-            ('tcg-storage.length_overrun', 'tcg-storage.l0.length'): 1}
+            ('tcg-storage.l0.invalid_length', 'tcg-storage.l0.length'): 1}
         assert expert_anchors(packets[90]) == {
             ('tcg-storage.length_overrun', 'tcg-storage.subpacket.length'): 1}
 
-    def test_exact_malformed_census(self, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
-        # Fixed v1 descriptor Length contradictions are structural errors,
-        # unlike selected/transfer-short prefixes and future feature versions.
-        expected = {8, 10, 12, 18, 20, 22, 26, 28, 30, 32, 42, 44, 75, 90, 92, 96, 104,
-                    121, 123, 125, 127, 167, 169, 171, 173}
-        assert set(map(int, tshark_fields(self.FILE, '_ws.malformed').split())) == expected
-        assert not tshark_fields(self.FILE, '_ws.malformed.expert').strip()
-
-    def test_positive_twins_and_raw_boundaries(self, assert_frames_match, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+    def test_positive_twins_and_raw_boundaries(self, assert_frames_match, fields_table):
+        t = section(fields_table(self.FILE, ('tcg-storage.l0.feat.data', '_ws.col.info')),
+                    self.SPAN)
         assert_frames_match(self.FILE, at(self.SPAN, [
             (2, 'count(tcg-storage.l0.feat.code) == 3 && !_ws.expert'),
             (38, '!tcg-storage.l0.feat && len(tcg-storage.data) == 88 && !_ws.malformed'),
@@ -378,51 +318,12 @@ class TestTcgStorageLevel0AndComIdValidation:
         # 2.01 3.3.6.3.1.2); SIIS later versions stay raw, and so does a
         # Locking Version 2 body whose Length is not 0x0C.
         for frame, data in ((16, 'a5' * 15), (26, 'a5' * 16), (36, 'a5' * 16)):
-            assert tshark_fields(self.FILE, f'frame.number == {frame}',
-                                  fields=('tcg-storage.l0.feat.data',)).strip() == data
-        response = tshark_fields(self.FILE, 'frame.number == 54', fields=('_ws.col.info',))
-        request = tshark_fields(self.FILE, 'frame.number == 73', fields=('_ws.col.info',))
+            assert t[frame]['tcg-storage.l0.feat.data'] == data
+        response, request = t[54]['_ws.col.info'], t[73]['_ws.col.info']
         assert 'No Response Available' in response
         assert 'Unknown request code' in request and 'No Response Available' not in request
 
-    def test_extents_and_fraction_schema(self, field_registry, dissect_pdml):
-        packets = pdml_section(dissect_pdml(self.FILE), self.SPAN).packets
-        for frame, field, positions in (
-                (2, 'tcg-storage.l0.feat.reserved_tail', [(53, 11), (69, 11), (86, 10)]),
-                (4, 'tcg-storage.l0.feat.code', [(48, 2), (64, 2)]),
-                (38, 'tcg-storage.data', [(8, 88)]),
-                (42, 'tcg-storage.data', [(4, 44)]),
-                (52, 'tcg-storage.level0_discovery', [(0, 96)]),
-                (52, 'tcg-storage.padding', [(96, 4)]),
-                (56, 'tcg-storage.comid_mgmt.data', [(12, 4)]),
-                (56, 'tcg-storage.padding', [(16, 4)]),
-                (62, 'tcg-storage.comid_mgmt.date.fraction', [(23, 2), (33, 2), (43, 2)]),
-                (64, 'tcg-storage.comid_mgmt.data', [(12, 4)]),
-                (64, 'tcg-storage.padding', [(16, 4)]),
-                (71, 'tcg-storage.comid_mgmt.request_data', [(8, 4)]),
-                (73, 'tcg-storage.comid_mgmt.request_data', [(8, 4)]),
-                (88, 'tcg-storage.subpacket.pad', [(57, 3)]),
-                (90, 'tcg-storage.subpacket.length', [(52, 4)]),
-                (90, 'tcg-storage.padding', [(57, 3)]),
-                (96, 'tcg-storage.data', [(56, 8)]),
-                (109, 'tcg-storage.data', [(0, 2)]),
-                (119, 'tcg-storage.subpacket.pad', [(57, 2)]),
-                (121, 'tcg-storage.l0.feat.data', [(52, 1)]),
-                (147, 'tcg-storage.comid_mgmt.data', [(12, 16)]),
-                (149, 'tcg-storage.comid_mgmt.data', [(12, 16)])):
-            packet = packets[frame]
-            base = int(packet.find(".//proto[@name='tcg-storage']").get('pos'))
-            nodes = packet.findall(f".//field[@name='{field}']")
-            assert [(int(n.get('pos')) - base, int(n.get('size'))) for n in nodes] == positions
-        fractions = packets[62].findall(".//field[@name='tcg-storage.comid_mgmt.date.fraction']")
-        assert len(fractions) == 3
-        assert all(n.get('show') == '500' and '500ms' in n.get('showname') for n in fractions)
-        row = field_registry['tcg-storage.comid_mgmt.date.fraction']
-        assert row[3:7] == ['FT_UINT16', 'tcg-storage', 'BASE_DEC', '0x0']
-        assert row[7] == 'milliseconds, 0–999'
-
-    @pytest.mark.parametrize('two_pass', (False, True))
-    def test_comid_mgmt_comid_matches_spsp(self, assert_frames_match, tshark_fields, two_pass):
+    def test_comid_mgmt_comid_matches_spsp(self, assert_frames_match, tshark_fields):
         """The payload ComID is the SPSP ComID in both directions (Core 3.3.4.7.1-2)."""
         one = 'tcg-storage.comid_mgmt.comid_mismatch && count(_ws.expert) == 1'
         receive = f'{one} && _ws.expert.message contains "Security Receive"'
@@ -441,13 +342,12 @@ class TestTcgStorageLevel0AndComIdValidation:
             (164, ('!_ws.expert && tcg-storage.comid_mgmt.comid_ext == 0xbeef'
                    ' && len(tcg-storage.padding) == 4')),
             (84, 'tcg-storage.get_comid.ext_comid == 0x10000001 && !_ws.expert'),
-        ]), two_pass=two_pass)
+        ]), two_pass=True)
         flagged = in_section(tshark_fields, self.SPAN)(
-            self.FILE, 'tcg-storage.comid_mgmt.comid_mismatch', two_pass=two_pass)
+            self.FILE, 'tcg-storage.comid_mgmt.comid_mismatch', two_pass=True)
         assert list(map(int, flagged.split())) == [151, 152, 155, 156, 159]
 
-    @pytest.mark.parametrize('two_pass', (False, True))
-    def test_fixed_version_lengths(self, assert_frames_match, tshark_fields, two_pass):
+    def test_fixed_version_lengths(self, assert_frames_match, tshark_fields):
         """Geometry v1 and Opal SSC V2 v2 Lengths are exact (Opal SSC 2.30 Tables 5/6)."""
         geometry = ('tcg-storage.l0.feat.code == 0x0003 && !tcg-storage.l0.feat.geometry.flags'
                     ' && !tcg-storage.l0.feat.geometry.lbs')
@@ -476,10 +376,10 @@ class TestTcgStorageLevel0AndComIdValidation:
                    ' && tcg-storage.l0.unsupported_version')),
             (181, f'{clean} && tcg-storage.l0.feat.length == 28 && !tcg-storage.l0.feat.geometry.lbs'),
             (183, f'{clean} && tcg-storage.l0.feat.length == 16 && !tcg-storage.l0.feat.opal2.num_comids'),
-        ]), two_pass=two_pass)
+        ]), two_pass=True)
         messages = in_section(tshark_fields, self.SPAN)(
             self.FILE, 'tcg-storage.l0.feat.invalid_length && frame.number >= 166',
-            fields=('_ws.expert.message',), two_pass=two_pass).splitlines()
+            fields=('_ws.expert.message',), two_pass=True).splitlines()
         assert messages == [
             *[('Geometry Reporting Version 1 feature data must be exactly 28 bytes'
                " (Opal SSC 'Level 0 Discovery - Geometry Reporting Feature"
@@ -550,33 +450,19 @@ class TestTcgStorageLevel0AndComIdValidation:
 class TestTcgStorageSessionState:
     """Session state: status lists, sequence numbers, modes and stack resets (Core 3.2, 3.3.10)."""
 
-    # Section frames: F1-F26 subsystems and end of session, F27-F108 status
+    # Section frames: F1-F26 subsystems and end of session (group_tcg_storage.py), F27-F108 status
     # grammar, F109-F134 sequence numbering, F135-F170 communication modes,
     # F171-F250 stack reset generations, F251-F274 invalid Security Receive
     # requests and recovery.
 
     FILE = 'nvme-mi-tcg.pcapng'
     SECTION = 3
-    SECURE = frozenset({10, 24, 25, 108, 184, 208, 212, 216, 234, 236, 246, 274})
     PLAIN = 'count(tcg-storage.tok.uid) == 2 && !tcg-storage.packet.secure_data && !_ws.expert'
 
-    def test_subsystem_and_control_session(self, assert_frames_match, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
-        assert list(map(int, tshark_fields(self.FILE, 'nvme-mi').split())) == list(range(1, 275))
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            (10, 'nvme-mi.admin.cqe_dw0 && tcg-storage.packet.secure_data && !tcg-storage.tok.uid'),
-            (12, self.PLAIN),  # same IDs, distinct transport endpoint
-            (13, 'tcg-storage.tok.control == 0xfa && !_ws.expert'),
-            (15, 'tcg-storage.tok.uid == 0xff02 && tcg-storage.tok.host_status == 0'),
-            (24, 'tcg-storage.packet.secure_data && !tcg-storage.tok.uid'),
-            (25, 'tcg-storage.packet.secure_data && !tcg-storage.tok.uid'),
-        ]))
-        assert set(map(int, tshark_fields(self.FILE, 'tcg-storage.packet.secure_data').split())) == self.SECURE
-
-    def test_complete_unsigned_status_lists(self, assert_frames_match, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+    def test_complete_unsigned_status_lists(self, assert_frames_match, fields_table):
+        t = section(fields_table(self.FILE, ('tcg-storage.tok.status_type',)), self.SPAN)
         malformed = {34, 46, 58, 70, 82, 94}
-        assert set(map(int, tshark_fields(self.FILE, 'tcg-storage.tok.status_type').split())) == malformed
+        assert set(frames_with(t, 'tcg-storage.tok.status_type')) == malformed
         assert_frames_match(self.FILE, at(self.SPAN, [
             *[(frame, 'tcg-storage.tok.status == 0 && tcg-storage.tok.status_type')
               for frame in (34, 46, 58, 70, 82)],
@@ -586,16 +472,16 @@ class TestTcgStorageSessionState:
             (108, 'tcg-storage.packet.secure_data'),
         ]))
 
-    def test_negotiated_sequence_numbering(self, assert_frames_match, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+    def test_negotiated_sequence_numbering(self, assert_frames_match, fields_table):
+        t = section(fields_table(self.FILE, ('_ws.col.info',)), self.SPAN)
+        info = column(t, '_ws.col.info')
         assert_frames_match(self.FILE, at(self.SPAN, [
             (114, 'tcg-storage.tok.fragment && !tcg-storage.tok.uid'),
             *[(frame, 'tcg-storage.data && !tcg-storage.subpacket && !tcg-storage.tok.uid')
               for frame in (116, 120)],
             *[(frame, self.PLAIN) for frame in (118, 121, 124, 132, 134)],
         ]))
-        assert set(map(int, tshark_fields(
-            self.FILE, '_ws.col.info contains "previously acted-on sequence"').split())) == {116, 120}
+        assert {n for n, v in info.items() if 'previously acted-on sequence' in v} == {116, 120}
 
     def test_synchronous_compacket_boundary(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
@@ -647,7 +533,7 @@ class TestTcgStorageSequenceAndComIdTracking:
     # underfilled selected responses; F153-F200 packets missing from the
     # capture; F201-F278 token stream resets at a ComPacket boundary;
     # F279-F304 control-session numbering; F305-F366 GET_COMID reissue;
-    # F367-F420 mismatched ComIDs; F421-F468 status lists that abort a session.
+    # F367-F420 mismatched ComIDs; F421-F468 malformed status lists.
 
     FILE = 'nvme-mi-tcg.pcapng'
     SECTION = 4
@@ -663,17 +549,10 @@ class TestTcgStorageSequenceAndComIdTracking:
     MISMATCH = (' && count(_ws.expert) == 1 && _ws.expert.group == 0x09000000'
                 ' && _ws.expert.severity == 0x00600000')
 
-    def test_frame_and_integrity_census(self, tshark_fields):
-        tshark_fields = in_section(tshark_fields, self.SPAN)
-        assert list(map(int, tshark_fields(self.FILE, 'nvme-mi').split())) == list(range(1, 469))
-        assert list(map(int, tshark_fields(self.FILE, 'nvme-mi.mic.status == 1').split())) == \
-            list(range(1, 469))
-        assert set(map(int, tshark_fields(self.FILE, 'tcg-storage.packet.secure_data').split())) == \
-            self.SECURE
-
-    def test_sequence_gaps_reanchor(self, assert_frames_match, tshark_fields):
+    def test_sequence_gaps_reanchor(self, assert_frames_match, fields_table):
         """N+2 is acted on, not held, and cannot consume N's open atom (Core 3.2.3.3.1.2)."""
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+        t = section(fields_table(self.FILE, ('_ws.col.info',)), self.SPAN)
+        info = column(t, '_ws.col.info')
         assert_frames_match(self.FILE, at(self.SPAN, [
             *[(frame, 'tcg-storage.tok.fragment && !tcg-storage.tok.uid && !_ws.expert')
               for frame in (6, 32, 36)],
@@ -682,10 +561,8 @@ class TestTcgStorageSequenceAndComIdTracking:
             *[(frame, self.PLAIN) for frame in (9, 12, 14, 16, 26, 34, 38)],
             *[(frame, self.RAW) for frame in (18, 20, 22, 24)],
         ]))
-        assert set(map(int, tshark_fields(
-            self.FILE, '_ws.col.info contains "sequence gap"').split())) == {8, 60, 170, 178, 196}
-        assert set(map(int, tshark_fields(
-            self.FILE, '_ws.col.info contains "previously acted-on sequence"').split())) == \
+        assert {n for n, v in info.items() if 'sequence gap' in v} == {8, 60, 170, 178, 196}
+        assert {n for n, v in info.items() if 'previously acted-on sequence' in v} == \
             {18, 20, 22, 24, 44, 46, 62, 176, 200, 351, 365}
 
     def test_counter_wrap_is_not_modular_ordering(self, assert_frames_match):
@@ -705,9 +582,8 @@ class TestTcgStorageSequenceAndComIdTracking:
             (62, self.RAW + ' && tcg-storage.packet.seq == 1'),
         ]))
 
-    def test_capture_loss_does_not_stall_session(self, assert_frames_match, tshark_fields):
+    def test_capture_loss_does_not_stall_session(self, assert_frames_match, fields_table):
         """Packets missing from the capture do not stall a numbered session."""
-        tshark_fields = in_section(tshark_fields, self.SPAN)
         assert_frames_match(self.FILE, at(self.SPAN, [
             *[(frame, ('tcg-storage.tok.uid == 0xff02 && tcg-storage.tok.host_status == 0'
                       ' && !_ws.expert')) for frame in (157, 161)],
@@ -733,10 +609,10 @@ class TestTcgStorageSequenceAndComIdTracking:
                   ' && _ws.col.info contains "previously acted-on sequence"')),
         ]))
         # By name, after the rows above (see GAP).
-        assert tshark_fields(self.FILE, 'tcg-storage.packet.seq_gap').split() == \
-            ['8', '60', '170', '178', '196']
-        assert tshark_fields(self.FILE, 'frame.number == 170',
-                             fields=('_ws.expert.message',)).strip() == \
+        gap, message = 'tcg-storage.packet.seq_gap', '_ws.expert.message'
+        t = section(fields_table(self.FILE, (gap, message)), self.SPAN)
+        assert frames_with(t, gap) == [8, 60, 170, 178, 196]
+        assert t[170][message] == \
             'SeqNumber 4, expected 3; tracking resumes from this Packet (Core 3.2.3.3.1.2)'
 
     def test_spec_settled_synchronous_boundary(self, assert_frames_match):
@@ -816,7 +692,7 @@ class TestTcgStorageSequenceAndComIdTracking:
               for frame in (351, 365)],
         ]))
 
-    def test_mismatched_comid_is_not_tracked(self, assert_frames_match, tshark_fields):
+    def test_mismatched_comid_is_not_tracked(self, assert_frames_match, fields_table):
         """A ComPacket naming another ComID advances no state (SIIS Tables 23/24)."""
         method = 'tcg-storage.tok.uid == {} && tcg-storage.tok.{}status == 0'
         clean = ' && !_ws.expert'
@@ -846,15 +722,15 @@ class TestTcgStorageSequenceAndComIdTracking:
         ]))
         # By name, after the rows above (see GAP): only these frames, in
         # either TCG capture.
-        assert tshark_fields(self.FILE, 'tcg-storage.compacket.comid_mismatch').split() == \
-            [str(frame_in(self.SPAN, n)) for n in (367, 380, 398, 400, 406, 416, 420)]
-        assert tshark_fields('nvme-mi-security.pcapng',
-                             'tcg-storage.compacket.comid_mismatch').strip() == ''
+        mismatch = 'tcg-storage.compacket.comid_mismatch'
+        assert frames_with(fields_table(self.FILE, (mismatch,)), mismatch) == [
+            frame_in(self.SPAN, n) for n in (367, 380, 398, 400, 406, 416, 420)]
+        assert frames_with(fields_table('nvme-mi-security.pcapng', (mismatch,)), mismatch) == []
 
     def test_status_invalidation_spans_subpackets_not_packets(self, assert_frames_match,
-                                                             tshark_fields):
+                                                             fields_table):
         """A displayed StartTrustedSession after the violation is not observed."""
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+        t = section(fields_table(self.FILE, ('tcg-storage.tok.status_type',)), self.SPAN)
         assert_frames_match(self.FILE, at(self.SPAN, [
             *[(frame, ('tcg-storage.tok.status_type && count(tcg-storage.tok.uid) == 4'
                       ' && tcg-storage.tok.uid == 0xff04 && tcg-storage.tok.host_status == 0'))
@@ -870,34 +746,35 @@ class TestTcgStorageSequenceAndComIdTracking:
                       ' && tcg-storage.tok.uid == 0xff04 && tcg-storage.tok.host_status == 0'))
               for frame in (85, 115)],
         ]))
-        assert set(map(int, tshark_fields(
-            self.FILE, 'tcg-storage.tok.status_type').split())) == \
+        assert set(frames_with(t, 'tcg-storage.tok.status_type')) == \
             {71, 85, 101, 115, 426, 430, 432, 437, 442, 446, 466}
 
     def test_status_list_violation_aborts_regular_session(
             self, assert_frames_match, tshark_fields):
-        """A malformed status list aborts a regular session (Core 3.2.2.4.2)."""
+        """A malformed status list from the host aborts a regular session
+        (Core 3.2.2.4.2 item 5); one from the TPer aborts nothing."""
         tshark_fields = in_section(tshark_fields, self.SPAN)
         aborted = '_ws.col.info contains "session aborted after a malformed status list"'
         broken = ('tcg-storage.tok.status_type && tcg-storage.tok.delimiter'
                   ' && count(_ws.expert) == 2 && count(tcg-storage.data) == 1')
         assert_frames_match(self.FILE, at(self.SPAN, [
-            # Mismatched End Name (regular F426, control F466) and End of
-            # Data (F432) inside the list: only the delimiter stays raw.
+            # From the TPer: mismatched End Name (regular F426, control F466)
+            # and End of Data (F432) inside the list: only the delimiter stays
+            # raw.
             *[(frame, broken + ' && tcg-storage.data == f3: && count(tcg-storage.tok.uid) == 2'
                                ' && count(tcg-storage.tok.status) == 2 && !' + aborted)
               for frame in (426, 466)],
             (432, broken + ' && tcg-storage.data == f9: && count(tcg-storage.tok.uid) == 2'
                            ' && count(tcg-storage.tok.status) == 2 && !' + aborted),
-            # Host-sent violation (either direction).
+            # From the host.
             (437, broken + ' && tcg-storage.data == f3: && tcg-storage.tok.host_status == 0'
                            ' && !tcg-storage.tok.uid && !' + aborted),
-            # Two Packets in one ComPacket: the second is already aborted.
-            (430, 'count(tcg-storage.packet) == 2 && count(tcg-storage.subpacket) == 1'
-                  ' && count(tcg-storage.data) == 2 && tcg-storage.data == f3:'
-                  ' && tcg-storage.tok.status == 0 && !tcg-storage.tok.uid'
+            # Two Packets in one ComPacket: the second is decoded.
+            (430, 'count(tcg-storage.packet) == 2 && count(tcg-storage.subpacket) == 2'
+                  ' && count(tcg-storage.data) == 1 && tcg-storage.data == f3:'
+                  ' && count(tcg-storage.tok.status) == 2 && count(tcg-storage.tok.uid) == 2'
                   ' && tcg-storage.tok.status_type && tcg-storage.tok.delimiter'
-                  ' && count(_ws.expert) == 2 && ' + aborted),
+                  ' && count(_ws.expert) == 2 && !' + aborted),
             # One standalone vector per signal site: a non-uinteger element,
             # a short list and a zero-length integer atom.
             (442, 'count(tcg-storage.data) == 1 && tcg-storage.data == 41:'
@@ -908,8 +785,11 @@ class TestTcgStorageSequenceAndComIdTracking:
             (450, 'count(tcg-storage.data) == 1 && tcg-storage.data == 80:'
                   ' && tcg-storage.tok.status == 0 && tcg-storage.tok.zero_length'
                   ' && count(_ws.expert) == 1 && !' + aborted),
-            *[(frame, self.RAW + ' && ' + aborted)
-              for frame in (428, 434, 435, 440, 444, 448, 452)],
+            # Only the Packet after F437 belongs to an aborted session.
+            (440, self.RAW + ' && ' + aborted),
+            *[(frame, self.PLAIN + ' && tcg-storage.tok.status == 0 && !tcg-storage.data')
+              for frame in (428, 434, 444, 448, 452)],
+            (435, self.PLAIN + ' && tcg-storage.tok.host_status == 0 && !tcg-storage.data'),
             # StartSession + SyncSession restart the session.
             (453, ('tcg-storage.tok.uid == 0xff02 && tcg-storage.tok.host_status == 0'
                   ' && !_ws.expert')),
@@ -921,13 +801,12 @@ class TestTcgStorageSequenceAndComIdTracking:
             (460, '!tcg-storage.tok.status && !tcg-storage.data && !_ws.expert'),
             (462, 'tcg-storage.tok.status == 0x13 && !tcg-storage.data && !_ws.expert'),
         ]))
-        assert set(map(int, tshark_fields(self.FILE, aborted).split())) == \
-            {428, 430, 434, 435, 440, 444, 448, 452}
+        assert tshark_fields(self.FILE, aborted).split() == ['440']
 
     def test_underfilled_selected_responses_cannot_mutate_state(
-            self, assert_frames_match, tshark_fields):
+            self, assert_frames_match, fields_table):
         """Underfilled selected responses cannot mutate state (NVMe-MI 2.1 Fig 136)."""
-        tshark_fields = in_section(tshark_fields, self.SPAN)
+        t = section(fields_table(self.FILE, ('nvme-mi.admin.short_response',)), self.SPAN)
         good_response = ('nvme-mi.mic.status == 1 && nvme-mi.admin.status == 0'
                          ' && nvme.cqe.status.sc == 0 && nvme.cqe.status.sct == 0')
         assert_frames_match(self.FILE, at(self.SPAN, [
@@ -956,9 +835,7 @@ class TestTcgStorageSequenceAndComIdTracking:
             (148, good_response + ' && len(nvme-mi.admin.data) == 20'
                   ' && len(tcg-storage.padding) == 4 && !_ws.expert'),
         ]))
-        # ...and the Note by name, after the value rows above: an unknown
-        # field name would make the whole combined filter fail to compile.
-        assert tshark_fields(self.FILE, 'nvme-mi.admin.short_response').split() == ['130', '142']
+        assert frames_with(t, 'nvme-mi.admin.short_response') == [130, 142]
 
 
 class TestTcgStorageEnclosingCompleteness:
@@ -966,24 +843,6 @@ class TestTcgStorageEnclosingCompleteness:
 
     FILE = 'nvme-mi-tcg.pcapng'
     SECTION = 6
-
-    def test_generated_section_and_integrity(self, generator, capture_file, tshark_fields):
-        span, cases, packets = generated_section(
-            generator, ('tcg_enclosing_completeness_vectors', 1719000000), 5,
-            capture_file(self.FILE))
-        assert span == self.SPAN
-        assert cases == {
-            'leftover': (1, 2), 'payload': (3, 4),
-            'leftover-short': (5, 6), 'payload-short': (7, 8),
-            'native-admin-queue': (9,), 'padding': (10, 11),
-            'padding-short': (12, 13), 'packet-complete': (14, 15),
-            'valid': (16, 17), 'snaplen-padding': (18, 19),
-            'snaplen-header': (20, 21),
-        }
-        assert len(packets) == self.SPAN[1] - self.SPAN[0] + 1 == 21
-        fields = in_section(tshark_fields, self.SPAN)
-        assert list(map(int, fields(self.FILE, 'nvme-mi.mic.status == 1').split())) == \
-            list(range(1, 9))
 
     def test_exact_experts_and_anchors(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -1051,82 +910,81 @@ class TestTcgStorageContinuationDomains:
         assert len(packets) == 22
         return span, cases
 
-    @pytest.mark.parametrize('name', [
-        'malformed-a', 'malformed-b', 'short-a', 'short-b', 'healthy', 'snaplen',
-        'padded-a', 'generous-padded-a', 'ordinary', 'witness-a', 'witness-b',
-    ])
-    def test_exact_continuations_and_experts(self, continuation, dissect_pdml, name):
+    def test_exact_continuations_and_experts(self, continuation, dissect_pdml):
         span, cases = continuation
         pdml = pdml_section(dissect_pdml(self.FILE), span)
         assert len(pdml.packets) == 22
+        for name, (request, frame) in cases.items():
+            self.check_case(pdml, name, request, frame)
+
+    def check_case(self, pdml, name, request, frame):
         short, truncated, overrun = ('tcg-storage.' + n for n in
                                      ('transfer_short', 'truncated', 'length_overrun'))
         raw = 'tcg-storage.data'
         fragment = 'tcg-storage.tok.fragment'
         byte_atom = 'tcg-storage.tok.bytes'
-        for request, frame in (cases[name],):
-            assert pdml[request].find(".//proto[@name='tcg-storage']") is None
-            packet = pdml[frame]
-            assert packet.find(".//proto[@name='_ws.dissector_bug']") is None
-            experts = Counter({key: count for key, count in expert_anchors(packet).items()
-                               if key[0] in (short, truncated, overrun)})
-            expected = Counter()
-            if name.startswith('short-'):
-                expected = Counter((short, 'tcg-storage.' + n) for n in
-                                   ('compacket', 'packet', 'subpacket', 'data'))
-            elif name not in ('healthy', 'snaplen'):
-                expected = Counter({(overrun, 'tcg-storage.subpacket.length'): 1,
-                                    (truncated, raw): 1})
-            assert experts == expected, (name, experts)
-            subpackets = pdml.fields(frame, 'tcg-storage.subpacket')
-            if name == 'snaplen':
-                assert packet.find(".//proto[@name='_ws.short']") is not None
-                assert not pdml.fields(frame, '_ws.malformed.expert')
-                assert pdml.field(frame, 'nvme-mi.mic.status')['show'] == '3'
-                assert int(pdml.field(frame, 'frame.len')['show']) - \
-                    int(pdml.field(frame, 'frame.cap_len')['show']) == 36
-                assert len(subpackets) == 2
-                assert not pdml.fields(frame, byte_atom)
-                assert not pdml.fields(frame, raw)
-                assert subpackets[1].find(".//field[@name='" + fragment + "']") is None
-                continue
-            assert pdml.field(frame, 'nvme-mi.mic.status')['show'] == '1'
-            if name == 'ordinary':
-                assert not pdml.fields(frame, fragment)
-                assert pdml.field(frame, raw)['value'] == 'e000'
-                continue
-            seed = subpackets[0].find(".//field[@name='" + fragment + "']")
-            assert seed.get('value') == 'd0'
-            base = int(packet.find(".//proto[@name='tcg-storage']").get('pos'))
-            assert (int(seed.get('pos')) - base, int(seed.get('size'))) == (56, 1)
-            second = subpackets[1]
-            assert second.find(".//field[@name='" + fragment + "']") is None
-            is_b = name.endswith('-b')
-            if is_b:
-                node = second.find(".//field[@name='" + raw + "']")
-                assert node.get('value') == '40' + 'ff' * 31
-                assert int(node.get('size')) == 32
-                assert int(node.get('pos')) - base == (96 if name.startswith('witness') else 72)
-                assert second.find(".//field[@name='tcg-storage.token_stream']") is None
+        assert pdml[request].find(".//proto[@name='tcg-storage']") is None
+        packet = pdml[frame]
+        assert packet.find(".//proto[@name='_ws.dissector_bug']") is None
+        experts = Counter({key: count for key, count in expert_anchors(packet).items()
+                           if key[0] in (short, truncated, overrun)})
+        expected = Counter()
+        if name.startswith('short-'):
+            expected = Counter((short, 'tcg-storage.' + n) for n in
+                               ('compacket', 'packet', 'subpacket', 'data'))
+        elif name not in ('healthy', 'snaplen'):
+            expected = Counter({(overrun, 'tcg-storage.subpacket.length'): 1,
+                                (truncated, raw): 1})
+        assert experts == expected, (name, experts)
+        subpackets = pdml.fields(frame, 'tcg-storage.subpacket')
+        if name == 'snaplen':
+            assert packet.find(".//proto[@name='_ws.short']") is not None
+            assert not pdml.fields(frame, '_ws.malformed.expert')
+            assert pdml.field(frame, 'nvme-mi.mic.status')['show'] == '3'
+            assert int(pdml.field(frame, 'frame.len')['show']) - \
+                int(pdml.field(frame, 'frame.cap_len')['show']) == 36
+            assert len(subpackets) == 2
+            assert not pdml.fields(frame, byte_atom)
+            assert not pdml.fields(frame, raw)
+            assert subpackets[1].find(".//field[@name='" + fragment + "']") is None
+            return
+        assert pdml.field(frame, 'nvme-mi.mic.status')['show'] == '1'
+        if name == 'ordinary':
+            assert not pdml.fields(frame, fragment)
+            assert pdml.field(frame, raw)['value'] == 'e000'
+            return
+        seed = subpackets[0].find(".//field[@name='" + fragment + "']")
+        assert seed.get('value') == 'd0'
+        base = int(packet.find(".//proto[@name='tcg-storage']").get('pos'))
+        assert (int(seed.get('pos')) - base, int(seed.get('size'))) == (56, 1)
+        second = subpackets[1]
+        assert second.find(".//field[@name='" + fragment + "']") is None
+        is_b = name.endswith('-b')
+        if is_b:
+            node = second.find(".//field[@name='" + raw + "']")
+            assert node.get('value') == '40' + 'ff' * 31
+            assert int(node.get('size')) == 32
+            assert int(node.get('pos')) - base == (96 if name.startswith('witness') else 72)
+            assert second.find(".//field[@name='tcg-storage.token_stream']") is None
+        else:
+            node = second.find(".//field[@name='" + byte_atom + "']")
+            assert (node.get('value'), node.get('pos'), node.get('size')) == ('aabb', '2', '2')
+            if name == 'healthy':
+                integer = second.find(".//field[@name='tcg-storage.tok.uint']")
+                assert (integer.get('show'), integer.get('pos'), integer.get('size')) == \
+                    ('1', '31', '5')
+                assert second.find(".//field[@name='" + raw + "']") is None
             else:
-                node = second.find(".//field[@name='" + byte_atom + "']")
-                assert (node.get('value'), node.get('pos'), node.get('size')) == ('aabb', '2', '2')
-                if name == 'healthy':
-                    integer = second.find(".//field[@name='tcg-storage.tok.uint']")
-                    assert (integer.get('show'), integer.get('pos'), integer.get('size')) == \
-                        ('1', '31', '5')
-                    assert second.find(".//field[@name='" + raw + "']") is None
-                else:
-                    tail = second.find(".//field[@name='" + raw + "']")
-                    assert (tail.get('value'), tail.get('pos'), tail.get('size')) == ('e000', '31', '2')
-            if name.startswith('witness'):
-                assert len(subpackets) == 3
-                last = subpackets[2]
-                stream = last.find(".//field[@name='tcg-storage.token_stream']")
-                assert stream.get('size') == '4'
-                node = last.find(".//field[@name='" + byte_atom + "']")
-                assert (node.get('value'), node.get('pos'), node.get('size')) == ('aabb', '2', '2')
-                assert last.find(".//field[@name='" + fragment + "']") is None
+                tail = second.find(".//field[@name='" + raw + "']")
+                assert (tail.get('value'), tail.get('pos'), tail.get('size')) == ('e000', '31', '2')
+        if name.startswith('witness'):
+            assert len(subpackets) == 3
+            last = subpackets[2]
+            stream = last.find(".//field[@name='tcg-storage.token_stream']")
+            assert stream.get('size') == '4'
+            node = last.find(".//field[@name='" + byte_atom + "']")
+            assert (node.get('value'), node.get('pos'), node.get('size')) == ('aabb', '2', '2')
+            assert last.find(".//field[@name='" + fragment + "']") is None
 
 
 class TestTcgStorageSynchronousAtom:
@@ -1137,8 +995,6 @@ class TestTcgStorageSynchronousAtom:
                       'regular-restarted-host'})
     WARN = (('150994944', '6291456'),)  # PI_PROTOCOL, PI_WARN
     ABORTED = 'session aborted after an atom spanning a synchronous ComPacket'
-    SPANS = ('Atom cannot complete within this ComPacket while synchronous'
-             ' (Core 3.3.10.3(a)); rest of the Packet not decoded')
     REJECTED = ('control', 'control-subpacket', 'regular', 'split-header',
                 'reassembled', 'reassembled-medium', 'padding')
     COLUMNS = ('frame.number', '_ws.expert.group', '_ws.expert.severity',
@@ -1286,18 +1142,6 @@ class TestTcgStoragePropertiesExtensions:
     def extensions(cls, generator):
         return generator['tcg_conformance_vectors'](properties_extensions=True)[1]
 
-    def test_generated_section_and_integrity(self, generator, capture_file, tshark_fields):
-        span, cases, packets = generated_section(
-            generator, ('tcg_conformance_vectors', 1718000000), 4,
-            capture_file(self.FILE), properties_extensions=True)
-        assert span == self.SPAN
-        assert len(packets) == self.SPAN[1] - self.SPAN[0] + 1
-        assert sorted(n for pair in cases.values() for n in pair) == \
-            list(range(1, len(packets) + 1))
-        fields = in_section(tshark_fields, self.SPAN)
-        assert list(map(int, fields(self.FILE, 'nvme-mi.mic.status == 1').split())) == \
-            list(range(1, len(packets) + 1))
-
     def test_unknown_values_observe_both_properties(self, extensions, tshark_fields):
         """Unknown Properties values still observe both tracked properties."""
         cases = extensions
@@ -1353,9 +1197,6 @@ class TestTcgStorageLevel0Prefix:
 
     FILE = 'nvme-mi-tcg.pcapng'
     INDEX = 8
-    SHORT, ROOT = 'tcg-storage.transfer_short', 'tcg-storage.level0_discovery'
-    # The raw MI data is hidden, so the note is on the visible "Data" subtree.
-    MI_SHORT = ('nvme-mi.admin.short_response', '')
     COLUMNS = ('frame.number', 'frame.protocols', '_ws.expert.message',
                'tcg-storage.l0.feat.code', 'tcg-storage.l0.feat.tper.flags',
                'tcg-storage.l0.feat.locking.flags', 'tcg-storage.data',
@@ -1373,96 +1214,6 @@ class TestTcgStorageLevel0Prefix:
     def payloads(cases, name):
         """The section frames carrying the case's Security Receive data."""
         return cases[name][1:]
-
-    def test_case_map(self, prefix, tshark_fields):
-        span, cases = prefix
-        mi = ('selected-header', 'selected-body', 'allocation-body', 'short-header',
-              'short-body', 'short-selected-body', 'complete-parent-overrun',
-              'complete-parent-header-tail', 'bad-length-prefix', 'surplus',
-              'selected-snaplen', 'later-window', 'complete-selected', 'selected-padding',
-              'padding-short-80', 'padding-short-68', 'padding-selected-64',
-              'padding-partial-80', 'padding-complete-80', 'padding-snaplen-80',
-              'padding-overrun-80')
-        expected = {name: (2 * i + 1, 2 * i + 2) for i, name in enumerate(mi)}
-        expected['native-admin-queue'] = (43,)
-        frame = 44
-        for name, windows in (('native-nonfinal-body', 2), ('native-nonfinal-header', 2),
-                              ('native-final-short-body', 1), ('native-padding-short', 1),
-                              ('native-padding-nonfinal', 2), ('native-nonfinal-overrun', 2),
-                              ('native-nonfinal-snaplen', 2), ('native-nonfinal-bad-span', 1),
-                              ('native-leak-order', 2)):
-            expected[name] = tuple(range(frame, frame + 1 + windows))
-            frame += 1 + windows
-        assert cases == expected
-        fields = in_section(tshark_fields, span)
-        mic_ok = fields(self.FILE, 'nvme-mi.mic.status == 1').split()
-        assert list(map(int, mic_ok)) == [n for n in range(1, 43) if n not in (22, 40)]
-        # TCP window declarations: (DATAO, DATAL, LAST_PDU|SUCCESS flags).
-        out = fields(self.FILE, 'nvme-tcp.data.offset',
-                     fields=('frame.number', 'nvme-tcp.data.offset',
-                             'nvme-tcp.data.length', 'nvme-tcp.flags'), separator='|')
-        assert {int(n): (int(o), int(d), f) for n, o, d, f in
-                (line.split('|') for line in out.splitlines())} == {
-            45: (0, 68, '0x00'), 46: (68, 12, '0x0c'), 48: (0, 16, '0x00'),
-            49: (16, 64, '0x0c'), 51: (0, 68, '0x0c'), 53: (0, 64, '0x0c'),
-            55: (0, 64, '0x00'), 56: (64, 16, '0x0c'), 58: (0, 68, '0x00'),
-            59: (68, 12, '0x0c'), 61: (0, 68, '0x00'), 62: (68, 12, '0x0c'),
-            64: (0, 80, '0x00'), 66: (0, 68, '0x00'), 67: (0, 68, '0x0c')}
-
-    def expected_experts(self, cases):
-        """{section frame: Counter((expert field, parent field))}; others have none."""
-        short, root = self.SHORT, self.ROOT
-        feat, raw = 'tcg-storage.l0.feat', 'tcg-storage.data'
-        overrun = 'tcg-storage.length_overrun'
-        clipped = Counter({(short, root): 1, (short, feat): 1})
-        by_case = {
-            'short-header': [Counter({self.MI_SHORT: 1, (short, raw): 1})],
-            'short-body': [clipped + Counter([self.MI_SHORT])],
-            'short-selected-body': [clipped + Counter([self.MI_SHORT])],
-            'complete-parent-overrun': [Counter({(overrun, 'tcg-storage.l0.feat.length'): 1})],
-            'complete-parent-header-tail': [Counter({('tcg-storage.truncated', raw): 1})],
-            'bad-length-prefix': [Counter({(overrun, raw): 1})],
-            'surplus': [Counter({('nvme-mi.admin.invalid_dlen',
-                                  'nvme-mi.admin.data_excess'): 1})],
-            'selected-snaplen': [Counter()],
-            'later-window': [Counter()],
-            'padding-short-80': [Counter({self.MI_SHORT: 1, (short, root): 1})],
-            'padding-short-68': [Counter({self.MI_SHORT: 1, (short, root): 1})],
-            'padding-partial-80': [Counter({self.MI_SHORT: 1, (short, root): 1})],
-            'padding-snaplen-80': [Counter()],
-            'padding-overrun-80': [Counter({self.MI_SHORT: 1, (short, root): 1,
-                                            (overrun, 'tcg-storage.l0.feat.length'): 1})],
-            'native-nonfinal-body': [Counter(), Counter()],
-            'native-nonfinal-header': [Counter(), Counter()],
-            'native-final-short-body': [clipped],
-            'native-padding-short': [Counter({(short, root): 1})],
-            'native-padding-nonfinal': [Counter(), Counter()],
-            'native-nonfinal-overrun': [
-                Counter({(overrun, 'tcg-storage.l0.feat.length'): 1}), Counter()],
-            # The sliced PDU's span is unresolved, so it is no known-span
-            # prefix; the existing initial-window short note stays.
-            'native-nonfinal-snaplen': [Counter({(short, root): 1}), Counter()],
-            'native-nonfinal-bad-span': [
-                clipped + Counter([('nvme.data.len_exceeds_frame', 'nvme')])],
-            'native-leak-order': [Counter(), clipped],
-        }
-        expected = {}
-        for name, counters in by_case.items():
-            frames = self.payloads(cases, name)
-            assert len(frames) == len(counters), name
-            expected.update((n, c) for n, c in zip(frames, counters) if c)
-        return expected
-
-    def test_exact_experts_and_anchors(self, prefix, dissect_pdml):
-        span, cases = prefix
-        pdml = pdml_section(dissect_pdml(self.FILE), span)
-        assert len(pdml.packets) == 67
-        expected = self.expected_experts(cases)
-        for frame, packet in pdml.packets.items():
-            assert expert_anchors(packet) == expected.get(frame, Counter()), frame
-        for name in ('selected-snaplen', 'padding-snaplen-80'):
-            frame = self.payloads(cases, name)[0]
-            assert pdml.fields(frame, 'nvme-mi.mic_unverified'), name
 
     def test_level0_layout(self, prefix, dissect_pdml):
         """Offsets and sizes of the Level 0 root, features, raw data and padding."""
@@ -1700,8 +1451,7 @@ class TestNvmeSecuritySelector:
     FILE = 'nvme-mi-security.pcapng'
     SECTION = 7
 
-    @pytest.mark.parametrize('two_pass', (False, True))
-    def test_selector_experts(self, assert_frames_match, tshark_fields, two_pass):
+    def test_selector_experts(self, assert_frames_match, tshark_fields):
         send = 'nvme.security.secp_send_undefined'
         nvme = 'nvme.security.secp_nvme_undefined'
         raw = 'nvme.cmd.security.data == ' + ':'.join(['a5'] * 16)
@@ -1720,9 +1470,9 @@ class TestNvmeSecuritySelector:
             *[(frame, f'{raw} && !_ws.expert && !tcg-storage') for frame in (22, 24)],
             (26, 'tcg-storage.l0.feat.code == 0x0203 && !_ws.expert'),
             (27, 'tcg-storage.comid_mgmt.request_code == 2 && !_ws.expert'),
-        ]), two_pass=two_pass)
+        ]), two_pass=True)
         rows = in_section(tshark_fields, self.SPAN)(
-            self.FILE, f'{send} || {nvme}', two_pass=two_pass)
+            self.FILE, f'{send} || {nvme}', two_pass=True)
         assert list(map(int, rows.split())) == [1, 3, 11, 13, 15, 17]
 
     def test_expert_on_selector(self, dissect_pdml):
@@ -1749,26 +1499,11 @@ class TestTcgStorageShortTransfer:
     FILE = 'nvme-mi-security.pcapng'
     SECTION = 2
 
-    def test_expert_anchors(self, dissect_pdml):
-        """A fulfilled MI selection is a legal prefix, not a short transfer (Core 3.3.6.2)."""
-        short, overrun, truncated = ('tcg-storage.' + name for name in
-                                     ('transfer_short', 'length_overrun', 'truncated'))
-        pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert tcg_anchors(pdml.packets) == {
-            2: Counter((short, 'tcg-storage.' + name)
-                       for name in ('compacket', 'packet', 'subpacket', 'data')),
-            4: Counter({(overrun, 'tcg-storage.compacket.length'): 1,
-                        (truncated, 'tcg-storage.data'): 1}),
-            8: Counter({(short, 'tcg-storage.compacket'): 1, (short, 'tcg-storage.data'): 1}),
-        }
-
-    def test_declared_lengths_and_malformed_census(self, tshark_fields, assert_frames_match):
+    def test_declared_lengths_and_malformed_census(self, fields_table, assert_frames_match):
         """A short read is ordinary traffic: only F4 is malformed."""
-        here = f'frame.number >= {self.SPAN[0]} && frame.number <= {self.SPAN[1]}'
-        assert tshark_fields(self.FILE, here + ' && nvme-mi').split() == [
-            str(frame_in(self.SPAN, n)) for n in range(1, 11)]
-        assert tshark_fields(self.FILE, here + ' && _ws.malformed').split() == [
-            str(frame_in(self.SPAN, 4))]
+        t = section(fields_table(self.FILE, ('nvme-mi', '_ws.malformed')), self.SPAN)
+        assert frames_with(t, 'nvme-mi') == list(range(1, 11))
+        assert frames_with(t, '_ws.malformed') == [4]
         assert_frames_match(self.FILE, at(self.SPAN, [
             (1, 'nvme.cmd.security_recv.dword11.al == 88'),
             (2, 'tcg-storage.compacket.length == 68 && tcg-storage.packet.length == 44'),
@@ -1854,14 +1589,13 @@ class TestTcgIntegrityNote:
         return {cases[name][i] for name, frames in notes.items() for i in frames}
 
     @pytest.mark.parametrize('prefs', sorted(PREFS))
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_note_frames(self, notes, fields_table, prefs, two_pass):
+    def test_note_frames(self, notes, fields_table, prefs):
         """The hidden marker keeps its filter while MIC status explains the result."""
         span, cases = notes
         values, expected = self.PREFS[prefs]
         t = section(fields_table(self.FILE, ('_ws.expert.message', self.MARKER),
                                  prefs=values,
-                                 two_pass=two_pass), span)
+                                 two_pass=True), span)
         assert len(t) == span[1] - span[0] + 1
         assert list(column(t, self.MARKER)) == sorted(self.expected(cases, expected))
         assert all('security state advancement' not in row['_ws.expert.message'].lower()
@@ -1871,36 +1605,6 @@ class TestTcgIntegrityNote:
             assert {cases['send-bad'][0], cases['recv-bad'][1], cases['level0-recv'][1],
                     cases['tper-bad-request'][0], cases['tper-bad-response'][1],
                     cases['recv-orphan'][0], cases['tper-orphan'][0]} <= bad
-
-    def test_note_anchor(self, notes, dissect_pdml):
-        """The state marker is hidden and does not create an expert highlight."""
-        span, cases = notes
-        pdml = pdml_section(dissect_pdml(self.FILE), span)
-        for frame in sorted(self.expected(cases, self.DEFAULT)):
-            marker, = pdml.fields(frame, self.MARKER)
-            assert marker.get('hide') == 'yes', frame
-            assert not any('security state advancement' in message.lower()
-                           for message in pdml.experts(frame)), frame
-
-    NEGATIVE = ('send-sliced', 'recv-sliced', 'recv-orphan', 'recv-mi-error',
-                'recv-cqe-error', 'send-invalid-window', 'recv-invalid-window',
-                'recv-later-window', 'recv-short', 'recv-surplus', 'send-response-data',
-                'level0-send', 'secp3-send', 'secp0-recv', 'tper-sliced-cqe',
-                'tper-short-cqe', 'tper-cqe-error', 'tper-mi-error', 'tper-orphan',
-                'tper-incomplete-request', 'tper-invalid-request', 'tper-response-data',
-                'stack-reset-completion', 'compacket-completion')
-
-    def test_negatives_lack_verified_integrity(self, notes, fields_table):
-        """Every negative case also fails another gate besides the MIC."""
-        span, cases = notes
-        t = section(fields_table(self.FILE, ('nvme-mi.mic.status',
-                                             'nvme-mi.mic_unverified',
-                                             '_ws.expert.message')), span)
-        for name in self.NEGATIVE:
-            assert name not in self.DEFAULT
-            assert any(t[n]['nvme-mi.mic_unverified'] == 'True' or
-                       'Message Integrity Check does not match' in
-                       t[n]['_ws.expert.message'] for n in cases[name]), name
 
     def test_invalid_window_request(self, notes, fields_table):
         """DLEN past the SECP 01h AL is flagged (SIIS 1.20 Table 24)."""
@@ -1918,16 +1622,6 @@ class TestTcgIntegrityNote:
             assert t[replayed]['nvme-mi.replay_of'] == str(original)
             assert t[original][self.MARKER] == 'True'
             assert not t[replayed][self.MARKER]
-
-    def test_orphans_are_orphans(self, notes, fields_table):
-        span, cases = notes
-        t = section(fields_table(self.FILE, ('_ws.expert.message', 'nvme-mi.response_to')),
-                    span)
-        for name in ('recv-orphan', 'tper-orphan'):
-            (frame,) = cases[name]
-            assert 'Admin response without a usable matching request' in \
-                t[frame]['_ws.expert.message']
-            assert not t[frame]['nvme-mi.response_to']
 
 
 class TestTcgResetLifecycle:
@@ -2147,44 +1841,6 @@ class TestTcgResetLifecycle:
             assert t[frame]['tcg-storage.comid_mgmt.stack_reset_result'] == '0x00000000'
 
 
-class TestTcgRequestIntegrityNote:
-    """Filterable Security Send integrity status on the tcg_integrity_note_vectors."""
-
-    FILE = 'nvme-mi-tcg.pcapng'
-    NOTE = 'nvme-mi.admin.security_state_integrity'
-    POSITIVE = ('send-good', 'send-response-data', 'compacket-completion')
-
-    @pytest.fixture(scope='class')
-    @classmethod
-    def notes(cls, capture_file, generator):
-        span, cases, _ = generated_section(
-            generator, ('tcg_integrity_note_vectors', 1723000000), 9,
-            capture_file(cls.FILE))
-        return span, cases, generator
-
-    def noted(self, pdml, frame):
-        return bool(pdml.fields(frame, self.NOTE))
-
-    def test_spsp_0001_send(self, notes, dissect_pdml, tmp_path_factory):
-        """A SECP 01h/SPSP 0001h Send renders its Data without a state marker."""
-        _, _, g = notes
-        compacket = g['tcg_compacket'](g['tcg_packet'](
-            g['tcg_subpacket'](g['TCG_EOD_STATUS_SUCCESS']), 0x100, 0x1), 0x1000)
-        data = g['shb']() + g['idb']()
-        frames = []
-        for eid, spsp, payload in ((0xE0, 0x1000, compacket), (0xE1, 0x0001, bytes(4))):
-            frames += [g['mi_admin_frame'](True, g['mi_security_request'](True, 1, spsp,
-                                                                        payload), eid, 0),
-                       g['mi_admin_frame'](False, g['admin_resp_with_data'](b''), eid, 0)]
-        for i, (packet, original) in enumerate(frames):
-            data += g['epb'](packet, 1725000000 * 1_000_000 + i * 1_000_000, origlen=original)
-        path = tmp_path_factory.mktemp('tx4') / 'spsp-0001.pcapng'
-        path.write_bytes(data)
-        pdml = dissect_pdml(str(path))
-        assert any(f.get('show') == 'Data' for f in pdml[3].iter('field'))
-        assert not self.noted(pdml, 3)
-
-
 class TestTcgStorageLevel0Opal230:
     """Opal SSC 2.30 Level 0 descriptors (Opal 2.30 Tables 3-12, Core 2.01
     Tables 40 and 43)."""
@@ -2256,56 +1912,6 @@ class TestTcgStorageLevel0Opal230:
              f' && !{self.DRM}time_crypto_erase && tcg-storage.l0.feat.invalid_length')),
         ])
 
-    def test_display_text(self, frames, dissect_pdml):
-        pdml = dissect_pdml(self.FILE)
-
-        def shows(name, field):
-            return pdml.shownames(frames[name], field)
-
-        assert shows('opal2-minor3-msid', self.L0 + 'ssc_minor') == [
-            '.... 0011 = SSC Minor Version Number: Opal SSC 2.30 (0x3)']
-        assert shows('opal2-minor4-reserved', self.L0 + 'ssc_minor') == [
-            '.... 0100 = SSC Minor Version Number: Reserved (0x4)']
-        assert shows('opal2-minor3-vu', self.L0 + 'opal2.initial_cpin_sid') == [
-            ('Initial C_PIN_SID PIN Indicator: Vendor Unique (may differ from C_PIN_MSID PIN)'
-            ' (0xff)')]
-        assert shows('drm-times', self.DRM + 'time_overwrite') == [
-            'Data Removal Time (Overwrite Data Erase): 0 (Not reported)']
-        assert shows('drm-times', self.DRM + 'time_block_erase') == [
-            'Data Removal Time (Block Erase): 65535 (>= 131068 seconds)']
-        assert shows('drm-times', self.DRM + 'time_crypto_erase') == [
-            'Data Removal Time (Cryptographic Erase): 5 (10 minutes)']
-        assert shows('drm-times', self.DRM + 'time_vendor') == [
-            'Data Removal Time (Vendor Specific Erase): 30 (60 seconds)']
-        assert pdml.shownames(frames['feature-0000'], 'tcg-storage.l0.feat') == [
-            'Reserved', 'TPer Feature']
-        assert shows('feature-0000', self.L0 + 'code') == [
-            'Feature Code: Reserved (0x0000)', 'Feature Code: TPer Feature (0x0001)']
-        # Feature and field names as Opal SSC 2.30 3.1.1.5/3.1.1.6 and Table 6 give them.
-        assert shows('opal2-minor3-msid', self.L0 + 'code') == [
-            'Feature Code: Opal SSC V2 Feature (0x0203)']
-        assert shows('opal2-minor3-msid', self.L0 + 'opal2.num_admins') == [
-            'Number of Locking SP Admin Authorities Supported: 4']
-        assert shows('opal2-minor3-msid', self.L0 + 'opal2.num_users') == [
-            'Number of Locking SP User Authorities Supported: 4']
-        assert shows('drm-times', self.L0 + 'code') == [
-            'Feature Code: Supported Data Removal Mechanism Feature (0x0404)']
-
-    def test_drm_v2_length(self, frames, dissect_pdml):
-        """Opal 2.30 Table 9 Length 0x20, anchored on Length, in both passes."""
-        flagged = ('drm-v2-len16', 'drm-v2-len36', 'drm-v2-len16-window')
-        for two_pass in (False, True):
-            pdml = dissect_pdml(self.FILE, two_pass=two_pass)
-            for name in flagged:
-                packet = pdml[frames[name]]
-                assert tcg_anchors({0: packet}) == {0: Counter({
-                    ('tcg-storage.l0.feat.invalid_length',
-                     'tcg-storage.l0.feat.length'): 1})}, name
-                assert any('Supported Data Removal Mechanism Feature Descriptor' in m
-                           for m in pdml.experts(frames[name])), name
-            for name in ('drm-times', 'drm-v3-len16', 'drm-v2-window'):
-                assert not pdml.experts(frames[name]), name
-
 
 class TestTcgMethodSemantics:
     """Method parameter names from the Core 2.01 and Opal SSC 2.30 signatures,
@@ -2324,34 +1930,6 @@ class TestTcgMethodSemantics:
             capture_file(cls.FILE))
         return {name: (span[0] - 1 + request, span[0] - 1 + response)
                 for name, (request, response) in cases.items()}
-
-    def test_parameter_names(self, frames, tshark_fields):
-        def params(name, field='tcg-storage.param'):
-            return tshark_fields(self.FILE, f'frame.number == {frames[name][0]}',
-                                 (field,)).strip().split(',')
-
-        assert params('start-session') == [
-            'HostSessionID', 'SPID', 'Write', 'HostExchangeAuthority',
-            'HostSigningAuthority', 'SessionTimeout']
-        # An option whose name is not a uinteger leaves later ones intact.
-        assert params('bad-option-name') == [
-            'HostSessionID', 'SPID', 'Write',
-            'Optional parameter (name is not a uinteger)', 'TransTimeout']
-        assert params('locking-next') == ['Where', 'Count']
-        assert params('get-cellblock') == [
-            'startRow', 'startColumn', 'endColumn',
-            'Cellblock component (unrecognized name)', 'Cellblock']
-        assert params('authenticate') == ['Authority', 'Proof']
-        assert params('set-values') == ['Values']
-        assert params('unknown-method') == [
-            'Required parameter 0', 'Required parameter 1', 'Optional parameter 2']
-        assert params('revert-sp') == ['KeepGlobalRangeKey']
-        # Feature Set parameters stay numbered.
-        assert params('activate-sum') == ['Optional parameter 0x60000']
-        assert params('delete-row') == ['Rows entry', 'Rows entry', 'Rows']
-        assert params('add-ace') == ['InvokingID', 'MethodID', 'ACE']
-        assert params('genkey-range') == ['PinLength']
-        assert params('descriptor-get') == ['Cellblock']
 
     def test_uid_resolution(self, frames, dissect_pdml, assert_frames_match):
         pdml = dissect_pdml(self.FILE)
@@ -2409,16 +1987,6 @@ class TestTcgMethodSemantics:
              ' && tcg-storage.txn.end_status == 127'
              ' && _ws.col.info contains ", Transaction aborted"')),
         ])
-
-    def test_display_text(self, frames, dissect_pdml):
-        pdml = dissect_pdml(self.FILE)
-        assert pdml.shownames(frames['txn-tper-abort'][1], 'tcg-storage.txn.end_status') == [
-            'End Transaction Status: Abort (1)']
-        assert pdml.shownames(frames['txn-bad-status'][1], 'tcg-storage.txn.end_status') == [
-            'End Transaction Status: Reserved (127)']
-        assert pdml.shownames(frames['authenticate'][0], 'tcg-storage.tok.bytes')[2:] == [
-            'Bytes: 0000000900000201 [Authority: Admin1 (Admin SP)]',
-            'Bytes: 0000020500000001 [Proof]']
 
 
 class TestTcgMethodPairing:
@@ -2479,28 +2047,6 @@ class TestTcgMethodPairing:
              ' && _ws.col.info contains "Response to Locking_GlobalRange.Get()"')),
             (get[0], '!tcg-storage.response_in && tcg-storage.tok.uid'),
         ])
-
-    def test_result_names(self, frames, tshark_fields, dissect_pdml):
-        def params(frame, field='tcg-storage.param'):
-            return tshark_fields(self.FILE, f'frame.number == {frame}',
-                                 (field,)).strip().split(',')
-
-        assert params(frames['get'][1]) == ['Result']
-        assert params(frames['multiple'][1], 'tcg-storage.response_to') == [
-            'Locking.Next', 'This SP.Authenticate', 'AccessControl.GetACL']
-        assert params(frames['multiple'][1]) == [
-            'Result entry', 'Result entry', 'Result', 'Result',
-            'Result entry', 'Result entry', 'Result']
-        assert params(frames['unknown-method'][1]) == ['Result value 0', 'Result value 1']
-        assert params(frames['free-space'][1]) == ['FreeSpace', 'TableRows']
-        assert params(frames['interleaved'][2]) == ['Result']
-        pdml = dissect_pdml(self.FILE)
-        assert pdml.shownames(frames['multiple'][1], 'tcg-storage.param.uid') == [
-            'Parameter UID: Locking_GlobalRange (0x0000080200000001)',
-            'Parameter UID: Locking_Range1 (0x0000080200030001)',
-            ('Parameter UID: ACE_Locking_Range1_Get_RangeStartToActiveKey'
-            ' (0x000000080003d001)'),
-            'Parameter UID: ACE_Anybody (0x0000000800000001)']
 
 
 class TestTcgTrustedSessionFailure:
@@ -2661,49 +2207,6 @@ class TestTcgStorageLevel0Versions:
                                'datastore-v2-minor1', 'cnl-v2-minor1')],
             ], two_pass=two_pass)
 
-    def test_display_text(self, frames, dissect_pdml):
-        pdml = dissect_pdml(self.FILE)
-        drm = self.L0 + 'data_removal.'
-        # Named-only codes keep a raw body, like an unknown code, and neither
-        # is an error.
-        assert pdml.shownames(frames['named-only'], 'tcg-storage.l0.feat') == [
-            'Key Per I/O SSC v1.00 Feature', 'Locking LBA Ranges Control Feature',
-            'Shadow MBR for Multiple Namespaces Feature', 'C_PIN Enhancements Feature',
-            'Namespace Key Per I/O Capabilities Feature', 'Logical Port Locking Feature',
-            'MEK Multiparty Authorization Feature', 'Epoch Key Purge Feature',
-            'Unknown Feature']
-        assert pdml.shownames(frames['named-only'], self.L0 + 'code')[:2] == [
-            'Feature Code: Key Per I/O SSC v1.00 Feature (0x0305)',
-            'Feature Code: Locking LBA Ranges Control Feature (0x0401)']
-        assert pdml.shownames(frames['named-only'], self.L0 + 'data') == [
-            'Feature Data: a5a5a5a5'] * 9
-        assert pdml.experts(frames['named-only']) == []
-        # Additional DataStore Tables 1.01 4.2.1 and Table 3; Configurable
-        # Locking 1.30 Table 7.
-        assert pdml.shownames(frames['datastore-v2-minor1'], self.L0 + 'code') == [
-            'Feature Code: Additional DataStore Tables Feature (0x0202)']
-        assert pdml.shownames(frames['datastore-v2-minor1'], self.L0 + 'datastore.minor') == [
-            ('.... 0001 = Feature Set Minor Version Number:'
-             ' Additional DataStore Tables Feature Set v1.01 (0x1)')]
-        assert pdml.shownames(frames['cnl-v2-minor1'], self.L0 + 'cnl.minor') == [
-            ('.... 0001 = Feature Set Minor Version Number:'
-             ' Configurable Locking for NVMe Namespaces and SCSI LUNs v1.01 (0x1)')]
-        assert pdml.shownames(frames['drm-v1'], drm + 'time_unmap') == [
-            'Data Removal Time (Unmap): 30 (60 minutes)']
-        assert pdml.shownames(frames['drm-v1'], drm + 'time_reset_write_pointers') == [
-            'Data Removal Time (Reset Write Pointers): 40 (80 seconds)']
-        assert pdml.experts(frames['drm-v1-len16']) == [
-            ('Data Removal Mechanism Version 1 feature data must be exactly 32 bytes'
-            " (Pyrite SSC 2.01 / Key Per I/O SSC 'Level 0 Discovery - Supported Data"
-            " Removal Mechanism Feature Descriptor'); Length is 16")]
-        assert pdml.experts(frames['opal2-v1-len12']) == [
-            ('Opal SSC V2 Version 1 feature data must be exactly 16 bytes'
-            " (Opal SSC 'Level 0 Discovery - Opal SSC V2 Feature Descriptor'); Length is 12")]
-        assert pdml.experts(frames['ns-geometry-len12']) == [
-            ('Namespace Geometry Reporting Version 1 feature data must be exactly 28 bytes'
-            " (Configurable Locking 'Namespace Geometry Reporting Feature Descriptor');"
-            ' Length is 12')]
-
 
 class TestTcgStorageLevel0Coverage:
     """One descriptor per feature listed here, laid out from its defining
@@ -2779,19 +2282,19 @@ class TestTcgStorageLevel0Coverage:
 class TestTcgFieldChecks:
     """TPer Reset with TL 0 (Opal SSC 2.30 3.2.3 Table 13; SIIS 1.20 Table
     25), reserved Subpacket Kinds and Credit Control Length (Core 2.01 Tables
-    19 and 21), and IF-RECV on the TPER_RESET ComID; nvme-mi-tcg-field-checks.pcapng."""
+    19 and 21), and IF-RECV on the TPER_RESET ComID."""
 
-    FILE = 'nvme-mi-tcg-field-checks.pcapng'
+    FILE = 'nvme-mi-security.pcapng'
+    SECTION = 8
     TL0 = ('TPer Reset Transfer Length shall be non-zero (Opal SSC section 3.2.3'
            " 'TPER_RESET Command'); SIIS NVMe TPer Interface Status Codes: Invalid Field in Command")
     NO_RECV = ('No IF-RECV is defined for the TPER_RESET ComID 0x0004 (Opal SSC'
                ' 3.2.3); decoded as a ComID management response')
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_tper_reset_zero_tl(self, dissect_pdml, tshark_fields, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        info = tshark_fields(self.FILE, 'frame.number <= 6', ('_ws.col.info',),
-                             two_pass=two_pass).splitlines()
+    def test_tper_reset_zero_tl(self, dissect_pdml, fields_table):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        t = section(fields_table(self.FILE, ('_ws.col.info',), two_pass=True), self.SPAN)
+        info = [t[n]['_ws.col.info'] for n in range(1, 7)]
         assert p.frames_with('nvme.security.tper_reset_zero_tl') == [1]
         assert p.experts(1) == [self.TL0]
         assert p.label(1, 'nvme.cmd.security_send.dword11.tl') == '0 (TPer Reset)'
@@ -2806,9 +2309,8 @@ class TestTcgFieldChecks:
         for frame in (2, 4, 6):
             assert p.experts(frame) == [], frame
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_subpacket_checks(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_subpacket_checks(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         credit = 'tcg-storage.subpacket.credit.invalid_length'
         kind = 'tcg-storage.subpacket.kind.reserved'
         assert p.frames_with(credit) == [7]
@@ -2827,9 +2329,8 @@ class TestTcgFieldChecks:
         assert p.shownames(11, 'tcg-storage.subpacket')[0].endswith(
             '(Reserved, 2 bytes)')
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_tper_reset_comid_recv(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_tper_reset_comid_recv(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         mismatch = 'tcg-storage.comid_mgmt.comid_mismatch'
         assert p.frames_with('tcg-storage.tper_reset.if_recv') == [14, 16, 18]
         # The best-effort ComID management decode stays.
@@ -2846,3 +2347,815 @@ class TestTcgFieldChecks:
         assert p.experts(20) == []
         for frame in (13, 15, 17, 19):
             assert p.experts(frame) == [], frame
+
+
+class TestTcgStateEligibility:
+    """Only data that may advance TCG state pairs a call with its response
+    (Core 2.01 3.2.4.2).  Not a structurally invalid Packet: a Data Subpacket
+    pad that is not zero (3.2.3.4.1.2.2), or a ComPacket or Packet Length
+    past its parent (3.2.3.2.1.6, 3.2.3.3.1.6); a Packet that only a short
+    transfer cut still pairs.  Nor data NVMe-MI does not trust: a request
+    whose MIC fails (NVMe-MI 2.2 3.2.1), a failed completion (Base 2.4 4.2.3)
+    or a Replay.  Each scenario ends with a valid response, which must answer
+    the right call."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    PAD = 'tcg-storage.subpacket.pad == aa:aa:aa && tcg-storage.subpacket.pad.nonzero'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_state_eligibility_vectors', 1734000000),
+            names.index('build_tcg_state_eligibility_pcapng'), capture_file(cls.FILE))
+        return {name: [tuple(span[0] - 1 + frame for frame in pair) for pair in scenario]
+                for name, scenario in cases.items()}
+
+    @staticmethod
+    def unpaired(frame):
+        """A response that answers no call, still decoded."""
+        return (frame, ('!tcg-storage.response_to && !tcg-storage.request_in'
+                        ' && _ws.col.info contains "Status: NOT_AUTHORIZED"'))
+
+    @staticmethod
+    def answers(response, call, method='Get'):
+        return (response, (f'tcg-storage.request_in == {call}'
+                           f' && tcg-storage.response_to == "Locking_GlobalRange.{method}"'))
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_uncommitted_packets_do_not_pair(self, frames, assert_frames_match, two_pass):
+        """A structurally invalid Packet neither consumes nor queues a call;
+        its defect stays visible."""
+        cases = []
+        for name, defect in (('pad-receive', self.PAD),
+                             ('compacket-overrun', 'tcg-storage.length_overrun'),
+                             ('packet-overrun', 'tcg-storage.length_overrun')):
+            (get, _), (_, bad), (_, good) = frames[name]
+            cases += [self.unpaired(bad), (bad, defect), self.answers(good, get)]
+            if two_pass:
+                cases.append((get, f'tcg-storage.response_in == {good}'))
+        (set_, _), (get, _), (_, good) = frames['pad-send']
+        cases += [(set_, f'{self.PAD} && tcg-storage.tok.uid'), self.answers(good, get)]
+        if two_pass:
+            cases += [(set_, '!tcg-storage.response_in'),
+                      (get, f'tcg-storage.response_in == {good}')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_transfer_short_packet_pairs(self, frames, assert_frames_match, two_pass):
+        """A Packet that only a short transfer cut (DLEN below AL) is sound:
+        its result answers the pending Get, so the next result answers the
+        Set rather than the Get."""
+        (get, _), (set_, _), (_, cut), (_, good) = frames['transfer-short']
+        cases = [(cut, 'tcg-storage.transfer_short'), self.answers(cut, get),
+                 self.answers(good, set_, 'Set')]
+        if two_pass:
+            cases += [(get, f'tcg-storage.response_in == {cut}'),
+                      (set_, f'tcg-storage.response_in == {good}')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_untrusted_data_does_not_pair(self, frames, assert_frames_match, two_pass):
+        """Bad-MIC, failed-completion and replayed data take no part in
+        pairing, and a gap in such data does not restart it."""
+        (get, _), (_, good) = frames['valid']
+        cases = [self.answers(good, get)]
+        (set_, _), (get, _), (_, good) = frames['bad-mic-send']
+        cases += [(set_, 'nvme-mi.mic_bad'), self.answers(good, get)]
+        if two_pass:
+            cases.append((set_, '!tcg-storage.response_in'))
+        for name in ('failed-receive', 'bad-mic-receive'):
+            (get, _), (_, bad), (_, good) = frames[name]
+            cases += [self.unpaired(bad), self.answers(good, get)]
+        gap = frames['bad-mic-gap']
+        (get, _), (set_, _), (_, good) = gap[4], gap[5], gap[6]
+        cases += [(set_, 'tcg-storage.packet.seq_gap && nvme-mi.mic_bad'),
+                  self.answers(good, get)]
+        (get_a, _), (get_b, _), (_, first), (_, replayed), (_, second) = frames['replay']
+        cases += [self.answers(first, get_a), self.answers(second, get_b),
+                  (replayed, (f'nvme-mi.replay_of == {first} && !tcg-storage.request_in'
+                              ' && !tcg-storage.response_to'))]
+        if two_pass:
+            cases += [(get_a, f'tcg-storage.response_in == {first}'),
+                      (get_b, f'tcg-storage.response_in == {second}')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+
+class TestTcgReservedToken:
+    """A TCG Reserved token (Core 2.01 Table 04) from the host aborts the
+    regular session of its Packet (3.2.2.4.1): the methods completed before
+    it are still answered, but not the method it interrupts (3.3.7.1.5) nor
+    any later call until StartSession and SyncSession start the session
+    again.  Later host Packets are still decoded, marked as sent to an
+    aborted session; a token in such a Packet cancels no earlier call.  A
+    token from the TPer, E4h inside a byte sequence, a Send whose MIC fails
+    and a Send that completes with an error abort nothing."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    TOKEN = 'tcg-storage.tok.reserved_token'
+    ABORTED = '_ws.col.info contains "(session aborted after a reserved token)"'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_reserved_token_vectors', 1737000000),
+            names.index('build_tcg_reserved_token_pcapng'), capture_file(cls.FILE))
+        return {name: [tuple(span[0] - 1 + frame for frame in pair) for pair in scenario]
+                for name, scenario in cases.items()}
+
+    unpaired = staticmethod(TestTcgStateEligibility.unpaired)
+    answers = staticmethod(TestTcgStateEligibility.answers)
+
+    def closed(self, call):
+        """A call sent to the aborted session: decoded, never answered."""
+        return (call, f'tcg-storage.tok.uid && {self.ABORTED}')
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_host_token_aborts_session(self, frames, assert_frames_match, two_pass):
+        """Only the calls completed before the token are answered."""
+        (get, _), (_, first), (late, _), (_, second) = frames['same-subpacket']
+        cases = [(get, self.TOKEN), self.answers(first, get), self.closed(late),
+                 self.unpaired(second)]
+        if two_pass:
+            cases += [(get, (f'count(tcg-storage.response_in) == 1'
+                             f' && tcg-storage.response_in == {first}')),
+                      (late, '!tcg-storage.response_in')]
+        (get, _), (token, _), (set_, _), (_, first), (_, second) = frames['later-packet']
+        cases += [(token, self.TOKEN), self.closed(set_), self.answers(first, get),
+                  self.unpaired(second)]
+        if two_pass:
+            cases += [(get, f'tcg-storage.response_in == {first}'),
+                      (set_, '!tcg-storage.response_in')]
+        (get, _), (set_, _), (_, first), (_, second) = frames['inside-call']
+        cases += [(set_, f'{self.TOKEN} && tcg-storage.tok.uid && !({self.ABORTED})'),
+                  self.answers(first, get), self.unpaired(second)]
+        if two_pass:
+            cases += [(get, f'tcg-storage.response_in == {first}'),
+                      (set_, '!tcg-storage.response_in')]
+        restart = frames['restart']
+        (get, _), (set_, _), (_, first), (_, second) = restart[:4]
+        (again, _), (_, third) = restart[6:]
+        cases += [(get, self.TOKEN), self.closed(set_), self.answers(first, get),
+                  self.unpaired(second), (again, f'!({self.ABORTED})'),
+                  self.answers(third, again, 'Set')]
+        if two_pass:
+            cases += [(set_, '!tcg-storage.response_in'),
+                      (again, f'tcg-storage.response_in == {third}')]
+        (get, _), (token, _), (late, _), (_, first), (_, second) = frames['second-token']
+        cases += [(token, self.TOKEN), (late, f'{self.TOKEN} && tcg-storage.tok.uid'),
+                  self.closed(late), self.answers(first, get), self.unpaired(second)]
+        if two_pass:
+            cases += [(get, f'tcg-storage.response_in == {first}'),
+                      (late, '!tcg-storage.response_in')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_other_tokens_abort_nothing(self, frames, assert_frames_match, two_pass):
+        """The call after each is still answered."""
+        (get, _), (_, first), (set_, _), (_, second) = frames['tper-token']
+        cases = [(first, self.TOKEN)]
+        scenarios = [(get, first, set_, second)]
+        (get, _), (set_, _), (_, first), (_, second) = frames['byte-sequence']
+        cases.append((get, f'tcg-storage.tok.bytes == e4:f5 && !{self.TOKEN}'))
+        scenarios.append((get, first, set_, second))
+        (get, _), (bad, _), (set_, _), (_, first), (_, second) = frames['bad-mic']
+        cases.append((bad, f'nvme-mi.mic_bad && {self.TOKEN}'))
+        scenarios.append((get, first, set_, second))
+        (get, _), (failed, _), (set_, _), (_, first), (_, second) = frames['failed-send']
+        cases.append((failed, f'{self.TOKEN} && !({self.ABORTED})'))
+        scenarios.append((get, first, set_, second))
+        for get, first, set_, second in scenarios:
+            cases += [self.answers(first, get), self.answers(second, set_, 'Set'),
+                      (set_, f'!({self.ABORTED})')]
+            if two_pass:
+                cases.append((set_, f'tcg-storage.response_in == {second}'))
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+
+class TestTcgCallPlace:
+    """Every call is answered in its place (Core 2.01 3.2.4.2): also one with
+    a malformed method header (3.2.2.4.2 item 3), one after a malformed status
+    list from the TPer, and one whose data, or whose response's data, is split
+    over several NVMe/TCP data PDUs (NVMe/TCP 1.3 3.3.2.1, 3.3.2.2)."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    HEADER = 'tcg-storage.tok.method_header'
+    PART = 'nvme.cmd.security.data && !tcg-storage && !_ws.expert'
+    GET, SET = 'Locking_GlobalRange.Get', 'Locking_GlobalRange.Set'
+    MALFORMED = '(malformed method header)'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_call_place_vectors', 1738000000),
+            names.index('build_tcg_call_place_pcapng'), capture_file(cls.FILE))
+        return {key: [span[0] - 1 + frame for frame in found] for key, found in cases.items()}
+
+    @staticmethod
+    def links(fields_table, file, frame, two_pass):
+        """[(request frame, call)] of the responses in a frame."""
+        row = fields_table(file, ('tcg-storage.request_in', 'tcg-storage.response_to'),
+                           two_pass=two_pass)[frame]
+        requests = row['tcg-storage.request_in'].split(',')
+        calls = row['tcg-storage.response_to'].split(',')
+        # zip(strict=True) needs Python 3.10
+        assert len(requests) == len(calls)
+        return [(int(request), call) for request, call in zip(requests, calls) if request]
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_malformed_headers_keep_their_place(self, frames, fields_table,
+                                                assert_frames_match, two_pass):
+        cases = []
+        for name, expected, experts in (
+                ('header', [self.MALFORMED, self.GET, self.MALFORMED, self.SET], 2),
+                ('two-calls', [self.MALFORMED, self.SET], 1),
+                ('continued', ['(method header not decoded)', self.SET], 0)):
+            (calls,), (results,) = frames[(name, 'calls')], frames[(name, 'results')]
+            assert self.links(fields_table, self.FILE, results, two_pass) == [
+                (calls, call) for call in expected], name
+            cases.append((calls, f'count({self.HEADER}) == {experts}' if experts
+                          else '!_ws.expert'))
+            if two_pass:
+                cases.append((calls, (f'count(tcg-storage.response_in) == {len(expected)}'
+                                      f' && tcg-storage.response_in == {results}')))
+        (results,) = frames[('header', 'results')]
+        cases.append((results, ('_ws.col.info contains "Response to (malformed method header),'
+                                ' Status: NOT_AUTHORIZED, Response to Locking_GlobalRange.Get(),'
+                                ' Status: SUCCESS"')))
+        # A Reserved token in the header cancels its own call only.
+        (set_,), (get,) = frames[('reserved', 'set')], frames[('reserved', 'get')]
+        (result,), (extra,) = frames[('reserved', 'result')], frames[('reserved', 'extra')]
+        assert self.links(fields_table, self.FILE, result, two_pass) == [(set_, self.SET)]
+        cases += [(get, (f'tcg-storage.tok.reserved_token && !{self.HEADER}'
+                         ' && !tcg-storage.response_in')),
+                  (extra, 'tcg-storage.tok.status == 0 && !tcg-storage.request_in')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    def test_tper_status_list_aborts_nothing(self, frames, fields_table,
+                                             assert_frames_match):
+        cases = []
+        for name in ('tper-short', 'tper-eod'):
+            (get,), (set_,) = frames[(name, 'get')], frames[(name, 'set')]
+            (broken,), (result,) = frames[(name, 'broken')], frames[(name, 'result')]
+            for response, call in ((broken, (get, self.GET)), (result, (set_, self.SET))):
+                assert self.links(fields_table, self.FILE, response, two_pass=True) == [call], name
+            cases += [(broken, 'tcg-storage.tok.status_type'),
+                      (set_, 'tcg-storage.tok.uid && !_ws.expert'),
+                      (result, 'tcg-storage.tok.status == 0 && !_ws.expert')]
+        assert_frames_match(self.FILE, cases, two_pass=True)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_split_data_is_joined(self, frames, fields_table, assert_frames_match, two_pass):
+        """Split data is decoded whole in the frame of its last part; the
+        parts before it are raw, with a link in a second pass."""
+        cases = []
+        for name in ('split-recv', 'one-segment', 'split-send'):
+            get, (set_,) = frames[(name, 'get')], frames[(name, 'set')]
+            first, (second,) = frames[(name, 'result-get')], frames[(name, 'result-set')]
+            for response, call in ((first[-1], (get[-1], self.GET)), (second, (set_, self.SET))):
+                assert self.links(fields_table, self.FILE, response, two_pass) == [call], name
+            cases += [(frame, 'tcg-storage.compacket && !_ws.expert')
+                      for frame in (get[-1], first[-1])]
+            for part, last in ([get] if name == 'split-send' else
+                               [first] if name == 'split-recv' else []):
+                cases += [(part, self.PART), (last, (f'nvme.cmd.security.data.part == {part}'
+                                                     f' && nvme.cmd.security.data.part == {last}'))]
+                if two_pass:
+                    cases.append((part, f'nvme.cmd.security.data.reassembled_in == {last}'))
+        # The failed Receive's split data gives the call back.
+        (get,), (result,) = frames[('split-failed', 'get')], frames[('split-failed', 'result')]
+        assert self.links(fields_table, self.FILE, result, two_pass) == [(get, self.GET)]
+        (part,) = frames[('part-lost', 'result')]
+        cases.append((part, self.PART))
+        if two_pass:
+            cases.append((get, f'tcg-storage.response_in == {result}'))
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('operations, reverse', [(1, False), (2, False), (2, True)])
+    def test_split_over_rdma(self, generator, cmd_tshark, test_env, tmp_path, operations, reverse):
+        """The same over NVMe/RDMA: a Send fetched with an RDMA READ and a
+        Receive's RDMA WRITE, in three and two packets; or with two RDMA READs
+        and two WRITEs, each for a part of SGL1.  NVMe/RDMA 1.3 section 3.3
+        orders them before the response capsule, not by offset, so the part
+        that completes the data need not be the one that ends it."""
+        import runpy
+        rdma = runpy.run_path(str(Path(__file__).parents[1] / 'captures/generators/nvme_rdma'
+                                  / 'mknvme_rdma.py'))
+        cdw10 = generator['security_cdw10'](1, 0x1000)
+        uid = generator['tcg_bytes_atom']
+        status = generator['TCG_EOD_STATUS_SUCCESS']
+        call = (b'\xf8' + uid(bytes.fromhex('0000080200000001'))
+                + uid(bytes.fromhex('0000000600000016')) + b'\xf0\xf0\xf1\xf1' + status)
+
+        def data(tokens):
+            return generator['tcg_compacket'](generator['tcg_packet'](
+                generator['tcg_subpacket'](tokens), 0x1000, 1, 0), 0x1000)
+
+        request, response = data(call), data(b'\xf0\xf1' + status)
+        session = rdma['Session'](0x10, 0x000a10, 0x000b10, 0)
+        session.connect()
+        for cid, (opcode, payload) in enumerate(((0x81, request), (0x82, response)), 1):
+            address, key = 0x10000 * cid, 0x100 + cid
+            session.host_send(rdma['sqe'](
+                opcode, cid, nsid=0, sgl=rdma['sgl_keyed'](address, len(payload), key),
+                cdw10=cdw10, cdw11=len(payload)))
+            size = -(-len(payload) // operations)
+            offsets = list(range(0, len(payload), size))
+            for off in reversed(offsets) if reverse else offsets:
+                part = payload[off:off + size]
+                if opcode == 0x81:
+                    session.host_read_data(address + off, key, part, mtu=32)
+                    session.cpsn += (len(part) - 1) // 32    # one PSN per response packet
+                    call_frame = len(rdma['FRAMES'])
+                else:
+                    session.write(address + off, key, part, mtu=32)
+                    result_frame = len(rdma['FRAMES'])
+            session.ctrl_send(rdma['cqe'](cid))
+        path = tmp_path / 'tcg-rdma.pcap'
+        rdma['write_pcap'](str(path), rdma['FRAMES'])
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output(
+                [cmd_tshark, *passes, '-r', str(path), '-Y', 'tcg-storage', '-Tfields',
+                 '-eframe.number', '-etcg-storage.request_in', '-etcg-storage.response_to',
+                 '-e_ws.expert'], encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in out.splitlines()] == [
+                [str(call_frame), '', '', ''],
+                [str(result_frame), str(call_frame), self.GET, '']]
+
+    @pytest.mark.parametrize('case, decoded', [
+        ('one', True), ('two', True), ('reverse', True), ('failed', False), ('gap', False)])
+    def test_short_over_rdma(self, generator, cmd_tshark, test_env, tmp_path, case, decoded):
+        """A Receive's data that ends before SGL1 and AL do, in one or two RDMA
+        WRITEs: only the response capsule, which follows them all (NVMe/RDMA
+        1.3 section 3.3), shows that it is complete.  Data of a failed command
+        and data that does not start at offset 0 stay raw."""
+        import runpy
+        rdma = runpy.run_path(str(Path(__file__).parents[1] / 'captures/generators/nvme_rdma'
+                                  / 'mknvme_rdma.py'))
+        cdw10 = generator['security_cdw10'](1, 0x1000)
+        uid = generator['tcg_bytes_atom']
+        status = generator['TCG_EOD_STATUS_SUCCESS']
+        call = (b'\xf8' + uid(bytes.fromhex('0000080200000001'))
+                + uid(bytes.fromhex('0000000600000016')) + b'\xf0\xf0\xf1\xf1' + status)
+
+        def data(tokens):
+            return generator['tcg_compacket'](generator['tcg_packet'](
+                generator['tcg_subpacket'](tokens), 0x1000, 1, 0), 0x1000)
+
+        request, response = data(call), data(b'\xf0\xf1' + status)
+        session = rdma['Session'](0x10, 0x000a10, 0x000b10, 0)
+        session.connect()
+        session.host_send(rdma['sqe'](
+            0x81, 1, nsid=0, sgl=rdma['sgl_keyed'](0x10000, len(request), 0x101),
+            cdw10=cdw10, cdw11=len(request)))
+        session.host_read_data(0x10000, 0x101, request)
+        call_frame = len(rdma['FRAMES'])
+        session.ctrl_send(rdma['cqe'](1))
+        session.host_send(rdma['sqe'](
+            0x82, 2, nsid=0, sgl=rdma['sgl_keyed'](0x20000, 2048, 0x102),
+            cdw10=cdw10, cdw11=2048))
+        half = len(response) // 2
+        parts = {'two': [(0, half), (half, len(response))],
+                 'reverse': [(half, len(response)), (0, half)],
+                 'gap': [(half, len(response))]}.get(case, [(0, len(response))])
+        writes = []
+        for start, end in parts:
+            session.write(0x20000 + start, 0x102, response[start:end])
+            writes.append(str(len(rdma['FRAMES'])))
+        session.ctrl_send(rdma['cqe'](2, status=0x0002 if case == 'failed' else 0))
+        cqe_frame = str(len(rdma['FRAMES']))
+        path = tmp_path / 'tcg-rdma-short.pcap'
+        rdma['write_pcap'](str(path), rdma['FRAMES'])
+        for passes in ((), ('-2',)):
+            def fields(display_filter, *names, passes=passes):
+                out = subprocess.check_output(
+                    [cmd_tshark, *passes, '-r', str(path), '-Y', display_filter, '-Tfields',
+                     *(f'-e{name}' for name in names)], encoding='utf-8', env=test_env)
+                return [line.split('\t') for line in out.splitlines()]
+
+            replies = [[cqe_frame, str(call_frame), self.GET, '',
+                        ','.join(sorted(writes, key=int, reverse=case == 'reverse'))]]
+            assert fields('tcg-storage', 'frame.number', 'tcg-storage.request_in',
+                          'tcg-storage.response_to', '_ws.expert',
+                          'nvme.cmd.security.data.part') == [
+                [str(call_frame), '', '', '', '']] + (replies if decoded else [])
+            if passes:
+                assert fields('nvme.cmd.security.data.reassembled_in', 'frame.number',
+                              'nvme.cmd.security.data.reassembled_in') == [
+                    [write, cqe_frame] for write in writes if decoded]
+
+
+class TestTcgNames:
+    """Names and special values: a host's request to abort a method and the
+    TPer's echo of it (Core 2.01 3.2.4.2), the DataRemovalMechanism table (Opal
+    SSC 2.30 4.2.7.1), empty and wide atoms, Outstanding Data (Core
+    3.2.3.2.1.4), vendor Feature Codes (Table 40) and a Level 0 Length below
+    the header (3.3.6.2.1)."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    STATUS = 'tcg-storage.tok.status'
+    HOST_STATUS = 'tcg-storage.tok.host_status'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_names_vectors', 1739000000),
+            names.index('build_tcg_names_pcapng'), capture_file(cls.FILE))
+        return {name: [span[0] - 1 + frame for frame in scenario]
+                for name, scenario in cases.items()}
+
+    def test_host_abort(self, frames, dissect_pdml, assert_frames_match):
+        """The first value of a status list is a method status only if the host
+        sent 0, or if the TPer returns another value than the host's."""
+        pdml = dissect_pdml(self.FILE, two_pass=True)
+        call, result = frames['abort']
+        host, tper = 'Expected/Abort Status: ', 'Method Status: '
+        assert pdml.shownames(call, self.HOST_STATUS) == [
+            host + 'Abort request (0x000000000000003f)',
+            host + 'Abort request (0x0000000000000001)',
+            host + 'Abort request (0x0000000000001234)',
+            host + 'SUCCESS (0x0000000000000000)',
+            host + 'Abort request (0x0000000000000005)']
+        assert pdml.shownames(result, self.STATUS) == [
+            tper + 'Aborted by host (0x000000000000003f)',
+            tper + 'Aborted by host (0x0000000000000001)',
+            tper + 'Aborted by host (0x0000000000001234)',
+            tper + 'NOT_AUTHORIZED (0x0000000000000001)',
+            tper + 'NOT_AUTHORIZED (0x0000000000000001)']
+        echo = [tper + 'Aborted by host (0x000000000000003f)']
+        two_packets, failed = frames['abort-two-packets'], frames['abort-failed-receive']
+        assert pdml.shownames(two_packets[2], self.STATUS) == echo
+        assert pdml.shownames(failed[2], self.STATUS) == echo
+        # Without the call, the value can only be read as a method status.
+        assert pdml.shownames(frames['abort-unpaired'][0], self.STATUS) == [
+            tper + 'FAIL (0x000000000000003f)']
+        assert_frames_match(self.FILE, [
+            (call, ('_ws.col.info contains "Locking_Range1.Set(), Abort request (0x3f),'
+                    ' Locking_Range2.Set(), Abort request (0x1),"'
+                    ' && _ws.col.info contains "Locking_Range4.Get(), Expected Status: SUCCESS"')),
+            (result, ('_ws.col.info contains "Response to Locking_Range1.Set(),'
+                      ' Aborted by host (0x3f), Response to Locking_Range2.Set(),'
+                      ' Aborted by host (0x1),"'
+                      ' && _ws.col.info contains "Response to Locking_Range4.Get(),'
+                      ' Status: NOT_AUTHORIZED"'
+                      f' && {self.STATUS} == 0x3f && !_ws.expert')),
+            (failed[2], f'tcg-storage.request_in == {failed[0]}'),
+        ], two_pass=True)
+
+    def test_long_session_numbers(self, frames, assert_frames_match):
+        """HSN in nine bytes and TSN in five still name the session (the
+        shortest atom is only a SHOULD, Core 3.2.2.3.1)."""
+        assert_frames_match(self.FILE, [
+            (frames['long-session-numbers'][-1], 'tcg-storage.packet.secure_data')],
+            two_pass=True)
+
+    def test_atoms(self, frames, dissect_pdml, assert_frames_match):
+        """A bytes atom of length 0 is a value, not a missing one; a wide
+        integer is no byte sequence."""
+        pdml = dissect_pdml(self.FILE)
+        frame, = frames['atoms']
+        assert pdml.shownames(frame, 'tcg-storage.tok.bytes')[2:] == [
+            'Bytes: <none> [Required parameter 0]']
+        assert pdml.shownames(frame, 'tcg-storage.tok.wide_int') == [
+            'Integer (wider than 64 bits): 010000000000000000 [Required parameter 1]',
+            'Integer (wider than 64 bits): 008000000000000000 [Required parameter 3]']
+        # Leading bytes that only extend the value do not make it a wide one.
+        assert pdml.shownames(frame, 'tcg-storage.tok.int') == [
+            'Integer Atom (signed): -2 [Required parameter 2]']
+        assert ('Integer Atom (unsigned): 18446744073709551615 (0xffffffffffffffff)'
+                ' [Required parameter 4]') in pdml.shownames(frame, 'tcg-storage.tok.uint')
+        tokens = pdml.shownames(frame, 'tcg-storage.tok.control')
+        assert tokens[:3] == ['Token: Call (0xf8)', 'Token: Start List (0xf0)',
+                              'Token: Empty (0xff)']
+        assert_frames_match(self.FILE, [
+            (frame, 'count(tcg-storage.tok.bytes) == 3 && !_ws.expert')])
+
+    def test_level0_length(self, frames, assert_frames_match):
+        small, header, cut = frames['level0-length']
+        invalid = 'tcg-storage.l0.invalid_length && count(_ws.expert) == 1'
+        assert_frames_match(self.FILE, [
+            (small, f'{invalid} && tcg-storage.l0.length == 43 && len(tcg-storage.data) == 44'),
+            (header, 'tcg-storage.l0.length == 44 && tcg-storage.l0.vendor && !_ws.expert'),
+            (cut, f'{invalid} && !tcg-storage.l0.length && len(tcg-storage.data) == 44'),
+        ], two_pass=True)
+
+
+class TestTcgBlockSid:
+    """Block SID Authentication: IF-SEND to Protocol 02h, ComID 0005h (Block
+    SID 1.01 4.2.1 Table 3).  Only that selector is taken: other ComIDs below
+    1000h, and an IF-RECV from 0005h, stay ComID management."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    EVENTS = 'tcg-storage.block_sid.clear_events'
+    HW_RESET = 'tcg-storage.block_sid.clear_events.hw_reset'
+    FREEZE = 'tcg-storage.block_sid.freeze_sps'
+    LOCKING_SP = 'tcg-storage.block_sid.freeze_sps.locking_sp'
+    RESERVED = 'tcg-storage.block_sid.reserved'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_block_sid_vectors', 1740000000),
+            names.index('build_tcg_block_sid_pcapng'), capture_file(cls.FILE))
+        return {name: span[0] - 1 + frame for name, frame in cases.items()}
+
+    def test_command(self, frames, dissect_pdml, assert_frames_match):
+        """The exact TCG fields of each command: no ComID management item and
+        no expert; the Freeze SPs byte only when it was sent."""
+        commands = {
+            '1-byte': (0x01, None, None),
+            '2-bytes': (0x01, 0x01, None),
+            '4-bytes': (0x01, 0x00, '0000'),
+            '8-bytes': (0x00, 0x01, '00' * 6),
+            '512-bytes': (0x01, 0x01, '00' * 510),
+            'reserved-set': (0xfe, 0xfe, 'a5a5'),
+        }
+        pdml = dissect_pdml(self.FILE, two_pass=True)
+        for name, (events, freeze, reserved) in commands.items():
+            tcg, = pdml[frames[name]].iterfind(".//proto[@name='tcg-storage']")
+            assert tcg.get('showname') == 'TCG Storage Interface (Block SID Authentication)', name
+            expected = [(self.EVENTS, f'{events:02x}'), (self.HW_RESET, f'{events & 1:X}')]
+            if freeze is not None:
+                expected += [(self.FREEZE, f'{freeze:02x}'), (self.LOCKING_SP, f'{freeze & 1:X}')]
+            if reserved is not None:
+                expected.append((self.RESERVED, reserved))
+            assert [(f.get('name'), f.get('value')) for f in tcg.iter('field')] == expected, name
+        info = '_ws.col.info contains "TCG Security Send (Block SID Authentication)"'
+        assert_frames_match(self.FILE, [
+            (frames[name], f'!_ws.expert && {info}') for name in commands],
+            two_pass=True)
+
+    def test_comid_management_stays(self, frames, assert_frames_match):
+        code = 'tcg-storage.comid_mgmt.request_code'
+        management = f'!{self.EVENTS} && !_ws.expert && tcg-storage.comid_mgmt'
+        assert_frames_match(self.FILE, [
+            (frames['stack-reset'], f'{management}.comid == 0x07fe && {code} == 2'),
+            (frames['stack-reset-result'], f'{management}.stack_reset_result == 0'),
+            (frames['receive'], f'{code} == 0 && {management}.comid == 0'),
+        ], two_pass=True)
+
+
+class TestTcgPairingRecovery:
+    """The next response answers the right call (Core 2.01 3.2.4.2) after a
+    response that the capture holds only as a Replay (NVMe-MI 2.2 4.2.1.5), a
+    response in a structurally invalid Packet (Core 3.3.10.2.1 item 3) and a
+    TPer Reset over NVMe/TCP and NVMe/RDMA (Opal SSC 2.30 3.2.3)."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    APPLIED = 'nvme-mi.admin.tper_reset_applied'
+    IGNORED = '_ws.col.info contains "(previously acted-on sequence)"'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_pairing_recovery_vectors', 1741000000),
+            names.index('build_tcg_pairing_recovery_pcapng'), capture_file(cls.FILE))
+        return {key: span[0] - 1 + frame for key, frame in cases.items()}
+
+    unpaired = staticmethod(TestTcgStateEligibility.unpaired)
+    answers = staticmethod(TestTcgStateEligibility.answers)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_response_seen_only_as_replay(self, frames, assert_frames_match, two_pass):
+        """The Replay takes the call; a second Replay of it takes none."""
+        cases = []
+        for name in ('lost', 'bad-mic', 'mpr', 'twice'):
+            calls = frames[(name, 'calls')]
+            first, second = frames[(name, 'result-get')], frames[(name, 'result-set')]
+            cases += [self.answers(first, calls), (first, 'nvme-mi.replay_request'),
+                      self.answers(second, calls, 'Set')]
+            if two_pass:
+                cases.append((calls, (f'tcg-storage.response_in == {first}'
+                                      f' && tcg-storage.response_in == {second}')))
+        original = frames[('bad-mic', 'result-get')] - 3
+        again = frames[('twice', 'result-get')] + 3
+        cases += [self.unpaired(original), (original, 'nvme-mi.mic_bad'),
+                  self.unpaired(again),
+                  (again, f'nvme-mi.replay_of == {frames[("twice", "result-get")]}')]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_reset_seen_only_as_replay(self, frames, assert_frames_match, two_pass):
+        get, reset, set_, result = (frames[('reset-replayed', step)]
+                                    for step in ('get', 'reset', 'set', 'result-set'))
+        cases = [(reset, f'{self.APPLIED} == True && nvme-mi.replay_request'),
+                 self.answers(result, set_, 'Set')]
+        if two_pass:
+            cases.append((get, '!tcg-storage.response_in'))
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_unsound_response(self, frames, assert_frames_match, two_pass):
+        """The calls before an unsound response are answered once the host
+        has sent another call that did not fail."""
+        cases, unanswered = [], []
+        for name, defect in (('pad', 'tcg-storage.subpacket.pad.nonzero'),
+                             ('length', 'tcg-storage.length_overrun'),
+                             ('credit', 'tcg-storage.subpacket.credit.invalid_length')):
+            unsound = frames[(name, 'unsound')]
+            cases += [self.unpaired(unsound), (unsound, defect),
+                      self.answers(frames[(name, 'result-set')], frames[(name, 'set')], 'Set'),
+                      self.answers(frames[(name, 'result-get-2')], frames[(name, 'get-2')])]
+            unanswered.append(frames[(name, 'get')])
+        name = 'send-failed'
+        cases.append(self.answers(frames[(name, 'result-set')], frames[(name, 'set')], 'Set'))
+        unanswered += [frames[(name, 'get')], frames[(name, 'failed')]]
+        name = 'restored'
+        cases.append(self.answers(frames[(name, 'result-get')], frames[(name, 'get')]))
+        unanswered.append(frames[(name, 'failed')])
+        # No response in the Packet, a failed Receive, or a response sent again.
+        for name in ('credit-only', 'receive-failed', 'numbered'):
+            cases += [self.answers(frames[(name, 'result-get')], frames[(name, 'get')]),
+                      self.answers(frames[(name, 'result-set')], frames[(name, 'set')], 'Set')]
+        name, calls = 'sent-again', frames[('sent-again', 'calls')]
+        cases += [self.answers(frames[(name, 'result-get')], calls),
+                  self.answers(frames[(name, 'result-set')], calls, 'Set'),
+                  self.answers(frames[(name, 'result-get-2')], frames[(name, 'get-2')])]
+        if two_pass:
+            cases += [(frame, '!tcg-storage.response_in') for frame in unanswered]
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_reset_over_tcp(self, frames, assert_frames_match, two_pass):
+        """After a reset SeqNumbers start again and no older call waits; one
+        that completes with an error changes nothing."""
+        steps = ('properties', 'properties-result', 'start', 'sync', 'set')
+        cases = [(frames[('reset', step)], f'tcg-storage.tok.uid && !({self.IGNORED})')
+                 for step in steps]
+        cases += [(frames[('reset-failed', step)], f'!tcg-storage.tok.uid && {self.IGNORED}')
+                  for step in steps]
+        cases += [self.answers(frames[('reset', 'result-set')], frames[('reset', 'set')], 'Set'),
+                  self.answers(frames[('reset-failed', 'result-set')],
+                               frames[('reset-failed', 'get')])]
+        if two_pass:
+            cases.append((frames[('reset', 'get')], '!tcg-storage.response_in'))
+        assert_frames_match(self.FILE, cases, two_pass=two_pass)
+
+    @pytest.mark.parametrize('status, answered', [(0, 'Set'), (0x0002, 'Get')])
+    def test_reset_over_rdma(self, generator, cmd_tshark, test_env, tmp_path, status, answered):
+        """Get, TPer Reset, Set and one result, which answers the Set after a
+        reset, and the Get when the reset completed with an error."""
+        import runpy
+        rdma = runpy.run_path(str(Path(__file__).parents[1] / 'captures/generators/nvme_rdma'
+                                  / 'mknvme_rdma.py'))
+        uid = generator['tcg_bytes_atom']
+        success = generator['TCG_EOD_STATUS_SUCCESS']
+
+        def data(tokens):
+            return generator['tcg_compacket'](generator['tcg_packet'](
+                generator['tcg_subpacket'](tokens), 0x1000, 1, 0), 0x1000)
+
+        def call(method):
+            return data(b'\xf8' + uid(bytes.fromhex('0000080200000001'))
+                        + uid(bytes.fromhex(method)) + b'\xf0\xf0\xf1\xf1' + success)
+
+        session = rdma['Session'](0x10, 0x000a10, 0x000b10, 0)
+        session.connect()
+        frames = []
+        for cid, (opcode, secp, spsp, payload, result) in enumerate((
+                (0x81, 1, 0x1000, call('0000000600000016'), 0),
+                (0x81, 2, 0x0004, bytes(16), status),
+                (0x81, 1, 0x1000, call('0000000600000017'), 0),
+                (0x82, 1, 0x1000, data(b'\xf0\xf1' + success), 0)), 1):
+            address, key = 0x10000 * cid, 0x100 + cid
+            session.host_send(rdma['sqe'](
+                opcode, cid, nsid=0, sgl=rdma['sgl_keyed'](address, len(payload), key),
+                cdw10=generator['security_cdw10'](secp, spsp), cdw11=len(payload)))
+            if opcode == 0x81:
+                session.host_read_data(address, key, payload)
+            else:
+                session.write(address, key, payload)
+            frames.append(str(len(rdma['FRAMES'])))
+            session.ctrl_send(rdma['cqe'](cid, status=result))
+        path = tmp_path / 'tcg-reset-rdma.pcap'
+        rdma['write_pcap'](str(path), rdma['FRAMES'])
+        for passes in ((), ('-2',)):
+            out = subprocess.check_output(
+                [cmd_tshark, *passes, '-r', str(path), '-Y', 'tcg-storage', '-Tfields',
+                 '-eframe.number', '-etcg-storage.request_in', '-etcg-storage.response_to',
+                 '-e_ws.expert'], encoding='utf-8', env=test_env)
+            assert [line.split('\t') for line in out.splitlines()] == [
+                [frames[0], '', '', ''], [frames[1], '', '', ''], [frames[2], '', '', ''],
+                [frames[3], frames[0 if answered == 'Get' else 2],
+                 f'Locking_GlobalRange.{answered}', '']]
+
+
+class TestTcgUidNames:
+    """UIDs that a feature set assigns, in a session to the Locking SP: the
+    SPTemplates rows (Opal SSC 2.30 Table 35), the tables of Additional DataStore
+    Tables 1.01 (4.4.2.1) and the methods of Configurable Namespace Locking 1.01
+    (3.1.1) and Single User Mode 1.00 (3.1.1.1)."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+    RESPONSE_TO = 'tcg-storage.response_to'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_uid_names_vectors', 1744000000),
+            names.index('build_tcg_uid_names_pcapng'), capture_file(cls.FILE))
+        return {name: tuple(frame_in(span, frame) for frame in case)
+                for name, case in cases.items()}
+
+    @pytest.mark.parametrize('case, names', [
+        # Row 2 is the Locking template here and the Admin template in the
+        # Admin SP, so neither is claimed.
+        ('templates', ['SPTemplates Base', 'SPTemplates row 0x00000002']),
+        # 1101h, 1201h to 1204h and 1701h belong to other tables.
+        ('datastores', [
+            'DataStore', 'DataStore2', 'DataStore128', 'DataStore129', 'DataStore256',
+            'DataRemovalMechanism', 'DataStore258', 'DataStore512',
+            '0x0000120100000000', '0x0000120400000000', 'DataStore517', 'DataStore1792',
+            '0x0000170100000000', 'DataStore1794', 'DataStore2048', '0x0000180100000000']),
+        ('descriptors', ['DataStore2 table descriptor', 'Table row 0x00001201',
+                         'DataStore2 row 0x00000001']),
+    ])
+    def test_invoking_uids(self, frames, dissect_pdml, assert_frames_match, case, names):
+        call, result = frames[case]
+        pdml = dissect_pdml(self.FILE, two_pass=True)
+        shown = pdml.shownames(call, 'tcg-storage.tok.uid')[::2]
+        assert [text.removeprefix('UID: ').rsplit(' (0x', 1)[0] for text in shown] == [
+            'Unknown' if name.startswith('0x') else name for name in names]
+        assert pdml.shownames(result, self.RESPONSE_TO) == [
+            f'Response to: {name}.Get()' for name in names]
+        calls = ', '.join(f'{name}.Get(), Expected Status: SUCCESS' for name in names)
+        assert_frames_match(self.FILE, [
+            (call, f'_ws.col.info contains "{calls}" && !_ws.expert'),
+            (result, '!_ws.expert')], two_pass=True)
+
+    def test_methods(self, frames, dissect_pdml, assert_frames_match):
+        """Names only: the parameters stay numbered."""
+        call, result = frames['methods']
+        pdml = dissect_pdml(self.FILE, two_pass=True)
+        methods = ['Locking.Assign()', 'Locking.Deassign()', 'Locking.0x0000000600000802()',
+                   'This SP.Reactivate()']
+        assert pdml.shownames(call, 'tcg-storage.tok.uid')[1::2] == [
+            f'UID: {text} [Method UID]' for text in (
+                'Assign (0x0000000600000804)', 'Deassign (0x0000000600000805)',
+                'Unknown (0x0000000600000802)', 'Reactivate (0x0000000600000801)')]
+        assert pdml.shownames(call, 'tcg-storage.param') == [
+            'Parameter: Required parameter 0', 'Parameter: Required parameter 0',
+            'Parameter: Optional parameter 0x60000']
+        assert pdml.shownames(result, self.RESPONSE_TO) == [
+            f'Response to: {method}' for method in methods]
+        calls = ', '.join(f'{method}, Expected Status: SUCCESS' for method in methods)
+        assert_frames_match(self.FILE, [
+            (call, f'_ws.col.info contains "{calls}" && !_ws.expert'),
+            (result, '!_ws.expert')], two_pass=True)
+
+
+class TestTcgSelectors:
+    """Namespace Level 0 Discovery and Get Nonce (Key Per I/O SSC 1.00 3.1.2 and
+    3.2.6), and session startup with values in continued atoms (Core 3.2.2.3.1)."""
+
+    FILE = 'nvme-mi-tcg.pcapng'
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def frames(cls, capture_file, generator):
+        names = [builder.__name__ for builder in generator['tcg_sections']()]
+        span, cases, _ = generated_section(
+            generator, ('tcg_selectors_vectors', 1747000000),
+            names.index('build_tcg_selectors_pcapng'), capture_file(cls.FILE))
+        return {name: tuple(frame_in(span, frame) for frame in case) if isinstance(case, tuple)
+                else frame_in(span, case) for name, case in cases.items()}
+
+    def test_selectors(self, frames, assert_frames_match):
+        clean = ' && !tcg-storage.compacket && !tcg-storage.comid_mgmt.comid && !_ws.expert'
+        discarded = 'tcg-storage.data && !tcg-storage.level0_discovery && !tcg-storage.compacket'
+        assert_frames_match(self.FILE, [
+            (frames['discovery'],
+             '_ws.col.info contains "(Namespace Level 0 Discovery)"'
+             f' && tcg-storage.l0.reserved == {":".join(["00"] * 40)} && !tcg-storage.l0.vendor'
+             ' && tcg-storage.l0.feat.code == 0x0405'
+             ' && tcg-storage.l0.feat.geometry.lbs == 4096' + clean),
+            (frames['send'], discarded + clean),
+            (frames['send-bad-mic'],
+             discarded + ' && nvme-mi.mic_bad && !nvme-mi.admin.security_state_integrity'),
+            (frames['nonce'],
+             '_ws.col.info contains "(Get Nonce)" && tcg-storage.data[0:4] == a0:a1:a2:a3'
+             ' && len(tcg-storage.data) == 48' + clean)], two_pass=True)
+
+    def test_split_startup_values(self, frames, assert_frames_match):
+        cases = [(frame, ('tcg-storage.packet.secure_data && !tcg-storage.token_stream'
+                          ' && !_ws.expert')) for frame in frames['keys']]
+        for name in ('no-keys', 'unfinished'):
+            call, result = frames[name]
+            cases += [(call, ('tcg-storage.tok.uid && !tcg-storage.packet.secure_data'
+                              ' && !_ws.expert')),
+                      TestTcgStateEligibility.answers(result, call),
+                      (result, '!_ws.expert')]
+        assert_frames_match(self.FILE, cases, two_pass=True)

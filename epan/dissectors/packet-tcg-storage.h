@@ -1,5 +1,5 @@
 /* packet-tcg-storage.h
- * TCG Storage queries shared with the NVMe-MI transport
+ * TCG Storage queries shared with the NVMe transports
  * Copyright 2026, Brandon Chiu
  *
  * Wireshark - Network traffic analyzer
@@ -28,8 +28,10 @@ bool tcg_storage_security_send_completed(packet_info *pinfo,
                                          bool apply);
 
 /* A Security Send completed with an error, so no data was transferred (SIIS
- * 1.20 Table 25): on the first pass, undo the TCG session state that the
- * Send in 'request_frame' (the 'request_ordinal'th that ends there) advanced. */
+ * 1.20 Table 25), or a Security Receive whose data came first did, so that
+ * data is not the TPer's response: on the first pass, undo the TCG session
+ * state that the command whose data is in 'request_frame' (the
+ * 'request_ordinal'th that ends there) advanced. */
 void tcg_storage_security_send_failed(packet_info *pinfo, uint32_t request_frame,
                                       uint16_t request_ordinal);
 

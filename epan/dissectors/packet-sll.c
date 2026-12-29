@@ -107,6 +107,15 @@ static dissector_table_t sll_hatype_dissector_table;
 static dissector_table_t sll_ltype_dissector_table;
 static dissector_table_t gre_dissector_table;
 
+/* Per-packet data; key 0 is the Linux protocol type, for Decode As. */
+#define SLL_PROTO_DATA_IFINDEX	1
+
+uint32_t
+sll_get_ifindex(packet_info *pinfo)
+{
+	return GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo, proto_sll, SLL_PROTO_DATA_IFINDEX));
+}
+
 static void sll_prompt(packet_info *pinfo, char* result)
 {
 	snprintf(result, MAX_DECODE_AS_PROMPT_LEN, "SLL protocol type 0x%04x as",
@@ -379,6 +388,7 @@ dissect_sll_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int enca
 	uint16_t pkttype;
 	uint16_t protocol;
 	uint16_t hatype;
+	uint32_t ifindex;
 	int header_size;
 	int version;
 	proto_item *ti;
@@ -479,7 +489,8 @@ dissect_sll_common(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int enca
 
 		proto_tree_add_item(fh_tree, hf_sll_reserved, tvb, 2, 2, ENC_NA);
 
-		proto_tree_add_item(fh_tree, hf_sll_ifindex, tvb, 4, 4, ENC_BIG_ENDIAN);
+		proto_tree_add_item_ret_uint(fh_tree, hf_sll_ifindex, tvb, 4, 4, ENC_BIG_ENDIAN, &ifindex);
+		p_add_proto_data(pinfo->pool, pinfo, proto_sll, SLL_PROTO_DATA_IFINDEX, GUINT_TO_POINTER(ifindex));
 
 		proto_tree_add_uint(fh_tree, hf_sll_hatype, tvb, 8, 2, hatype);
 

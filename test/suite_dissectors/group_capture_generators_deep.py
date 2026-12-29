@@ -19,13 +19,14 @@ import sys
 
 import pytest
 
-pytestmark = pytest.mark.affected_by(
-    'tools/gen-*-test-capture.py',
-    'test/captures/',
-)
+pytestmark = [
+    pytest.mark.nvme_mctp,
+    pytest.mark.deep,
+    pytest.mark.affected_by('tools/gen-*-test-capture.py', 'test/captures/'),
+]
 
-TOOLS = pathlib.Path(__file__).resolve().parent.parent / 'tools'
-CAPTURES = pathlib.Path(__file__).resolve().parent / 'captures'
+TOOLS = pathlib.Path(__file__).resolve().parents[2] / 'tools'
+CAPTURES = pathlib.Path(__file__).resolve().parents[1] / 'captures'
 GENERATORS = ('gen-mctp-test-capture.py', 'gen-mctp-smbus-test-capture.py',
               'gen-mctp-control-test-capture.py', 'gen-nvme-tcp-test-capture.py',
               'gen-nvme-mi-test-capture.py')

@@ -20,6 +20,7 @@
 #include <epan/packet.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
+#include <wsutil/str_util.h>
 #include <wsutil/array.h>
 #include <wsutil/utf8_entities.h>
 #include "packet-mctp.h"
@@ -38,8 +39,8 @@ static dissector_handle_t nvme_mi_aem_handle;
 
 static int hf_nvme_mi_mi_opcode;
 static int hf_nvme_mi_mi_rsvd;
-static int hf_nvme_mi_mi_cdw0;
-static int hf_nvme_mi_mi_cdw1;
+static int hf_nvme_mi_mi_nmd0;
+static int hf_nvme_mi_mi_nmd1;
 static int hf_nvme_mi_mi_status;
 static int hf_nvme_mi_mi_nmresp;
 static int hf_nvme_mi_mi_nmresp_rsvd;
@@ -58,7 +59,7 @@ static int hf_nvme_mi_mi_rds_iocsi;
 static int hf_nvme_mi_mi_rds_rdl;
 
 /* NVM Subsystem Health Status Poll (01h) */
-static int hf_nvme_mi_mi_nshsp_cs;
+static int hf_nvme_mi_mi_nshsp_ccf;
 
 /* Controller Health Status Poll (02h) */
 static int hf_nvme_mi_mi_chsp_all;
@@ -72,7 +73,7 @@ static int hf_nvme_mi_mi_chsp_cwarn;
 static int hf_nvme_mi_mi_chsp_spare;
 static int hf_nvme_mi_mi_chsp_pdlu;
 static int hf_nvme_mi_mi_chsp_ctemp;
-static int hf_nvme_mi_mi_chsp_csts;
+static int hf_nvme_mi_mi_chsp_csc;
 static int hf_nvme_mi_mi_chsp_rent;
 
 /* Configuration Set (03h) / Configuration Get (04h) */
@@ -89,7 +90,7 @@ static int hf_nvme_mi_mi_cfg_hsc_cwarn;
 static int hf_nvme_mi_mi_cfg_hsc_spare;
 static int hf_nvme_mi_mi_cfg_hsc_pdlu;
 static int hf_nvme_mi_mi_cfg_hsc_ctemp;
-static int hf_nvme_mi_mi_cfg_hsc_cschng;
+static int hf_nvme_mi_mi_cfg_hsc_csc;
 static int hf_nvme_mi_mi_cfg_hsc_fa;
 static int hf_nvme_mi_mi_cfg_hsc_nac;
 static int hf_nvme_mi_mi_cfg_hsc_ceco;
@@ -164,6 +165,7 @@ static int hf_nvme_mi_mi_vpd_sl;
 static int hf_nvme_mi_mi_vpd_el;
 static int hf_nvme_mi_mi_vpd_dport;
 static int hf_nvme_mi_mi_vpd_addri;
+static int hf_nvme_mi_mi_vpd_saddri;
 static int hf_nvme_mi_mi_vpd_twcap;
 static int hf_nvme_mi_mi_vpd_merim;
 static int hf_nvme_mi_mi_vpd_merwmto;
@@ -181,6 +183,7 @@ static int hf_nvme_mi_mi_vpd_rccap_srcss;
 static int hf_nvme_mi_mi_vpd_rccap_srcnss;
 static int hf_nvme_mi_mi_vpd_rccap_crcs;
 static int hf_nvme_mi_mi_vpd_twaddr;
+static int hf_nvme_mi_mi_vpd_saddr;
 static int hf_nvme_mi_mi_vpd_arpc;
 static int hf_nvme_mi_mi_vpd_twcap_rst;
 static int hf_nvme_mi_mi_vpd_twcap_ffr;
@@ -304,6 +307,7 @@ static int hf_nvme_mi_mi_aeosi_vtht;
 static int hf_nvme_mi_mi_aeosi_volv;
 static int hf_nvme_mi_mi_aeo_aeovsi;
 static int hf_nvme_mi_mi_aeo_aeovsh;
+static int hf_nvme_mi_mi_aeo_aeovsh_vs;
 static int hf_nvme_mi_mi_aeo_aeovsui;
 static int hf_nvme_mi_mi_aeo_aeovs_data;
 
@@ -412,19 +416,21 @@ static int hf_nvme_mi_mi_nshds_sw_taut;
 static int hf_nvme_mi_mi_nshds_sw_st;
 static int hf_nvme_mi_mi_nshds_ctemp;
 static int hf_nvme_mi_mi_nshds_pdlu;
-static int hf_nvme_mi_mi_nshds_ccs;
+static int hf_nvme_mi_mi_nshds_ccsf;
 static int hf_nvme_mi_mi_nshds_rsvd;
 
-/* Shared health-status flag bits - same bit layout in the NVMe-MI 2.1
- * "Composite Controller Status Data Structure (CCSDS)" and "Controller
- * Health Status Changed Flags (CHSCF)" figures. */
+/* Shared health-status flag bits - same bit layout in the NVMe-MI 2.2
+ * Composite Controller Status Flags (CCSF) field of the NVM Subsystem
+ * Health data structure (Figure 105) and the Controller Health Status
+ * Changed Flags (CHSCF) field of the Controller Health data structure
+ * (Figure 97). */
 static int hf_nvme_mi_mi_hsf_rsvd_15_14;
 static int hf_nvme_mi_mi_hsf_tcida;
 static int hf_nvme_mi_mi_hsf_cwarn;
 static int hf_nvme_mi_mi_hsf_spare;
 static int hf_nvme_mi_mi_hsf_pdlu;
 static int hf_nvme_mi_mi_hsf_ctemp;
-static int hf_nvme_mi_mi_hsf_csts;
+static int hf_nvme_mi_mi_hsf_csf;
 static int hf_nvme_mi_mi_hsf_fa;
 static int hf_nvme_mi_mi_hsf_nac;
 static int hf_nvme_mi_mi_hsf_ceco;
@@ -436,15 +442,15 @@ static int hf_nvme_mi_mi_hsf_rdy;
 
 /* Controller Health Data Structure (CHDS) */
 static int hf_nvme_mi_mi_chds_ctlid;
-static int hf_nvme_mi_mi_chds_csts;
-static int hf_nvme_mi_mi_chds_csts_tcida;
-static int hf_nvme_mi_mi_chds_csts_fa;
-static int hf_nvme_mi_mi_chds_csts_nac;
-static int hf_nvme_mi_mi_chds_csts_ceco;
-static int hf_nvme_mi_mi_chds_csts_nssro;
-static int hf_nvme_mi_mi_chds_csts_shst;
-static int hf_nvme_mi_mi_chds_csts_cfs;
-static int hf_nvme_mi_mi_chds_csts_rdy;
+static int hf_nvme_mi_mi_chds_cs;
+static int hf_nvme_mi_mi_chds_cs_tcida;
+static int hf_nvme_mi_mi_chds_cs_fa;
+static int hf_nvme_mi_mi_chds_cs_nac;
+static int hf_nvme_mi_mi_chds_cs_ceco;
+static int hf_nvme_mi_mi_chds_cs_nssro;
+static int hf_nvme_mi_mi_chds_cs_shst;
+static int hf_nvme_mi_mi_chds_cs_cfs;
+static int hf_nvme_mi_mi_chds_cs_rdy;
 static int hf_nvme_mi_mi_chds_ctemp;
 static int hf_nvme_mi_mi_chds_pdlu;
 static int hf_nvme_mi_mi_chds_spare;
@@ -457,8 +463,8 @@ static int hf_nvme_mi_mi_chds_cwarn_ro;
 static int hf_nvme_mi_mi_chds_cwarn_rd;
 static int hf_nvme_mi_mi_chds_cwarn_taut;
 static int hf_nvme_mi_mi_chds_cwarn_st;
-static int hf_nvme_mi_mi_chds_chsc;
-static int hf_nvme_mi_mi_chds_csts_rsvd;
+static int hf_nvme_mi_mi_chds_chscf;
+static int hf_nvme_mi_mi_chds_cs_rsvd;
 static int hf_nvme_mi_mi_chds_rsvd;
 
 static int ett_nvme_mi_mi;
@@ -487,6 +493,9 @@ static expert_field ei_nvme_mi_mi_request_data_length;
 static expert_field ei_nvme_mi_mi_response_data_length;
 static expert_field ei_nvme_mi_mi_chsp_maxrent;
 static expert_field ei_nvme_mi_mi_unexpected_request_data;
+static expert_field ei_nvme_mi_mi_meb_inline_data;
+static expert_field ei_nvme_mi_mi_meb_window;
+static expert_field ei_nvme_mi_mi_chsp_selection;
 static expert_field ei_nvme_mi_mi_aeo_field_invalid;
 static expert_field ei_nvme_mi_mi_reset_response;
 static int hf_nvme_mi_mi_meb_routed;
@@ -505,8 +514,7 @@ static const value_string mi_data_routing_vals[] = {
     { 0, NULL }
 };
 
-/* MI command opcodes (NVMe-MI 2.2 Figure 68); 08h-0Bh and 0Dh-0Fh are
- * named only. */
+/* MI command opcodes (NVMe-MI 2.2 Figure 68). */
 enum nvme_mi_mi_opc {
     NVME_MI_MI_OPC_READ_DS    = 0x00,
     NVME_MI_MI_OPC_SUBSYS_HSP = 0x01,
@@ -603,6 +611,15 @@ static const range_string mi_configid_vals[] = {
     { 0xC0, 0xFF,                                                 "Vendor Specific" },
     { 0, 0, NULL },
 };
+
+/* Configurations whose Get and Set responses have no Response Data (NVMe-MI
+ * 2.2 5.1.1 to 5.1.3 and 5.2.1 to 5.2.3). */
+static bool
+nvme_mi_mi_configid_no_data(uint8_t configid)
+{
+    return configid == NVME_MI_CFGID_SMBUS_FREQ ||
+           configid == NVME_MI_CFGID_HSC || configid == NVME_MI_CFGID_MTUS;
+}
 
 /* AE Enable ID - Asynchronous Events (NVMe-MI 2.2 Figure 63) */
 static const range_string mi_ae_id_vals[] = {
@@ -946,6 +963,9 @@ struct nvme_mi_mi_req_ctx {
     uint8_t port;
     uint16_t dlen;      /* VPD/MEB DLEN or SES ALENGTH; not the FRU size. */
     uint32_t dofst;     /* VPD (16-bit) or MEB (32-bit) DOFST. */
+    uint8_t maxrent;    /* Controller Health Status Poll (02h), 0's based */
+    uint16_t sctlid;
+    bool selects_none;  /* no controller can match the request */
     /* PDA Read/Write: DLEN in bytes, when DFORMAT names a unit and the
      * product fits. */
     bool pda_bytes_known;
@@ -963,7 +983,7 @@ static int * const rds_cdw1_fields[] = {
     NULL,
 };
 static int * const nshsp_cdw1_fields[] = {
-    &hf_nvme_mi_mi_nshsp_cs,
+    &hf_nvme_mi_mi_nshsp_ccf,
     NULL,
 };
 static int * const chsp_cdw0_fields[] = {
@@ -981,7 +1001,7 @@ static int * const chsp_cdw1_fields[] = {
     &hf_nvme_mi_mi_chsp_spare,
     &hf_nvme_mi_mi_chsp_pdlu,
     &hf_nvme_mi_mi_chsp_ctemp,
-    &hf_nvme_mi_mi_chsp_csts,
+    &hf_nvme_mi_mi_chsp_csc,
     NULL,
 };
 static int * const cfg_cdw0_fields_cid[] = {
@@ -1005,7 +1025,7 @@ static int * const cfg_cdw1_fields_hsc[] = {
     &hf_nvme_mi_mi_cfg_hsc_spare,
     &hf_nvme_mi_mi_cfg_hsc_pdlu,
     &hf_nvme_mi_mi_cfg_hsc_ctemp,
-    &hf_nvme_mi_mi_cfg_hsc_cschng,
+    &hf_nvme_mi_mi_cfg_hsc_csc,
     &hf_nvme_mi_mi_cfg_hsc_fa,
     &hf_nvme_mi_mi_cfg_hsc_nac,
     &hf_nvme_mi_mi_cfg_hsc_ceco,
@@ -1218,7 +1238,7 @@ static int * const hsf_fields[] = {
     &hf_nvme_mi_mi_hsf_spare,
     &hf_nvme_mi_mi_hsf_pdlu,
     &hf_nvme_mi_mi_hsf_ctemp,
-    &hf_nvme_mi_mi_hsf_csts,
+    &hf_nvme_mi_mi_hsf_csf,
     &hf_nvme_mi_mi_hsf_fa,
     &hf_nvme_mi_mi_hsf_nac,
     &hf_nvme_mi_mi_hsf_ceco,
@@ -1229,16 +1249,16 @@ static int * const hsf_fields[] = {
     &hf_nvme_mi_mi_hsf_rdy,
     NULL,
 };
-static int * const chds_csts_fields[] = {
-    &hf_nvme_mi_mi_chds_csts_rsvd,
-    &hf_nvme_mi_mi_chds_csts_tcida,
-    &hf_nvme_mi_mi_chds_csts_fa,
-    &hf_nvme_mi_mi_chds_csts_nac,
-    &hf_nvme_mi_mi_chds_csts_ceco,
-    &hf_nvme_mi_mi_chds_csts_nssro,
-    &hf_nvme_mi_mi_chds_csts_shst,
-    &hf_nvme_mi_mi_chds_csts_cfs,
-    &hf_nvme_mi_mi_chds_csts_rdy,
+static int * const chds_cs_fields[] = {
+    &hf_nvme_mi_mi_chds_cs_rsvd,
+    &hf_nvme_mi_mi_chds_cs_tcida,
+    &hf_nvme_mi_mi_chds_cs_fa,
+    &hf_nvme_mi_mi_chds_cs_nac,
+    &hf_nvme_mi_mi_chds_cs_ceco,
+    &hf_nvme_mi_mi_chds_cs_nssro,
+    &hf_nvme_mi_mi_chds_cs_shst,
+    &hf_nvme_mi_mi_chds_cs_cfs,
+    &hf_nvme_mi_mi_chds_cs_rdy,
     NULL,
 };
 static int * const chds_cwarn_fields[] = {
@@ -1295,6 +1315,25 @@ nvme_mi_mi_fmt_mfids(char *buf, uint32_t value)
         snprintf(buf, ITEM_LABEL_LENGTH, "%u (%u bytes)", value, 1U << value);
     else
         snprintf(buf, ITEM_LABEL_LENGTH, "%u", value);
+}
+
+/* Figure 94 MAXRENT is 0's based: 0h asks for one entry, FFh for 256. */
+static void
+nvme_mi_mi_fmt_maxrent(char *buf, uint32_t value)
+{
+    snprintf(buf, ITEM_LABEL_LENGTH, "%u (%u entr%s)", value, value + 1,
+             value ? "ies" : "y");
+}
+
+/* Figure 115 NUMP is 0's based; FFh is not supported (no port 256). */
+static void
+nvme_mi_mi_fmt_nump(char *buf, uint32_t value)
+{
+    if (value == 0xff)
+        snprintf(buf, ITEM_LABEL_LENGTH, "255 (not supported)");
+    else
+        snprintf(buf, ITEM_LABEL_LENGTH, "%u (%u port%s)", value, value + 1,
+                 value ? "s" : "");
 }
 
 /* Flag truncated response data and render the leftover bytes raw. */
@@ -1364,9 +1403,14 @@ static int * const vpd_rccap_fields[] = {
     &hf_nvme_mi_mi_vpd_rccap_rcs, &hf_nvme_mi_mi_vpd_rccap_srcss,
     &hf_nvme_mi_mi_vpd_rccap_srcnss, &hf_nvme_mi_mi_vpd_rccap_crcs, NULL
 };
-/* 2-Wire Address Info: TWADDRI (Figures 189, 196), SADDRI (Figure 194). */
+/* 2-Wire Address Info, TWADDRI (Figures 189, 196). */
 static int * const vpd_twaddri_fields[] = {
     &hf_nvme_mi_mi_vpd_twaddr, &hf_nvme_mi_mi_vpd_arpc, NULL
+};
+/* SMBus/I2C Address Info, SADDRI (Figure 194): the same bit split, but the
+ * MCTP over 2-Wire address of the NVM Subsystem. */
+static int * const vpd_saddri_fields[] = {
+    &hf_nvme_mi_mi_vpd_saddr, &hf_nvme_mi_mi_vpd_arpc, NULL
 };
 /* 2-Wire Capabilities differ per Element Descriptor: Figure 189 (2-Wire Mux,
  * 5:2 Reserved), Figure 194 (NVM Subsystem, 3:2 Reserved). */
@@ -1607,8 +1651,10 @@ nvme_mi_vpd_element(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             proto_tree_add_item(tree, hf_nvme_mi_mi_vpd_maxpwr, tvb, pos + 8, 2, ENC_LITTLE_ENDIAN);
         }
     } else {
-        proto_tree_add_bitmask(tree, tvb, pos + 3, hf_nvme_mi_mi_vpd_addri,
-                               ett_nvme_mi_mi_field, vpd_twaddri_fields, ENC_NA);
+        proto_tree_add_bitmask(tree, tvb, pos + 3,
+                               type == 7 ? hf_nvme_mi_mi_vpd_saddri : hf_nvme_mi_mi_vpd_addri,
+                               ett_nvme_mi_mi_field,
+                               type == 7 ? vpd_saddri_fields : vpd_twaddri_fields, ENC_NA);
         proto_tree_add_bitmask(tree, tvb, pos + 4, hf_nvme_mi_mi_vpd_twcap, ett_nvme_mi_mi_field,
                                type == 5 ? vpd_twcap_mux_fields : vpd_twcap_nvms_fields, ENC_NA);
     }
@@ -1665,6 +1711,30 @@ nvme_mi_vpd_topology(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         used += size;
     }
     nvme_mi_vpd_raw(tvb, tree, used, end);
+}
+
+/* Whether the last element of a Topology record may continue in the records
+ * from 'pos' on.  Its rest is then the Extended Element Descriptor (TYP 1h)
+ * that starts the next Topology record (MI 2.2 section 8.2.5.1).  True also
+ * if the window ends, or the layout is unknown, before that is settled. */
+static bool
+nvme_mi_vpd_element_may_continue(tvbuff_t *tvb, unsigned pos, unsigned end)
+{
+    while (end - pos >= 5) {
+        unsigned fmt = tvb_get_uint8(tvb, pos + 1);
+        unsigned size = tvb_get_uint8(tvb, pos + 2) + 5;
+
+        if (tvb_get_uint8(tvb, pos) == 0x0d)
+            return (fmt & 0x7f) != 2 || size < 9 || end - pos < 9 ||
+                tvb_get_uint8(tvb, pos + 5) != 0 ||
+                tvb_get_uint8(tvb, pos + 8) == 1;
+        if (fmt & 0x80)
+            return false;
+        if (size > end - pos)
+            break;
+        pos += size;
+    }
+    return true;
 }
 
 /* MI 2.2 section 8.2, Figs 172/175-179: one selected VPD window. */
@@ -1732,7 +1802,9 @@ nvme_mi_mi_vpd_read(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         proto_tree_add_item(sub, hf_nvme_mi_mi_vpd_lrec, tvb, pos + 1, 1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(sub, hf_nvme_mi_mi_vpd_rver, tvb, pos + 1, 1, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(sub, hf_nvme_mi_mi_vpd_rlen, tvb, pos + 2, 1, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(sub, hf_nvme_mi_mi_vpd_rcsum, tvb, pos + 3, 1, ENC_LITTLE_ENDIAN);
+        uint32_t rcsum;
+        proto_tree_add_item_ret_uint(sub, hf_nvme_mi_mi_vpd_rcsum, tvb, pos + 3, 1,
+                                     ENC_LITTLE_ENDIAN, &rcsum);
         proto_item *hsum = proto_tree_add_item(sub, hf_nvme_mi_mi_vpd_hsum,
                                                tvb, pos + 4, 1, ENC_LITTLE_ENDIAN);
         nvme_mi_vpd_checksum(tvb, pinfo, hsum, pos, 5, 0);
@@ -1740,7 +1812,7 @@ nvme_mi_mi_vpd_read(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             nvme_mi_vpd_raw(tvb, sub, pos + 5, end);
             return;
         }
-        nvme_mi_vpd_checksum(tvb, pinfo, record, pos + 5, rlen, tvb_get_uint8(tvb, pos + 3));
+        nvme_mi_vpd_checksum(tvb, pinfo, record, pos + 5, rlen, (uint8_t)rcsum);
         unsigned used = pos + 5;
         if ((fmt & 0x7f) != 2)
             nvme_mi_mi_vpd_undecoded(sub, tvb, record, pos, MIN(size, end - pos),
@@ -1785,7 +1857,8 @@ nvme_mi_mi_vpd_read(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             } else if (type == 0x0d && version == 0) {
                 if (rlen >= 3) {
                     nvme_mi_vpd_topology(tvb, pinfo, sub, record, pos + 5, rlen,
-                                         (fmt & 0x80) != 0);
+                                         (fmt & 0x80) ||
+                                         !nvme_mi_vpd_element_may_continue(tvb, pos + size, end));
                     used = pos + size;
                 } else
                     expert_add_info(pinfo, record, &ei_nvme_mi_mi_vpd_length);
@@ -1855,13 +1928,18 @@ nvme_mi_mi_data_port_info(tvbuff_t *tvb, packet_info *pinfo,
                           proto_tree *tree, proto_item *it _U_, int off, int len)
 {
     uint32_t prttyp;
+    proto_item *prttyp_it;
 
     if (len < 8) {
         nvme_mi_mi_data_raw(tvb, tree, off, len);
         return;
     }
-    proto_tree_add_item_ret_uint(tree, hf_nvme_mi_mi_port_prttyp,
-                                 tvb, off, 1, ENC_NA, &prttyp);
+    prttyp_it = proto_tree_add_item_ret_uint(tree, hf_nvme_mi_mi_port_prttyp,
+                                             tvb, off, 1, ENC_NA, &prttyp);
+    if (prttyp > 0x2)
+        expert_add_info_format(pinfo, prttyp_it, &ei_nvme_mi_mi_reserved_value,
+                               "Port Type 0x%02x is Reserved (NVMe-MI 'Port"
+                               " Information Data Structure')", prttyp);
     /* Figure 117: PRTCAP bits 7:2 are Reserved. */
     proto_tree_add_bitmask(tree, tvb, off + 1, hf_nvme_mi_mi_port_prtcap,
                            ett_nvme_mi_mi_field, port_prtcap_fields, ENC_NA);
@@ -2083,7 +2161,7 @@ nvme_mi_mi_data_cmd_list(tvbuff_t *tvb, packet_info *pinfo,
 
 static void
 nvme_mi_mi_data_read_ds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-                        proto_item *it, int off, int len,
+                        proto_item *it, int off, int len, unsigned rdl,
                         const struct nvme_mi_mi_req_ctx *req, bool reconcile)
 {
     /* Stay opaque when the selecting request was sliced. */
@@ -2091,7 +2169,6 @@ nvme_mi_mi_data_read_ds(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         nvme_mi_mi_data_raw(tvb, tree, off, len);
         return;
     }
-    unsigned rdl = tvb_get_letohs(tvb, 1);
     /* MI 2.2 Figs 115, 117 and 120 include their reserved bytes in the
      * 32-byte structure; a field-bearing prefix is not a complete structure. */
     int fixed = (req->dtyp == NVME_MI_DTYP_SUBSYS_INFO ||
@@ -2148,7 +2225,7 @@ nvme_mi_mi_data_nshds(tvbuff_t *tvb, packet_info *pinfo,
                         tvb, off + 2, 1, ENC_NA);
     proto_tree_add_item(tree, hf_nvme_mi_mi_nshds_pdlu,
                         tvb, off + 3, 1, ENC_NA);
-    proto_tree_add_bitmask(tree, tvb, off + 4, hf_nvme_mi_mi_nshds_ccs,
+    proto_tree_add_bitmask(tree, tvb, off + 4, hf_nvme_mi_mi_nshds_ccsf,
                            ett_nvme_mi_mi_field, hsf_fields,
                            ENC_LITTLE_ENDIAN);
     /* Figure 105: bytes 7:6 are Reserved. */
@@ -2156,14 +2233,17 @@ nvme_mi_mi_data_nshds(tvbuff_t *tvb, packet_info *pinfo,
                         tvb, off + 6, 2, ENC_LITTLE_ENDIAN);
 }
 
-/* Array of 16-byte Controller Health Data Structures (CHDS) */
+/* Array of 16-byte Controller Health Data Structures (CHDS); 'req', when
+ * known, is the request's selection (section 5.3.1). */
 static void
 nvme_mi_mi_data_chds_list(tvbuff_t *tvb, packet_info *pinfo,
                           proto_tree *tree, proto_item *it, int off, int len,
-                          unsigned rent, bool reconcile)
+                          unsigned rent, bool reconcile,
+                          const struct nvme_mi_mi_req_ctx *req)
 {
     unsigned idx = 0;
     int pos = off;
+    uint32_t prev = 0;
 
     /* RENT is one based, at most 255; surplus entries must stay raw. */
     len = nvme_mi_mi_response_extent(tvb, pinfo, tree, it, off, len,
@@ -2172,11 +2252,28 @@ nvme_mi_mi_data_chds_list(tvbuff_t *tvb, packet_info *pinfo,
         proto_tree *etree = proto_tree_add_subtree_format(tree, tvb, pos, 16,
                 ett_nvme_mi_mi_entry, NULL,
                 "Controller Health Data Structure %u", idx);
-        proto_tree_add_item(etree, hf_nvme_mi_mi_chds_ctlid,
-                            tvb, pos, 2, ENC_LITTLE_ENDIAN);
+        uint32_t ctlid;
+        proto_item *ctlid_it =
+            proto_tree_add_item_ret_uint(etree, hf_nvme_mi_mi_chds_ctlid,
+                                         tvb, pos, 2, ENC_LITTLE_ENDIAN, &ctlid);
+
+        /* Section 5.3.1: from SCTLID on, in ascending Controller ID order. */
+        if (req && ctlid < req->sctlid)
+            expert_add_info_format(pinfo, ctlid_it,
+                &ei_nvme_mi_mi_chsp_selection,
+                "Controller ID %u is below the request's Starting Controller"
+                " ID %u (NVMe-MI 'Controller Selection Criteria')",
+                ctlid, req->sctlid);
+        else if (idx > 0 && ctlid < prev)
+            expert_add_info_format(pinfo, ctlid_it,
+                &ei_nvme_mi_mi_chsp_selection,
+                "Controller ID %u follows Controller ID %u; the list is in"
+                " ascending Controller ID order (NVMe-MI 'Controller"
+                " Selection Criteria')", ctlid, prev);
+        prev = ctlid;
         /* Figure 97: CS bits 15:09 are Reserved. */
-        proto_tree_add_bitmask(etree, tvb, pos + 2, hf_nvme_mi_mi_chds_csts,
-                               ett_nvme_mi_mi_field, chds_csts_fields, ENC_LITTLE_ENDIAN);
+        proto_tree_add_bitmask(etree, tvb, pos + 2, hf_nvme_mi_mi_chds_cs,
+                               ett_nvme_mi_mi_field, chds_cs_fields, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(etree, hf_nvme_mi_mi_chds_ctemp,
                             tvb, pos + 4, 2, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(etree, hf_nvme_mi_mi_chds_pdlu,
@@ -2186,7 +2283,7 @@ nvme_mi_mi_data_chds_list(tvbuff_t *tvb, packet_info *pinfo,
         proto_tree_add_bitmask(etree, tvb, pos + 8, hf_nvme_mi_mi_chds_cwarn,
                                ett_nvme_mi_mi_field, chds_cwarn_fields,
                                ENC_NA);
-        proto_tree_add_bitmask(etree, tvb, pos + 9, hf_nvme_mi_mi_chds_chsc,
+        proto_tree_add_bitmask(etree, tvb, pos + 9, hf_nvme_mi_mi_chds_chscf,
                                ett_nvme_mi_mi_field, hsf_fields,
                                ENC_LITTLE_ENDIAN);
         /* Figure 97: bytes 15:11 are Reserved. */
@@ -2383,31 +2480,33 @@ nvme_mi_mi_dissect_typebyte_req(tvbuff_t *tvb, packet_info *pinfo,
     uint8_t typ;
 
     cdw_it = proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-            hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+            hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
             cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
     typ = (uint8_t)(cdw0 >> 24);
     if (typ > max_valid)
         expert_add_info(pinfo, cdw_it, &ei_nvme_mi_mi_reserved_value);
-    proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw1,
+    proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd1,
                         tvb, 8, 4, ENC_LITTLE_ENDIAN);
     return rval_to_str_const(typ, vals, "Reserved");
 }
 
 /* One check after a list walk: every entry present, and the Total Length
- * equal to the header plus entries and within the list data.  Bytes past
- * the Total Length are shown raw. */
-static void
+ * equal to the header plus entries and within the list data; true if so. */
+static bool
 nvme_mi_mi_list_check(packet_info *pinfo, proto_item *tl_ti, expert_field *ei,
                       const char *name, unsigned present, unsigned num,
                       unsigned total_len, unsigned hdr_len, unsigned body_len,
                       unsigned len)
 {
-    if (present < num || total_len != hdr_len + body_len || total_len > len)
+    if (present < num || total_len != hdr_len + body_len || total_len > len) {
         expert_add_info_format(pinfo, tl_ti, ei,
                                "%u of %u %s entries present; Total Length %u,"
                                " header plus entries %u, list data %u bytes",
                                present, num, name, total_len,
                                hdr_len + body_len, len);
+        return false;
+    }
+    return true;
 }
 
 /* AE Enable List (NVMe-MI 2.2 Figures 91/92) and AE Supported List (Figures
@@ -2436,6 +2535,7 @@ dissect_nvme_mi_mi_ae_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item *ti, *tl_ti, *num_ti, *ver_ti, *hl_ti;
     uint32_t num, ver, total_len, hdr_len, i;
     unsigned pos, body_len = 0;
+    bool valid = false;
 
     ti = proto_tree_add_item(tree, hf->list, tvb, off, len, ENC_NA);
     ae_tree = proto_item_add_subtree(ti, ett_nvme_mi_mi);
@@ -2510,17 +2610,25 @@ dissect_nvme_mi_mi_ae_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     /* Figures 82/83: the Supported List's lengths are a "shall".  Figure 91
      * states AEETL only as a "should"; 5.2.4 has the ME ignore the rest. */
     if (hf->supported || i < num || hdr_len + body_len > len)
-        nvme_mi_mi_list_check(pinfo, tl_ti, &ei_nvme_mi_mi_ae_list_invalid,
-                              hf->entry_name, i, num, total_len, hdr_len,
-                              body_len, len);
+        valid = nvme_mi_mi_list_check(pinfo, tl_ti,
+                                      &ei_nvme_mi_mi_ae_list_invalid,
+                                      hf->entry_name, i, num, total_len,
+                                      hdr_len, body_len, len);
     else if (total_len != hdr_len + body_len)
         expert_add_info_format(pinfo, tl_ti, &ei_nvme_mi_mi_ae_aeetl_mismatch,
                                "AEETL %u should equal AEELHL plus the AE Enable"
                                " entries, %u bytes (NVMe-MI 'AE Enable List Data Structure')",
                                total_len, hdr_len + body_len);
-    if (pos < off + len)
-        proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb, pos,
-                            off + len - pos, ENC_NA);
+    if (pos < off + len) {
+        ti = proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb, pos,
+                                 off + len - pos, ENC_NA);
+        /* Section 5.1.4; of the Enable List it is only a "should". */
+        if (hf->supported && valid)
+            expert_add_info_format(pinfo, ti, &ei_nvme_mi_mi_aes_field_invalid,
+                "Response Data shall be minimally sized, but goes on for %u"
+                " byte%s after the AE Supported List (NVMe-MI 'Asynchronous Event')",
+                off + len - pos, plurality(off + len - pos, "", "s"));
+    }
 }
 
 /* AE Enable List (Configuration Set request data). */
@@ -2640,7 +2748,7 @@ dissect_nvme_mi_mi_aeosi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         info = proto_item_add_subtree(ti, ett_nvme_mi_mi_field);
     }
     if (id >= 0xC0 && len) {
-        expert_add_info_format(pinfo, sil_ti, &ei_nvme_mi_mi_response_data_length,
+        expert_add_info_format(pinfo, sil_ti, &ei_nvme_mi_mi_aeo_field_invalid,
             "AEOSIL shall be 0h for a vendor specific AE (NVMe-MI 'AE Occurrence"
             " Data Structure', 'AE Occurrence Specific Info Data Structure')");
         return;
@@ -2649,16 +2757,18 @@ dissect_nvme_mi_mi_aeosi(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         return;
     expected = (id == 4 || id == 5 || id == 10) ? 0 : (id >= 14 ? 4 : 1);
     if (len != expected) {
-        expert_add_info_format(pinfo, sil_ti, &ei_nvme_mi_mi_response_data_length,
+        expert_add_info_format(pinfo, sil_ti, &ei_nvme_mi_mi_aeo_field_invalid,
             "NVMe-MI 'AE Occurrence Specific Info Data Structure' defines %u"
             " Specific Info bytes for AE %#x, not %u",
             expected, id, len);
         return;
     }
     if (id == 0x09) {
-        /* Figure 65 CWV: Figure 105's SMART Warnings bits. */
-        proto_tree_add_bitmask(info, tvb, pos, hf_nvme_mi_mi_aeosi_cwv,
-                               ett_nvme_mi_mi_field, nshds_sw_fields, ENC_NA);
+        /* Figure 65 CWV: Figure 105's SMART Warnings bits.  Inverted sense:
+         * appending set-bit names would list healthy bits. */
+        proto_tree_add_bitmask_with_flags(info, tvb, pos, hf_nvme_mi_mi_aeosi_cwv,
+                                          ett_nvme_mi_mi_field, nshds_sw_fields,
+                                          ENC_NA, BMT_NO_APPEND);
     } else if (id == 0x0e) {
         uint32_t pwrs, pwrv;
         proto_item *pwrv_it;
@@ -2774,26 +2884,34 @@ dissect_nvme_mi_mi_aeo_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 {
     proto_tree *ae_tree, *hdr_tree;
     proto_item *ti, *tl_ti, *aemti_ti, *aelver_ti, *hl_ti;
-    uint32_t num, hdr_len, aeolli, total_len, i;
+    uint32_t num, aelver, hdr_len, aeolli, total_len, aemti, i;
     unsigned pos, body_len = 0;
-    bool overflow;
+    bool overflow, valid;
 
     ti = proto_tree_add_item(tree, hf_nvme_mi_mi_aeo_list, tvb, off, len,
                              ENC_NA);
     ae_tree = proto_item_add_subtree(ti, ett_nvme_mi_mi);
 
     if (len < NVME_MI_AEO_LIST_HDR_LEN) {
-        nvme_mi_mi_data_truncated(tvb, pinfo, ae_tree, it, off);
+        if (is_aem) {
+            /* NMIMT 5h is not an MI command (NVMe-MI 2.2 Figure 20). */
+            expert_add_info_format(pinfo, it, &ei_nvme_mi_mi_truncated,
+                                   "Asynchronous Event Message payload truncated");
+            if (tvb_captured_length_remaining(tvb, off) > 0)
+                proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb, off, -1, ENC_NA);
+        } else {
+            nvme_mi_mi_data_truncated(tvb, pinfo, ae_tree, it, off);
+        }
         return;
     }
 
     proto_tree_add_item_ret_uint(ae_tree, hf_nvme_mi_mi_aeo_numaeo,
                                  tvb, off, 1, ENC_LITTLE_ENDIAN, &num);
-    aelver_ti = proto_tree_add_item(ae_tree, hf_nvme_mi_mi_aeo_aelver, tvb,
-                                    off + 1, 1, ENC_LITTLE_ENDIAN);
+    aelver_ti = proto_tree_add_item_ret_uint(ae_tree, hf_nvme_mi_mi_aeo_aelver, tvb,
+                                             off + 1, 1, ENC_LITTLE_ENDIAN, &aelver);
     /* Figure 61: AELVER shall be cleared to 0h. */
-    if (tvb_get_uint8(tvb, off + 1))
-        expert_add_info_format(pinfo, aelver_ti, &ei_nvme_mi_mi_aeo_list_invalid,
+    if (aelver)
+        expert_add_info_format(pinfo, aelver_ti, &ei_nvme_mi_mi_aeo_field_invalid,
                                "AELVER shall be cleared to 0h (NVMe-MI 'AE"
                                " Occurrence List Data Structure')");
 
@@ -2816,16 +2934,16 @@ dissect_nvme_mi_mi_aeo_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                                "AEOLHL shall be set to 7h (NVMe-MI"
                                " 'AE Occurrence List Data Structure')");
 
-    aemti_ti = proto_tree_add_item(ae_tree, hf_nvme_mi_mi_aeo_aemti,
-                                   tvb, off + 6, 1, ENC_LITTLE_ENDIAN);
+    aemti_ti = proto_tree_add_item_ret_uint(ae_tree, hf_nvme_mi_mi_aeo_aemti,
+                                            tvb, off + 6, 1, ENC_LITTLE_ENDIAN, &aemti);
     hdr_tree = proto_item_add_subtree(aemti_ti, ett_nvme_mi_mi_field);
     proto_tree_add_item(hdr_tree, hf_nvme_mi_mi_aeo_aemgn, tvb, off + 6, 1,
                         ENC_LITTLE_ENDIAN);
     proto_tree_add_item(hdr_tree, hf_nvme_mi_mi_aeo_aemrc, tvb, off + 6, 1,
                         ENC_LITTLE_ENDIAN);
     /* Figure 61: AEMTI is not applicable outside an AEM, and cleared. */
-    if (!is_aem && tvb_get_uint8(tvb, off + 6))
-        expert_add_info_format(pinfo, aemti_ti, &ei_nvme_mi_mi_aeo_list_invalid,
+    if (!is_aem && aemti)
+        expert_add_info_format(pinfo, aemti_ti, &ei_nvme_mi_mi_aeo_field_invalid,
                                "AEMTI shall be cleared to 0h in a response to"
                                " an AEM Ack or AE Sync (NVMe-MI 'AE Occurrence"
                                " List Data Structure')");
@@ -2835,26 +2953,31 @@ dissect_nvme_mi_mi_aeo_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     if (hdr_len < NVME_MI_AEO_LIST_HDR_LEN)
         hdr_len = NVME_MI_AEO_LIST_HDR_LEN;
 
-    /* AEM only: the occurrence count. */
-    if (is_aem) {
-        if (overflow)
-            col_append_str(pinfo->cinfo, COL_INFO, " (list overflow)");
-        else
-            col_append_fstr(pinfo->cinfo, COL_INFO, " (%u AE occurrence%s)",
-                            num, num == 1 ? "" : "s");
-    }
+    /* An overflow is tagged on both paths.  The occurrence count is AEM
+     * only. */
+    if (overflow)
+        col_append_str(pinfo->cinfo, COL_INFO, " (list overflow)");
+    else if (is_aem)
+        col_append_fstr(pinfo->cinfo, COL_INFO, " (%u AE occurrence%s)",
+                        num, num == 1 ? "" : "s");
 
-    /* Figure 61: on overflow there is no body.  Bytes past the header lie
-     * outside AEOLTL and are shown raw, as after any other list. */
+    /* Figure 61: on overflow there is no body. */
     if (overflow) {
         if (total_len != 0 || num != 0)
-            expert_add_info_format(pinfo, tl_ti, &ei_nvme_mi_mi_aeo_list_invalid,
+            expert_add_info_format(pinfo, tl_ti, &ei_nvme_mi_mi_aeo_field_invalid,
                 "An overflowed AE Occurrence List shall have AEOLTL 0h and"
                 " NUMAEO 0h (NVMe-MI 'AE Occurrence List Data Structure', section 4.4.4)");
-        if (len > NVME_MI_AEO_LIST_HDR_LEN)
-            proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb,
+        if (len > NVME_MI_AEO_LIST_HDR_LEN) {
+            ti = proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb,
                 off + NVME_MI_AEO_LIST_HDR_LEN,
                 len - NVME_MI_AEO_LIST_HDR_LEN, ENC_NA);
+            if (len > hdr_len)
+                expert_add_info_format(pinfo, ti, &ei_nvme_mi_mi_aeo_field_invalid,
+                    "An overflowed AE Occurrence List shall have no body, but"
+                    " has %u byte%s after its header (NVMe-MI 'AE Occurrence List"
+                    " Data Structure', section 4.4.4)", len - hdr_len,
+                    plurality(len - hdr_len, "", "s"));
+        }
         return;
     }
 
@@ -2948,14 +3071,19 @@ dissect_nvme_mi_mi_aeo_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             dissect_nvme_mi_mi_aeosi(tvb, pinfo, e_tree, sil_ti, body, aeosil, aeoi);
         body += aeosil;
         if (aeovsil && body + aeovsil <= off + len) {
-            proto_tree *vs_tree;
+            proto_tree *vs_tree, *vsh_tree;
 
             ti = proto_tree_add_item(e_tree, hf_nvme_mi_mi_aeo_aeovsi, tvb,
                                      body, aeovsil, ENC_NA);
             vs_tree = proto_item_add_subtree(ti, ett_nvme_mi_mi_field);
-            proto_tree_add_item(vs_tree, hf_nvme_mi_mi_aeo_aeovsh, tvb,
+            /* Figure 62: AEOVSI starts with the AEOVSH byte, whose bit 7 is
+             * vendor specific and bits 6:0 are AEOVSUI. */
+            ti = proto_tree_add_item(vs_tree, hf_nvme_mi_mi_aeo_aeovsh, tvb,
+                                     body, 1, ENC_LITTLE_ENDIAN);
+            vsh_tree = proto_item_add_subtree(ti, ett_nvme_mi_mi_field);
+            proto_tree_add_item(vsh_tree, hf_nvme_mi_mi_aeo_aeovsh_vs, tvb,
                                 body, 1, ENC_LITTLE_ENDIAN);
-            proto_tree_add_item(vs_tree, hf_nvme_mi_mi_aeo_aeovsui, tvb,
+            proto_tree_add_item(vsh_tree, hf_nvme_mi_mi_aeo_aeovsui, tvb,
                                 body, 1, ENC_LITTLE_ENDIAN);
             if (aeovsil > 1)
                 proto_tree_add_item(vs_tree, hf_nvme_mi_mi_aeo_aeovs_data, tvb,
@@ -2968,11 +3096,20 @@ dissect_nvme_mi_mi_aeo_list(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
     /* AEOLTL is the header length plus every occurrence (Figure 61), and the
      * list is minimally sized (4.4.4, 5.2.4). */
-    nvme_mi_mi_list_check(pinfo, tl_ti, &ei_nvme_mi_mi_aeo_list_invalid,
-                          "AE Occurrence", i, num, total_len, hdr_len, body_len, len);
-    if (pos < off + len)
-        proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb, pos,
-                            off + len - pos, ENC_NA);
+    valid = nvme_mi_mi_list_check(pinfo, tl_ti, &ei_nvme_mi_mi_aeo_list_invalid,
+                                  "AE Occurrence", i, num, total_len, hdr_len,
+                                  body_len, len);
+    if (pos < off + len) {
+        ti = proto_tree_add_item(ae_tree, hf_nvme_mi_mi_data, tvb, pos,
+                                 off + len - pos, ENC_NA);
+        if (valid)
+            expert_add_info_format(pinfo, ti, &ei_nvme_mi_mi_aeo_field_invalid,
+                "The AE Occurrence List shall be minimally sized, but %u"
+                " byte%s come%s after it (NVMe-MI 'AE Occurrence List Data"
+                " Structure', section 4.4.4)", off + len - pos,
+                plurality(off + len - pos, "", "s"),
+                plurality(off + len - pos, "s", ""));
+    }
 }
 
 /* Admit MEB observations, or decline: from the message bytes,
@@ -3094,8 +3231,16 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                                           "Reserved");
             else if (opcode == NVME_MI_MI_OPC_CONFIG_SET ||
                      opcode == NVME_MI_MI_OPC_CONFIG_GET) {
+                /* 5.2.4: an AE Sync or AEM Ack "results in the AE Occurrence
+                 * List Overflow bit cleared to '0'", so a Success Response
+                 * with AEOLO (AEOLLI bit 23) set is neither. */
+                bool overflow =
+                    tvb_bytes_exist(tvb, 0, 4 + NVME_MI_AEO_LIST_HDR_LEN) &&
+                    tvb_get_uint8(tvb, 0) == NVME_MI_STATUS_SUCCESS &&
+                    (tvb_get_uint8(tvb, 8) & 0x80);
+
                 detail = nvme_mi_mi_configid_detail(pinfo, req->configid,
-                                                    req->ae_variant);
+                        overflow ? NVME_MI_AE_VARIANT_UNKNOWN : req->ae_variant);
             }
         }
         nvme_mi_mi_col_append(pinfo, opcode, detail);
@@ -3135,18 +3280,17 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                                      nmresp, rsvd_mask);
     }
 
+    uint32_t rdl = 0;
     if (success && opcode_known) {
         switch (opcode) {
         case NVME_MI_MI_OPC_READ_DS:
             /* NMRESP bits 15:0 = Response Data Length (Read NVMe-MI
              * Data Structure NVMe Management Response) */
-            proto_tree_add_item(mi_tree, hf_nvme_mi_mi_rds_rdl,
-                                tvb, 1, 2, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item_ret_uint(mi_tree, hf_nvme_mi_mi_rds_rdl,
+                                         tvb, 1, 2, ENC_LITTLE_ENDIAN, &rdl);
             break;
-        case NVME_MI_MI_OPC_SES_RECV: {
+        case NVME_MI_MI_OPC_SES_RECV:
             /* Figure 128: RDL covers inline or MEB-routed data. */
-            uint32_t rdl;
-
             proto_tree_add_item_ret_uint(mi_tree, hf_nvme_mi_mi_ses_rdl,
                                          tvb, 1, 2, ENC_LITTLE_ENDIAN, &rdl);
             if (req && rdl > req->dlen)
@@ -3155,13 +3299,30 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                     "RDL %u exceeds the request's ALENGTH %u",
                     rdl, req->dlen);
             break;
-        }
-        case NVME_MI_MI_OPC_CTRL_HSP:
+        case NVME_MI_MI_OPC_CTRL_HSP: {
             /* NMRESP bits 23:16 = Response Entries (Controller Health
              * Status Poll NVMe Management Response) */
-            proto_tree_add_item(mi_tree, hf_nvme_mi_mi_chsp_rent,
-                                tvb, 3, 1, ENC_NA);
+            uint8_t rent;
+            proto_item *rent_it =
+                proto_tree_add_item_ret_uint8(mi_tree, hf_nvme_mi_mi_chsp_rent,
+                                              tvb, 3, 1, ENC_NA, &rent);
+
+            /* Section 5.3.1: no more entries than MAXRENT (0's based). */
+            if (req && rent > req->maxrent + 1u)
+                expert_add_info_format(pinfo, rent_it,
+                    &ei_nvme_mi_mi_chsp_selection,
+                    "RENT %u is more than the request's MAXRENT %u (0's based)"
+                    " allows (NVMe-MI 'Controller Selection Criteria')",
+                    rent, req->maxrent);
+            else if (req && rent && req->selects_none)
+                expert_add_info_format(pinfo, rent_it,
+                    &ei_nvme_mi_mi_chsp_selection,
+                    "RENT is %u but the request selects no controller: it"
+                    " includes no controller type, or neither sets Report All"
+                    " nor any controller health criteria bit (NVMe-MI"
+                    " 'Controller Selection Criteria')", rent);
             break;
+        }
         case NVME_MI_MI_OPC_CONFIG_GET:
             if (!req)
                 break;
@@ -3195,13 +3356,38 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
         }
     }
 
+    /* MEB Read and Write (sections 5.4 and 5.5): a window not inside the
+     * buffer draws an Invalid Parameter Error Response; DLEN 0h is a Success
+     * (Figures 100 and 103).  MEBS as observed when the request was sent. */
+    uint32_t mebs;
+    if (success && req && ctx->admitted && req->dlen > 0 &&
+        (opcode == NVME_MI_MI_OPC_MEB_READ ||
+         opcode == NVME_MI_MI_OPC_MEB_WRITE) &&
+        nvme_mi_mebs_known(ctx->endpoint, trans->req_frame, &mebs) &&
+        mebs > 0) {
+        if (req->dofst >= mebs)
+            expert_add_info_format(pinfo, it, &ei_nvme_mi_mi_meb_window,
+                "Success Response, but DOFST %u is not inside the %u-byte"
+                " Management Endpoint Buffer; the Management Endpoint responds"
+                " with an Invalid Parameter Error Response (NVMe-MI"
+                " 'Management Endpoint Buffer Read', 'Management Endpoint"
+                " Buffer Write')", req->dofst, mebs);
+        else if ((uint64_t)req->dofst + req->dlen > mebs)
+            expert_add_info_format(pinfo, it, &ei_nvme_mi_mi_meb_window,
+                "Success Response, but DOFST %u + DLEN %u runs past the"
+                " %u-byte Management Endpoint Buffer; the Management Endpoint"
+                " responds with an Invalid Parameter Error Response (NVMe-MI"
+                " 'Management Endpoint Buffer Read', 'Management Endpoint"
+                " Buffer Write')", req->dofst, req->dlen, mebs);
+    }
+
     /* Figures 81/82, 61/91, 100, 105, 114, 128: data is required, when
      * inline. */
     bool missing_data = len == 4 && success && opcode_known &&
         routing == NVME_MI_MI_DATA_INLINE &&
         (opcode == NVME_MI_MI_OPC_SUBSYS_HSP ||
          ((opcode == NVME_MI_MI_OPC_READ_DS ||
-           opcode == NVME_MI_MI_OPC_SES_RECV) && tvb_get_letohs(tvb, 1) > 0) ||
+           opcode == NVME_MI_MI_OPC_SES_RECV) && rdl > 0) ||
          (opcode == NVME_MI_MI_OPC_MEB_READ && req && req->dlen > 0) ||
          (opcode == NVME_MI_MI_OPC_PDA_READ && req && req->pda_bytes_known &&
           req->pda_bytes > 0) ||
@@ -3223,8 +3409,15 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
 
         if (success && routing == NVME_MI_MI_DATA_MEB &&
             ctx->admitted && ctx->integrity_ok) {
+            /* Section 4.2.3: with MEB set, the Response Data goes to the
+             * buffer, not into the Response Message (len > 4 here). */
             proto_tree_add_item(mi_tree, hf_nvme_mi_mi_data,
                                 tvb, 4, -1, ENC_NA);
+            proto_tree_add_expert_format(mi_tree, pinfo,
+                &ei_nvme_mi_mi_meb_inline_data, tvb, 4, len - 4,
+                "Response Data in the Response Message, though MEB routes it"
+                " to the Management Endpoint Buffer (NVMe-MI 'Management"
+                " Endpoint Buffer')");
             return tvb_captured_length(tvb);
         }
         /* Response Data is only defined for a Success response of a known
@@ -3233,7 +3426,7 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
             switch (opcode) {
             case NVME_MI_MI_OPC_READ_DS:
                 nvme_mi_mi_data_read_ds(tvb, pinfo, mi_tree, it,
-                                        4, dlen, req, reconcile);
+                                        4, dlen, rdl, req, reconcile);
                 break;
             case NVME_MI_MI_OPC_SUBSYS_HSP:
                 nvme_mi_mi_data_nshds(tvb, pinfo, mi_tree, it,
@@ -3241,7 +3434,7 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                 break;
             case NVME_MI_MI_OPC_CTRL_HSP:
                 nvme_mi_mi_data_chds_list(tvb, pinfo, mi_tree, it,
-                    4, dlen, tvb_get_uint8(tvb, 3), reconcile);
+                    4, dlen, tvb_get_uint8(tvb, 3), reconcile, req);
                 break;
             case NVME_MI_MI_OPC_CONFIG_GET:
                 /* Only the Asynchronous Event configuration returns
@@ -3249,11 +3442,10 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                 if (req && req->configid == NVME_MI_CFGID_AE)
                     dissect_nvme_mi_mi_ae_supported_list(tvb, pinfo,
                             mi_tree, it, 4, dlen);
-                else if (req && req->configid == NVME_MI_CFGID_HSC)
-                    /* NVMe-MI 2.2 5.1.2: Health Status Change completes
-                     * with a Success Response and no Response Data. */
+                else if (req && nvme_mi_mi_configid_no_data(req->configid))
                     nvme_mi_mi_response_extent(tvb, pinfo, mi_tree, it,
-                        4, dlen, 0, 0, "Health Status Change", reconcile);
+                        4, dlen, 0, 0, rval_to_str_const(req->configid,
+                            mi_configid_vals, "Unknown"), reconcile);
                 else
                     proto_tree_add_item(mi_tree, hf_nvme_mi_mi_data,
                                         tvb, 4, -1, ENC_NA);
@@ -3263,6 +3455,10 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                 if (req && req->configid == NVME_MI_CFGID_AE)
                     dissect_nvme_mi_mi_aeo_list(tvb, pinfo, mi_tree, it,
                                                 4, dlen, false);
+                else if (req && nvme_mi_mi_configid_no_data(req->configid))
+                    nvme_mi_mi_response_extent(tvb, pinfo, mi_tree, it,
+                        4, dlen, 0, 0, rval_to_str_const(req->configid,
+                            mi_configid_vals, "Unknown"), reconcile);
                 else
                     proto_tree_add_item(mi_tree, hf_nvme_mi_mi_data,
                                         tvb, 4, -1, ENC_NA);
@@ -3284,7 +3480,7 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
                 /* Figure 128: the page, truncated to ALENGTH; SES-4
                  * defines its layout, so it stays opaque. */
                 dlen = nvme_mi_mi_response_extent(tvb, pinfo, mi_tree, it,
-                    4, dlen, tvb_get_letohs(tvb, 1), -1, "RDL", reconcile);
+                    4, dlen, rdl, -1, "RDL", reconcile);
                 if (dlen > 0)
                     proto_tree_add_item(mi_tree, hf_nvme_mi_mi_ses_page,
                                         tvb, 4, dlen, ENC_NA);
@@ -3346,14 +3542,16 @@ dissect_nvme_mi_mi_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tr
 }
 
 /* Whether the command defines Request Data (NVMe-MI 2.2 Figure 67 and the
- * per-command sections); reserved and vendor specific opcodes are unknown,
- * so allowed. */
+ * per-command sections); reserved and vendor specific opcodes, and vendor
+ * specific Configuration Set identifiers (Figure 75, C0h-FFh), are
+ * unknown, so allowed. */
 static bool
 nvme_mi_mi_req_has_request_data(uint8_t opcode, uint8_t configid)
 {
     switch (opcode) {
     case NVME_MI_MI_OPC_CONFIG_SET:
-        return configid == NVME_MI_CFGID_AE;
+        return configid == NVME_MI_CFGID_AE ||
+               configid > NVME_MI_CFGID_RESERVED_LAST;
     case NVME_MI_MI_OPC_VPD_WRITE:
     case NVME_MI_MI_OPC_SES_SEND:
     case NVME_MI_MI_OPC_MEB_WRITE:
@@ -3421,12 +3619,12 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint8_t dtyp;
 
         cdw_it = proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
                 rds_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         dtyp = (uint8_t)(cdw0 >> 24);
         if (dtyp > NVME_MI_DTYP_MAX)
             expert_add_info(pinfo, cdw_it, &ei_nvme_mi_mi_reserved_dtyp);
-        proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8, hf_nvme_mi_mi_cdw1,
+        proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8, hf_nvme_mi_mi_nmd1,
                                ett_nvme_mi_mi_field, rds_cdw1_fields,
                                ENC_LITTLE_ENDIAN, &cdw1);
         req->dtyp       = dtyp;
@@ -3437,24 +3635,33 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
     }
     case NVME_MI_MI_OPC_SUBSYS_HSP:
         /* NMD0 is reserved for this command */
-        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw0,
+        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd0,
                             tvb, 4, 4, ENC_LITTLE_ENDIAN);
-        proto_tree_add_bitmask(mi_tree, tvb, 8, hf_nvme_mi_mi_cdw1,
+        proto_tree_add_bitmask(mi_tree, tvb, 8, hf_nvme_mi_mi_nmd1,
                                ett_nvme_mi_mi_field, nshsp_cdw1_fields,
                                ENC_LITTLE_ENDIAN);
         break;
-    case NVME_MI_MI_OPC_CTRL_HSP:
-        cdw_it = proto_tree_add_bitmask(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
-                chsp_cdw0_fields, ENC_LITTLE_ENDIAN);
+    case NVME_MI_MI_OPC_CTRL_HSP: {
+        uint64_t cdw0, cdw1;
+
+        cdw_it = proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
+                chsp_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         /* MAXRENT, NMD0 bits 23:16, is 0's based with at most 255 entries
-         * (Figure 94). */
-        if (tvb_get_uint8(tvb, 6) == 0xFF)
+         * (Figure 94); SCTLID is bits 15:00. */
+        req->maxrent = (uint8_t)(cdw0 >> 16);
+        req->sctlid = (uint16_t)cdw0;
+        if (req->maxrent == 0xFF)
             expert_add_info(pinfo, cdw_it, &ei_nvme_mi_mi_chsp_maxrent);
-        proto_tree_add_bitmask(mi_tree, tvb, 8,
-                hf_nvme_mi_mi_cdw1, ett_nvme_mi_mi_field,
-                chsp_cdw1_fields, ENC_LITTLE_ENDIAN);
+        proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8,
+                hf_nvme_mi_mi_nmd1, ett_nvme_mi_mi_field,
+                chsp_cdw1_fields, ENC_LITTLE_ENDIAN, &cdw1);
+        /* 5.3.1.1: INCVF, INCPF and INCF (NMD0 bits 26:24); 5.3.1.2: ALL
+         * (NMD0 bit 31) or a health criteria bit (NMD1 bits 4:0). */
+        req->selects_none = !(cdw0 & 0x07000000) ||
+                            (!(cdw0 & 0x80000000) && !(cdw1 & 0x1f));
         break;
+    }
     case NVME_MI_MI_OPC_CONFIG_SET:
     case NVME_MI_MI_OPC_CONFIG_GET: {
         /* The CONFIGID value in NMD0 bits 7:0 selects the layout of the
@@ -3494,17 +3701,17 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         }
 
         cdw_it = proto_tree_add_bitmask(mi_tree, tvb, 4,
-                                        hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field, f0,
+                                        hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field, f0,
                                         ENC_LITTLE_ENDIAN);
         if (cid == 0 || (cid >= NVME_MI_CFGID_RESERVED_FIRST &&
                          cid <= NVME_MI_CFGID_RESERVED_LAST))
             expert_add_info(pinfo, cdw_it,
                             &ei_nvme_mi_mi_reserved_configid);
         if (f1)
-            proto_tree_add_bitmask(mi_tree, tvb, 8, hf_nvme_mi_mi_cdw1,
+            proto_tree_add_bitmask(mi_tree, tvb, 8, hf_nvme_mi_mi_nmd1,
                                    ett_nvme_mi_mi_field, f1, ENC_LITTLE_ENDIAN);
         else
-            proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw1,
+            proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd1,
                                 tvb, 8, 4, ENC_LITTLE_ENDIAN);
         req->configid = cid;
         /* 5.2.4: NUMAEE 0h is an AEM Ack, otherwise an AE Sync.  Read before
@@ -3524,10 +3731,10 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint64_t cdw0, cdw1;
 
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
                 vpd_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8,
-                hf_nvme_mi_mi_cdw1, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd1, ett_nvme_mi_mi_field,
                 vpd_cdw1_fields, ENC_LITTLE_ENDIAN, &cdw1);
         detail = wmem_strdup_printf(pinfo->pool, "offset %u, %u bytes",
                                     (unsigned)(cdw0 & 0xFFFF),
@@ -3550,10 +3757,10 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint64_t cdw0, cdw1;
 
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
                 ses_recv_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8,
-                hf_nvme_mi_mi_cdw1, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd1, ett_nvme_mi_mi_field,
                 ses_recv_cdw1_fields, ENC_LITTLE_ENDIAN, &cdw1);
         req->dlen = (uint16_t)cdw1;
         detail = wmem_strdup_printf(pinfo->pool, "page 0x%02x, up to %u bytes",
@@ -3564,9 +3771,9 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint64_t ses_cdw1;
 
         /* Section 5.11: NMD0 is Reserved; Figure 129 for NMD1. */
-        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw0,
+        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd0,
                             tvb, 4, 4, ENC_LITTLE_ENDIAN);
-        proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8, hf_nvme_mi_mi_cdw1,
+        proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8, hf_nvme_mi_mi_nmd1,
                                           ett_nvme_mi_mi_field, ses_send_cdw1_fields,
                                           ENC_LITTLE_ENDIAN, &ses_cdw1);
         req->dlen = (uint16_t)ses_cdw1;
@@ -3579,10 +3786,10 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint64_t cdw0, cdw1;
 
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
                 meb_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8,
-                hf_nvme_mi_mi_cdw1, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd1, ett_nvme_mi_mi_field,
                 meb_cdw1_fields, ENC_LITTLE_ENDIAN, &cdw1);
         req->dofst = (uint32_t)cdw0;
         req->dlen = (uint16_t)cdw1;
@@ -3599,10 +3806,10 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         uint32_t dlen_max;
 
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 4,
-                hf_nvme_mi_mi_cdw0, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd0, ett_nvme_mi_mi_field,
                 pda_cdw0_fields, ENC_LITTLE_ENDIAN, &cdw0);
         proto_tree_add_bitmask_ret_uint64(mi_tree, tvb, 8,
-                hf_nvme_mi_mi_cdw1, ett_nvme_mi_mi_field,
+                hf_nvme_mi_mi_nmd1, ett_nvme_mi_mi_field,
                 pda_cdw1_fields, ENC_LITTLE_ENDIAN, &cdw1);
         if (nvme_mi_pda_dlen_max(opcode, dformat, &dlen_max) &&
             (uint32_t)cdw1 > dlen_max)
@@ -3639,9 +3846,9 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
         break;
     }
     default:
-        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw0,
+        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd0,
                             tvb, 4, 4, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_cdw1,
+        proto_tree_add_item(mi_tree, hf_nvme_mi_mi_nmd1,
                             tvb, 8, 4, ENC_LITTLE_ENDIAN);
         break;
     }
@@ -3685,11 +3892,30 @@ dissect_nvme_mi_mi_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *mi_tre
             "Request Data length is %u bytes but DLEN declares %u bytes",
             len - 12, req->pda_bytes);
 
-    if (routing == NVME_MI_MI_DATA_INLINE && len > 12 &&
-        !nvme_mi_mi_req_has_request_data(opcode, tvb_get_uint8(tvb, 4)))
-        proto_tree_add_expert(mi_tree, pinfo,
-                              &ei_nvme_mi_mi_unexpected_request_data,
-                              tvb, 12, len - 12);
+    /* Request Data on a command that defines none makes the Message Body
+     * longer than expected, whatever MEB says (Invalid Command Size, 05h).
+     * On a proven MEB route, Request Data is taken from the buffer, never
+     * the message (section 4.2.3 a) and c)). */
+    if (len > 12 &&
+        !nvme_mi_mi_req_has_request_data(opcode, tvb_get_uint8(tvb, 4))) {
+        if (routing == NVME_MI_MI_DATA_INLINE)
+            proto_tree_add_expert(mi_tree, pinfo,
+                                  &ei_nvme_mi_mi_unexpected_request_data,
+                                  tvb, 12, len - 12);
+        else
+            proto_tree_add_expert_format(mi_tree, pinfo,
+                &ei_nvme_mi_mi_unexpected_request_data, tvb, 12, len - 12,
+                "Request Data on a command that defines none (MEB is set); a"
+                " Responder returns Invalid Command Size (NVMe-MI 'Response"
+                " Message Status Values', 05h)");
+    } else if (routing == NVME_MI_MI_DATA_MEB && len > 12) {
+        proto_tree_add_expert_format(mi_tree, pinfo,
+            &ei_nvme_mi_mi_meb_inline_data, tvb, 12, len - 12,
+            "Request Data in the Command Message, though MEB routes it through"
+            " the Management Endpoint Buffer; the Management Endpoint returns"
+            " an Invalid Parameter Error Response (NVMe-MI 'Management"
+            " Endpoint Buffer')");
+    }
 
     if (len > 12) {
         /* A few commands carry structured Request Data after the command
@@ -4026,6 +4252,10 @@ proto_register_nvme_mi_mi(void)
           { "2-Wire Address Info", "nvme-mi.mi.vpd.addri",
             FT_UINT8, BASE_HEX, NULL, 0,
             NULL, HFILL } },
+        { &hf_nvme_mi_mi_vpd_saddri,
+          { "SMBus/I2C Address Info (SADDRI)", "nvme-mi.mi.vpd.saddri",
+            FT_UINT8, BASE_HEX, NULL, 0,
+            NULL, HFILL } },
         { &hf_nvme_mi_mi_vpd_twcap,
           { "2-Wire Capabilities", "nvme-mi.mi.vpd.twcap",
             FT_UINT8, BASE_HEX, NULL, 0,
@@ -4092,7 +4322,10 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL } },
         { &hf_nvme_mi_mi_vpd_twaddr,
           { "2-Wire Address (TWADDR)", "nvme-mi.mi.vpd.addri.twaddr", FT_UINT8, BASE_HEX, NULL, 0xfe,
-            "7-bit address; SADDR in an NVM Subsystem Element Descriptor", HFILL } },
+            "7-bit address", HFILL } },
+        { &hf_nvme_mi_mi_vpd_saddr,
+          { "SMBus/I2C Address (SADDR)", "nvme-mi.mi.vpd.saddri.saddr", FT_UINT8, BASE_HEX, NULL, 0xfe,
+            "7-bit address", HFILL } },
         { &hf_nvme_mi_mi_vpd_arpc,
           { "ARP Capable (ARPC)", "nvme-mi.mi.vpd.addri.arpc",
             FT_BOOLEAN, 8, TFS(&tfs_supported_not_supported), 0x01,
@@ -4211,11 +4444,11 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL } },
         { &hf_nvme_mi_mi_aeosi_stv,
           { "Shutdown Type Value (STV)", "nvme-mi.mi.aeosi.stv",
-            FT_UINT8, BASE_HEX, NULL, 0x04,
+            FT_UINT8, BASE_HEX, VALS(csts_st_table), 0x04,
             NULL, HFILL } },
         { &hf_nvme_mi_mi_aeosi_ssv,
           { "Shutdown Status Value (SSV)", "nvme-mi.mi.aeosi.ssv",
-            FT_UINT8, BASE_HEX, NULL, 0x03,
+            FT_UINT8, BASE_HEX, VALS(shst_table), 0x03,
             NULL, HFILL } },
         { &hf_nvme_mi_mi_aeosi_crime,
           { "Controller Ready Independent of Media Enable (CRIME)", "nvme-mi.mi.aeosi.crime",
@@ -4231,7 +4464,7 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL } },
         { &hf_nvme_mi_mi_aeosi_puv,
           { "Percentage Drive Life Used Value (PUV)", "nvme-mi.mi.aeosi.puv",
-            FT_UINT8, BASE_DEC, NULL, 0,
+            FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0,
             NULL, HFILL } },
         { &hf_nvme_mi_mi_aeosi_asv,
           { "Available Spare Value (ASV)", "nvme-mi.mi.aeosi.asv",
@@ -4335,15 +4568,15 @@ proto_register_nvme_mi_mi(void)
             " Opcode and NVMe Management Dword 0 (NVMe-MI 'NVMe-MI Command"
             " Request Message Description')", HFILL },
         },
-        { &hf_nvme_mi_mi_cdw0,
-          { "Command dword 0", "nvme-mi.mi.cdw0",
+        { &hf_nvme_mi_mi_nmd0,
+          { "NVMe Management Dword 0 (NMD0)", "nvme-mi.mi.nmd0",
             FT_UINT32, BASE_HEX, NULL, 0,
-            "NVMe Management Dword 0 (NMD0)", HFILL },
+            NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_cdw1,
-          { "Command dword 1", "nvme-mi.mi.cdw1",
+        { &hf_nvme_mi_mi_nmd1,
+          { "NVMe Management Dword 1 (NMD1)", "nvme-mi.mi.nmd1",
             FT_UINT32, BASE_HEX, NULL, 0,
-            "NVMe Management Dword 1 (NMD1)", HFILL },
+            NULL, HFILL },
         },
         { &hf_nvme_mi_mi_status,
           { "Status", "nvme-mi.mi.status",
@@ -4352,19 +4585,19 @@ proto_register_nvme_mi_mi(void)
             " Status Values')", HFILL },
         },
         { &hf_nvme_mi_mi_nmresp,
-          { "Management Response", "nvme-mi.mi.nmresp",
+          { "NVMe Management Response (NMRESP)", "nvme-mi.mi.nmresp",
             FT_UINT24, BASE_HEX, NULL, 0,
             NULL, HFILL },
         },
         { &hf_nvme_mi_mi_nmresp_rsvd,
-          { "Reserved (Management Response)", "nvme-mi.mi.nmresp_reserved",
+          { "Reserved (NMRESP)", "nvme-mi.mi.nmresp_reserved",
             FT_UINT24, BASE_HEX, NULL, 0,
             "The NVMe Management Response field of a command whose Success"
             " Response reserves it rather than giving it a command specific"
             " meaning", HFILL },
         },
         { &hf_nvme_mi_mi_nmresp_rsvd_bits,
-          { "Reserved bits (Management Response)",
+          { "Reserved bits (NMRESP)",
             "nvme-mi.mi.nmresp_reserved_bits",
             FT_UINT24, BASE_HEX, NULL, 0,
             "Nonzero bits of the NVMe Management Response that this command"
@@ -4373,13 +4606,13 @@ proto_register_nvme_mi_mi(void)
         { &hf_nvme_mi_mi_nmd0_rsvd,
           { "Reserved bits (NMD0)", "nvme-mi.mi.nmd0_reserved",
             FT_UINT32, BASE_HEX, NULL, 0,
-            "Nonzero bits of Management Request Doubleword 0 that this"
+            "Nonzero bits of NVMe Management Dword 0 that this"
             " command reserves, unshifted", HFILL },
         },
         { &hf_nvme_mi_mi_nmd1_rsvd,
           { "Reserved bits (NMD1)", "nvme-mi.mi.nmd1_reserved",
             FT_UINT32, BASE_HEX, NULL, 0,
-            "Nonzero bits of Management Request Doubleword 1 that this"
+            "Nonzero bits of NVMe Management Dword 1 that this"
             " command reserves, unshifted", HFILL },
         },
         { &hf_nvme_mi_mi_data,
@@ -4424,8 +4657,8 @@ proto_register_nvme_mi_mi(void)
         },
 
         /* NVM Subsystem Health Status Poll (01h) */
-        { &hf_nvme_mi_mi_nshsp_cs,
-          { "Clear Change Flags (CCF)", "nvme-mi.mi.nshsp.cs",
+        { &hf_nvme_mi_mi_nshsp_ccf,
+          { "Clear Change Flags (CCF)", "nvme-mi.mi.nshsp.ccf",
             FT_BOOLEAN, 32, TFS(&tfs_set_notset), 0x80000000,
             "Clear the Composite Controller Status Flags after copying them"
             " into the response", HFILL },
@@ -4455,7 +4688,7 @@ proto_register_nvme_mi_mi(void)
         },
         { &hf_nvme_mi_mi_chsp_maxrent,
           { "Maximum Response Entries (MAXRENT)", "nvme-mi.mi.chsp.maxrent",
-            FT_UINT32, BASE_DEC, NULL, 0x00FF0000,
+            FT_UINT32, BASE_CUSTOM, CF_FUNC(nvme_mi_mi_fmt_maxrent), 0x00FF0000,
             "Maximum number of CHDS entries to return, 0's based", HFILL },
         },
         { &hf_nvme_mi_mi_chsp_sctlid,
@@ -4491,9 +4724,9 @@ proto_register_nvme_mi_mi(void)
             FT_BOOLEAN, 32, TFS(&tfs_set_notset), 0x00000002,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chsp_csts,
+        { &hf_nvme_mi_mi_chsp_csc,
           { "Select on Controller Status Change (CSC)",
-            "nvme-mi.mi.chsp.csts",
+            "nvme-mi.mi.chsp.csc",
             FT_BOOLEAN, 32, TFS(&tfs_set_notset), 0x00000001,
             NULL, HFILL },
         },
@@ -4575,9 +4808,9 @@ proto_register_nvme_mi_mi(void)
             FT_BOOLEAN, 32, TFS(&tfs_set_notset), 0x00000100,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_cfg_hsc_cschng,
+        { &hf_nvme_mi_mi_cfg_hsc_csc,
           { "Clear Controller Status Change (CSC)",
-            "nvme-mi.mi.config.hsc.cschng",
+            "nvme-mi.mi.config.hsc.csc",
             FT_BOOLEAN, 32, TFS(&tfs_set_notset), 0x00000080,
             NULL, HFILL },
         },
@@ -4777,7 +5010,7 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL },
         },
         { &hf_nvme_mi_mi_ae_aeelver,
-          { "AE Enable List Version (AEELVER)", "nvme-mi.mi.ae.aeelver",
+          { "AE Enable List Version Number (AEELVER)", "nvme-mi.mi.ae.aeelver",
             FT_UINT8, BASE_DEC, NULL, 0,
             NULL, HFILL },
         },
@@ -4833,7 +5066,7 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL },
         },
         { &hf_nvme_mi_mi_aes_aeslver,
-          { "AE Supported List Version (AESLVER)", "nvme-mi.mi.aes.aeslver",
+          { "AE Supported List Version Number (AESLVER)", "nvme-mi.mi.aes.aeslver",
             FT_UINT8, BASE_DEC, NULL, 0,
             NULL, HFILL },
         },
@@ -5037,7 +5270,12 @@ proto_register_nvme_mi_mi(void)
             FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL },
         },
         { &hf_nvme_mi_mi_aeo_aeovsh,
-          { "Vendor Specific", "nvme-mi.mi.aeo.aeovsh",
+          { "AE Occurrence Vendor Specific Header (AEOVSH)",
+            "nvme-mi.mi.aeo.aeovsh",
+            FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL },
+        },
+        { &hf_nvme_mi_mi_aeo_aeovsh_vs,
+          { "Vendor specific", "nvme-mi.mi.aeo.aeovsh.vs",
             FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL },
         },
         { &hf_nvme_mi_mi_aeo_aeovsui,
@@ -5069,7 +5307,7 @@ proto_register_nvme_mi_mi(void)
         /* NVM Subsystem Information (DTYP 00h) */
         { &hf_nvme_mi_mi_subsys_nump,
           { "Number of Ports (NUMP)", "nvme-mi.mi.subsys.nump",
-            FT_UINT8, BASE_DEC, NULL, 0,
+            FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_mi_mi_fmt_nump), 0,
             "Maximum number of ports supported, 0's based", HFILL },
         },
         { &hf_nvme_mi_mi_subsys_mjr,
@@ -5083,7 +5321,7 @@ proto_register_nvme_mi_mi(void)
             NULL, HFILL },
         },
         { &hf_nvme_mi_mi_subsys_nnsc,
-          { "NVM Subsystem Capabilities (NNSC)", "nvme-mi.mi.subsys.nnsc",
+          { "NVMe-MI NVM Subsystem Capabilities (NNSC)", "nvme-mi.mi.subsys.nnsc",
             FT_UINT8, BASE_HEX, NULL, 0,
             NULL, HFILL },
         },
@@ -5291,7 +5529,7 @@ proto_register_nvme_mi_mi(void)
 
         /* Controller List (DTYP 02h) */
         { &hf_nvme_mi_mi_ctrllist_numids,
-          { "Number of Identifiers", "nvme-mi.mi.ctrllist.numids",
+          { "Number of Controller Identifiers (NUMCIDS)", "nvme-mi.mi.ctrllist.numids",
             FT_UINT16, BASE_DEC, NULL, 0,
             NULL, HFILL },
         },
@@ -5518,11 +5756,11 @@ proto_register_nvme_mi_mi(void)
         },
         { &hf_nvme_mi_mi_nshds_pdlu,
           { "Percentage Drive Life Used (PDLU)", "nvme-mi.mi.nshds.pdlu",
-            FT_UINT8, BASE_DEC, NULL, 0,
+            FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_nshds_ccs,
-          { "Composite Controller Status Flags (CCSF)", "nvme-mi.mi.nshds.ccs",
+        { &hf_nvme_mi_mi_nshds_ccsf,
+          { "Composite Controller Status Flags (CCSF)", "nvme-mi.mi.nshds.ccsf",
             FT_UINT16, BASE_HEX, NULL, 0,
             "NVMe-MI 'NVM Subsystem Health Data Structure (NSHDS)'", HFILL },
         },
@@ -5532,9 +5770,8 @@ proto_register_nvme_mi_mi(void)
             "NVM Subsystem Health data structure bytes 7:6", HFILL },
         },
 
-        /* Shared health-status flag bits (NVMe-MI 2.1 "Controller Health
-         * Status Changed Flags (CHSCF)" / "Composite Controller Status
-         * Data Structure (CCSDS)") */
+        /* Shared health-status flag bits (NVMe-MI 2.2 CHSCF field,
+         * Figure 97 / CCSF field, Figure 105) */
         { &hf_nvme_mi_mi_hsf_rsvd_15_14,
           { "Reserved", "nvme-mi.mi.hsf.rsvd_15_14",
             FT_UINT16, BASE_HEX, NULL, 0xc000,
@@ -5566,8 +5803,8 @@ proto_register_nvme_mi_mi(void)
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0200,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_hsf_csts,
-          { "Controller Status Change Flag (CSF)", "nvme-mi.mi.hsf.csts",
+        { &hf_nvme_mi_mi_hsf_csf,
+          { "Controller Status Change Flag (CSF)", "nvme-mi.mi.hsf.csf",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0100,
             NULL, HFILL },
         },
@@ -5618,51 +5855,51 @@ proto_register_nvme_mi_mi(void)
             FT_UINT16, BASE_HEX, NULL, 0,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts,
-          { "Controller Status (CS)", "nvme-mi.mi.chds.csts",
+        { &hf_nvme_mi_mi_chds_cs,
+          { "Controller Status (CS)", "nvme-mi.mi.chds.cs",
             FT_UINT16, BASE_HEX, NULL, 0,
-            "Named CSTS in NVMe-MI 2.1", HFILL },
+            NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_tcida,
+        { &hf_nvme_mi_mi_chds_cs_tcida,
           { "Telemetry Controller-Initiated Data Available (TCIDA) [obsolete in MI 2.2, shall be 1]",
-            "nvme-mi.mi.chds.csts.tcida",
+            "nvme-mi.mi.chds.cs.tcida",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0100,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_fa,
-          { "Firmware Activated (FA)", "nvme-mi.mi.chds.csts.fa",
+        { &hf_nvme_mi_mi_chds_cs_fa,
+          { "Firmware Activated (FA)", "nvme-mi.mi.chds.cs.fa",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0080,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_nac,
-          { "Namespace Attribute Changed (NAC)", "nvme-mi.mi.chds.csts.nac",
+        { &hf_nvme_mi_mi_chds_cs_nac,
+          { "Namespace Attribute Changed (NAC)", "nvme-mi.mi.chds.cs.nac",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0040,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_ceco,
+        { &hf_nvme_mi_mi_chds_cs_ceco,
           { "Controller Enable Change Occurred (CECO)",
-            "nvme-mi.mi.chds.csts.ceco",
+            "nvme-mi.mi.chds.cs.ceco",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0020,
             "Indicates the value of CC.EN", HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_nssro,
+        { &hf_nvme_mi_mi_chds_cs_nssro,
           { "NVM Subsystem Reset Occurred (NSSRO)",
-            "nvme-mi.mi.chds.csts.nssro",
+            "nvme-mi.mi.chds.cs.nssro",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0010,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_shst,
-          { "Shutdown Status (SHST)", "nvme-mi.mi.chds.csts.shst",
+        { &hf_nvme_mi_mi_chds_cs_shst,
+          { "Shutdown Status (SHST)", "nvme-mi.mi.chds.cs.shst",
             FT_UINT16, BASE_HEX, VALS(shst_table), 0x000C,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_cfs,
-          { "Controller Fatal Status (CFS)", "nvme-mi.mi.chds.csts.cfs",
+        { &hf_nvme_mi_mi_chds_cs_cfs,
+          { "Controller Fatal Status (CFS)", "nvme-mi.mi.chds.cs.cfs",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0002,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_rdy,
-          { "Ready (RDY)", "nvme-mi.mi.chds.csts.rdy",
+        { &hf_nvme_mi_mi_chds_cs_rdy,
+          { "Ready (RDY)", "nvme-mi.mi.chds.cs.rdy",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0001,
             NULL, HFILL },
         },
@@ -5673,7 +5910,7 @@ proto_register_nvme_mi_mi(void)
         },
         { &hf_nvme_mi_mi_chds_pdlu,
           { "Percentage Used (PDLU)", "nvme-mi.mi.chds.pdlu",
-            FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_percent), 0,
+            FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0,
             NULL, HFILL },
         },
         { &hf_nvme_mi_mi_chds_spare,
@@ -5730,14 +5967,14 @@ proto_register_nvme_mi_mi(void)
             FT_BOOLEAN, 8, TFS(&tfs_set_notset), 0x01,
             NULL, HFILL },
         },
-        { &hf_nvme_mi_mi_chds_chsc,
+        { &hf_nvme_mi_mi_chds_chscf,
           { "Controller Health Status Changed Flags (CHSCF)",
-            "nvme-mi.mi.chds.chsc",
+            "nvme-mi.mi.chds.chscf",
             FT_UINT16, BASE_HEX, NULL, 0,
             "Controller Health Status Changed Flags (CHSCF)", HFILL },
         },
-        { &hf_nvme_mi_mi_chds_csts_rsvd,
-          { "Reserved", "nvme-mi.mi.chds.csts_reserved",
+        { &hf_nvme_mi_mi_chds_cs_rsvd,
+          { "Reserved", "nvme-mi.mi.chds.cs_reserved",
             FT_UINT16, BASE_HEX, NULL, 0xfe00,
             NULL, HFILL },
         },
@@ -5816,7 +6053,7 @@ proto_register_nvme_mi_mi(void)
             EXPFILL }
         },
         { &ei_nvme_mi_mi_error_surplus,
-          { "nvme-mi.mi.error_surplus", PI_MALFORMED, PI_WARN,
+          { "nvme-mi.mi.error_surplus", PI_PROTOCOL, PI_WARN,
             "Bytes follow a 4-byte Response Message whose format the Status"
             " defines", EXPFILL }
         },
@@ -5853,6 +6090,26 @@ proto_register_nvme_mi_mi(void)
         { &ei_nvme_mi_mi_response_data_length,
           { "nvme-mi.mi.response_data_length", PI_MALFORMED, PI_ERROR,
             "Response Data contradicts its declared or fixed length", EXPFILL }
+        },
+        { &ei_nvme_mi_mi_meb_inline_data,
+          { "nvme-mi.mi.meb_inline_data", PI_PROTOCOL, PI_WARN,
+            "Request or Response Data carried in the message, though MEB routes"
+            " it through the Management Endpoint Buffer (NVMe-MI 'Management"
+            " Endpoint Buffer')", EXPFILL }
+        },
+        { &ei_nvme_mi_mi_meb_window,
+          { "nvme-mi.mi.meb_window", PI_PROTOCOL, PI_WARN,
+            "Success Response to a Management Endpoint Buffer Read or Write"
+            " whose window is not inside the reported Management Endpoint"
+            " Buffer Size", EXPFILL }
+        },
+        { &ei_nvme_mi_mi_chsp_selection,
+          { "nvme-mi.mi.chsp.selection", PI_PROTOCOL, PI_WARN,
+            "Controller Health Status Poll response breaks the request's"
+            " selection: RENT above MAXRENT, entries although no controller is"
+            " selected, a Controller ID below SCTLID, or"
+            " not in ascending Controller ID order (NVMe-MI 'Controller"
+            " Selection Criteria')", EXPFILL }
         },
     };
 

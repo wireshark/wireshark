@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-# Generates test/captures/nvme_rdma_coverage.pcap.gz
+# Generates test/captures/nvme_rdma_coverage.pcap.gz,
+# test/captures/nvme_rdma_transfers.pcap.gz,
+# test/captures/nvme_rdma_completed.pcap.gz and
+# test/captures/nvme_rdma_split_capsules.pcap.gz
 #
 # Wireshark - Network traffic analyzer
 # By Gerald Combs <gerald@wireshark.org>
@@ -10,9 +13,12 @@
 
     python3 mknvme_rdma.py <outdir> [-v]
 
-writes nvme-rdma-coverage.pcap (decodes cleanly) and
-nvme-rdma-coverage-malformed.pcap.  All addresses are made up
-(192.0.2.0/24, 02:00:00:00:00:xx).  -v prints the frame ranges.
+writes nvme-rdma-coverage.pcap (decodes cleanly, but for the packets that break
+a rule of NVMe/RDMA), nvme-rdma-transfers.pcap (how RDMA READs and WRITEs map
+to commands), nvme-rdma-completed.pcap (RDMA READs and WRITEs to the buffer of
+a completed command), nvme-rdma-split-capsules.pcap (command capsules in SENDs
+of several packets) and nvme-rdma-coverage-malformed.pcap.  All addresses are
+made up (192.0.2.0/24, 02:00:00:00:00:xx).  -v prints the frame ranges.
 
 The frames are RoCE v2 (UDP 4791) over Ethernet.  The RDMA CM exchange
 (REQ with an IP CM service id for TCP port 4420, REP, RTU) creates the
@@ -53,7 +59,7 @@ UD_SEND_ONLY = 100
 
 def bth(op, dqp, psn=0, pad=0):
     return (struct.pack('>BBHB', op, pad << 4, 0xffff, 0) + dqp.to_bytes(3, 'big')
-            + b'\x00' + psn.to_bytes(3, 'big'))
+            + b'\x00' + (psn & 0xffffff).to_bytes(3, 'big'))
 
 
 def reth(va, rkey, ln):
@@ -75,7 +81,7 @@ def deth(sqp, qkey=0x80010000):
 def csum(b):
     if len(b) % 2:
         b += b'\0'
-    s = sum(struct.unpack('!%dH' % (len(b) // 2), b))
+    s = sum(struct.unpack(f'!{len(b) // 2}H', b))
     while s >> 16:
         s = (s & 0xffff) + (s >> 16)
     return ~s & 0xffff
@@ -288,11 +294,11 @@ class Session:
         E(rr4(bth(op, self.qb, self.hpsn) + pre + data, self.a, self.b))
         self.hpsn += 1
 
-    def read_resp(self, data, psn, op=RC_READ_RESP_ONLY):
-        h = bth(op, self.qb, psn)
+    def read_resp(self, data, psn, op=RC_READ_RESP_ONLY, pad=0):
+        h = bth(op, self.qb, psn, pad)
         if op in (RC_READ_RESP_FIRST, RC_READ_RESP_LAST, RC_READ_RESP_ONLY):
             h += aeth()
-        E(rr4(h + data, self.a, self.b))
+        E(rr4(h + data + bytes(pad), self.a, self.b))
 
     # controller to host
     def ctrl_send(self, data, op=RC_SEND_ONLY):
@@ -407,7 +413,7 @@ def build():
     s.host_send(fill(40, 3))                                # SEND shorter than an SQE
     s.ctrl_send(fill(20, 4))                                # SEND that is not CQE sized
     s.ctrl_send(fill(24, 5), RC_SEND_ONLY_INVAL)
-    s.host_send(fill(70, 6), RC_SEND_FIRST)                 # not a SEND ONLY: unknown data
+    s.host_send(fill(70, 6), RC_SEND_FIRST)                 # an SQE and 6 bytes that are not decoded
     s.ctrl_send(fill(70, 7), RC_SEND_FIRST)
     s.ctrl_send(cqe(0x99))                                  # CQE for no command
     E(rr4(bth(RC_ACK, s.qb, 0x777) + aeth(), s.a, s.b))     # an ACK: no payload
@@ -530,6 +536,208 @@ def build_malformed():
     E(rej[:len(rej) - 140])
 
 
+def build_transfers():
+    global FRAMES, MARKS
+    FRAMES, MARKS = [], []
+
+    s = Session(0x50, 0x000e10, 0x000f10, 1)
+    s.connect()
+    mark('a Read whose SGL1 is written by two RDMA WRITEs')
+    s.host_send(sqe(0x02, 1, sgl=sgl_keyed(0x100000, 512, 0x5001)))
+    s.write(0x100000, 0x5001, fill(256, 1))
+    s.write(0x100100, 0x5001, fill(256, 2))
+    s.ctrl_send(cqe(1))
+    mark('a Write whose SGL1 is fetched by two RDMA READs, both requested before the first response')
+    s.host_send(sqe(0x01, 2, sgl=sgl_keyed(0x110000, 3072, 0x5002)))
+    psn1 = s.read_req(0x110000, 0x5002, 2048)
+    psn2 = s.read_req(0x110800, 0x5002, 1024)
+    s.read_resp(fill(1024, 3), psn1, RC_READ_RESP_FIRST)
+    s.read_resp(fill(1024, 4), psn1 + 1, RC_READ_RESP_LAST)
+    s.read_resp(fill(1024, 5), psn2)
+    s.ctrl_send(cqe(2))
+    mark('the WRITE packets of a Read between the READ Response packets of a Write')
+    s.host_send(sqe(0x02, 3, sgl=sgl_keyed(0x120000, 3072, 0x5003)))
+    s.host_send(sqe(0x01, 4, sgl=sgl_keyed(0x130000, 3072, 0x5004)))
+    psn1 = s.read_req(0x130000, 0x5004, 3072)
+    for i, (wr, resp) in enumerate(((RC_WRITE_FIRST, RC_READ_RESP_FIRST),
+                                    (RC_WRITE_MIDDLE, RC_READ_RESP_MIDDLE),
+                                    (RC_WRITE_LAST, RC_READ_RESP_LAST))):
+        E(rr4(bth(wr, s.qa, s.cpsn) + (b'' if i else reth(0x120000, 0x5003, 3072)) + fill(1024, i),
+              s.b, s.a))
+        s.cpsn += 1
+        s.read_resp(fill(1024, 8 + i), psn1 + i, resp)
+    s.ctrl_send(cqe(3))
+    s.ctrl_send(cqe(4))
+    mark('one key for all commands: the third WRITE of a Read equals SGL1 of a completed Read')
+    s.host_send(sqe(0x02, 5, sgl=sgl_keyed(0x140200, 256, 0x5005)))
+    s.write(0x140200, 0x5005, fill(256, 6))
+    s.ctrl_send(cqe(5))
+    s.host_send(sqe(0x02, 6, sgl=sgl_keyed(0x140000, 1024, 0x5005)))
+    for i in range(4):
+        s.write(0x140000 + 256 * i, 0x5005, fill(256, 10 + i))
+    s.ctrl_send(cqe(6))
+    mark('the PSN wraps in an RDMA WRITE and in the responses to an RDMA READ')
+    s.cpsn = 0xfffffe
+    s.host_send(sqe(0x02, 7, sgl=sgl_keyed(0x150000, 4096, 0x5007)))
+    s.write(0x150000, 0x5007, fill(4096, 7))
+    s.ctrl_send(cqe(7))
+    s.cpsn = 0xffffff
+    s.host_send(sqe(0x01, 8, sgl=sgl_keyed(0x160000, 3072, 0x5008)))
+    s.host_read_data(0x160000, 0x5008, fill(3072, 8))
+    s.ctrl_send(cqe(8))
+    mark('2^24 packets later: the PSNs of the first wrap again, for another Read')
+    s.cpsn = 0xfffffe
+    s.host_send(sqe(0x02, 9, sgl=sgl_keyed(0x170000, 4096, 0x5009)))
+    s.write(0x170000, 0x5009, fill(4096, 9))
+    s.ctrl_send(cqe(9))
+    mark('pad bytes after 510 octets of READ Response and after the last 510 of an RDMA WRITE')
+    s.host_send(sqe(0x01, 10, sgl=sgl_keyed(0x180000, 510, 0x500a)))
+    s.read_resp(fill(510, 10), s.read_req(0x180000, 0x500a, 510), pad=2)
+    s.ctrl_send(cqe(10))
+    s.host_send(sqe(0x02, 11, sgl=sgl_keyed(0x190000, 1534, 0x500b)))
+    E(rr4(bth(RC_WRITE_FIRST, s.qa, s.cpsn) + reth(0x190000, 0x500b, 1534) + fill(1024, 11), s.b, s.a))
+    E(rr4(bth(RC_WRITE_LAST, s.qa, s.cpsn + 1, pad=2) + fill(510, 12) + bytes(2), s.b, s.a))
+    s.cpsn += 2
+    s.ctrl_send(cqe(11))
+
+    s = Session(0x51, 0x000e20, 0x000f20, 0, priv=nvme_req_priv(0, cntlid=0))
+    mark('admin queue: Identify Controller data in two RDMA WRITEs of two packets, then SENDs of '
+         'several packets to both sides')
+    s.connect()
+    s.host_send(sqe(0x06, 1, nsid=0, cdw10=1, sgl=sgl_keyed(0x200000, 4096, 0x6001)))
+    s.write(0x200000, 0x6001, ident_ctrl()[:2048])
+    s.write(0x200800, 0x6001, ident_ctrl()[2048:])
+    s.ctrl_send(cqe(1))
+    for op in (RC_SEND_MIDDLE, RC_SEND_LAST):
+        s.host_send(fill(64, 1), op)
+        s.ctrl_send(fill(16, 1), op)
+
+    mark('RDMA CM: rejects with other status values, the last one with another record format')
+    for i, (status, recfmt) in enumerate(((0x9, 0), (0x0, 0), (0xa, 1))):
+        s = Session(0x52 + i, 0x000e30 + i, 0x000f30 + i, 0)
+        E(rr4(cm(CM_REQ, s.tid, cm_req(s.ca, s.sid, s.qa, 0x11, 0x22, s.a, s.b,
+                                        priv=ipcm_priv(s.a, s.b, nvme_req_priv(0, cntlid=0)))),
+              s.a, s.b))
+        E(rr4(cm(CM_REJ, s.tid, cm_rej(s.cb, s.ca, 28, priv=nvme_rej_priv(status, recfmt))), s.b, s.a))
+
+    s = Session(0x55, 0x000e40, 0x000f40, 0, priv=nvme_req_priv(0, cntlid=0))
+    mark('admin queue: Security Receive of Level 0 Discovery data in two RDMA WRITEs')
+    s.connect()
+    s.host_send(sqe(0x82, 1, nsid=0, cdw10=0x01000100, cdw11=2048,
+                    sgl=sgl_keyed(0x210000, 2048, 0x6101)))
+    level0 = struct.pack('>IHH40x', 44 + 16, 0, 1) + struct.pack('>HBBB11x', 0x0001, 0x10, 12, 1)
+    s.write(0x210000, 0x6101, level0.ljust(1024, b'\0'))
+    s.write(0x210400, 0x6101, bytes(1024))
+    s.ctrl_send(cqe(1))
+
+
+def build_completed():
+    global FRAMES, MARKS
+    FRAMES, MARKS = [], []
+
+    def sgl_list(opcode, cid, addrs, key):
+        """A command whose SGL1 is a Last Segment, so that nothing ties it to
+        the buffers of 512 bytes in its SGL list."""
+        sgl = struct.pack('<QI3xB', 0, 16 * len(addrs), 0x31)
+        return (sqe(opcode, cid, sgl=sgl, cdw12=len(addrs) - 1)
+                + b''.join(sgl_keyed(addr, 512, key) for addr in addrs))
+
+    s = Session(0x60, 0x000e50, 0x000f50, 1)
+    s.connect()                                                          # F1-F3
+    mark('a Read; its RDMA WRITE and its CQE are retransmitted')
+    s.host_send(sqe(0x02, 1, sgl=sgl_keyed(0x300000, 512, 0x7001)))      # F4
+    psn = s.cpsn
+    for _ in range(2):                                                   # F5-F8
+        s.cpsn = psn
+        s.write(0x300000, 0x7001, fill(512, 1))
+        s.ctrl_send(cqe(1))
+    mark('a Read with an SGL list that starts with the same buffer, whose first RDMA WRITE is '
+         'retransmitted')
+    s.host_send(sgl_list(0x02, 2, (0x300000, 0x310000), 0x7001))         # F9
+    psn = s.cpsn
+    s.write(0x300000, 0x7001, fill(512, 2))                              # F10
+    s.cpsn = psn
+    s.write(0x300000, 0x7001, fill(512, 2))                              # F11
+    s.write(0x310000, 0x7001, fill(512, 3))                              # F12
+    s.ctrl_send(cqe(2))                                                  # F13
+    mark('a Write; its RDMA READ and its CQE are retransmitted')
+    s.host_send(sqe(0x01, 3, sgl=sgl_keyed(0x320000, 512, 0x7002)))      # F14
+    psn = s.cpsn
+    for _ in range(2):                                                   # F15-F20
+        s.cpsn = psn
+        s.host_read_data(0x320000, 0x7002, fill(512, 4))
+        s.ctrl_send(cqe(3))
+    mark('a Write with an SGL list that starts with the same buffer')
+    s.host_send(sgl_list(0x01, 4, (0x320000, 0x330000), 0x7002))         # F21
+    s.host_read_data(0x320000, 0x7002, fill(512, 5))                     # F22-F23
+    s.ctrl_send(cqe(4))                                                  # F24
+
+    s = Session(0x61, 0x000e60, 0x000f60, 0, priv=nvme_req_priv(0, cntlid=0))
+    s.connect()                                                          # F25-F27
+    mark('Identify Controller; the PSN wraps between its RDMA WRITE and its CQE, both retransmitted')
+    s.host_send(sqe(0x06, 1, nsid=0, cdw10=1, sgl=sgl_keyed(0x340000, 4096, 0x7003)))   # F28
+    for _ in range(2):                                                   # F29-F32
+        s.cpsn = 0xffffff
+        s.write(0x340000, 0x7003, ident_ctrl(), mtu=4096)
+        s.ctrl_send(cqe(1))
+    mark('RDMA WRITEs to the same buffer for commands that the capture lost, at once and more than '
+         '2^23 packets later')
+    for psn in (1, 0x600000, 0xb00000):                                  # F33-F35
+        s.cpsn = psn
+        s.write(0x340000, 0x7003, ident_ns(), mtu=4096)
+
+
+def build_split_capsules():
+    global FRAMES, MARKS
+    FRAMES, MARKS = [], []
+
+    def in_capsule(cmd, data):
+        """A capsule with the SQE cmd (PSDT 01b) and, right after it, its data."""
+        return cmd[:1] + b'\x40' + cmd[2:] + data
+
+    def sgl_offset(n):
+        """SGL Data Block with an offset: n bytes that start after the SQE."""
+        return struct.pack('<QI3xB', 0, n, 0x01)
+
+    def write_cmd(cid, n, seed):
+        return in_capsule(sqe(0x01, cid, sgl=sgl_offset(n), cdw10=64, cdw12=n // 512 - 1),
+                          fill(n, seed))
+
+    def split(capsule, psn=None):
+        """One SEND of several packets, path MTU 1024.  Returns its first PSN."""
+        first = s.hpsn = s.hpsn if psn is None else psn
+        parts = [capsule[i:i + 1024] for i in range(0, len(capsule), 1024)]
+        for i, part in enumerate(parts):
+            s.host_send(part, RC_SEND_FIRST if i == 0 else
+                        RC_SEND_LAST if i == len(parts) - 1 else RC_SEND_MIDDLE)
+        return first
+
+    s = Session(0x70, 0x000e70, 0x000f70, 1)
+    s.connect()                                                          # F1-F3
+    mark('Connect with its data in the capsule')
+    split(in_capsule(connect_sqe(1, 1, sgl_offset(1024)), connect_data(cntlid=1)))      # F4-F5
+    s.ctrl_send(cqe(1, dw0=1, sqid=1))                                   # F6
+    mark('Writes in two and in three packets, both in progress; completed in the other order')
+    split(write_cmd(2, 1024, 1))                                         # F7-F8
+    split(write_cmd(3, 2048, 2))                                         # F9-F11
+    s.ctrl_send(cqe(3, sqid=1))                                          # F12
+    s.ctrl_send(cqe(2, sqid=1))                                          # F13
+    mark('a Write whose capsule is retransmitted before its CQE and, as is the CQE, after it')
+    psn = split(write_cmd(4, 1024, 3))                                   # F14-F15
+    split(write_cmd(4, 1024, 3), psn)                                    # F16-F17
+    s.ctrl_send(cqe(4, sqid=1))                                          # F18
+    split(write_cmd(4, 1024, 3), psn)                                    # F19-F20
+    s.cpsn -= 1
+    s.ctrl_send(cqe(4, sqid=1))                                          # F21
+    mark('a new Write with the same Command Identifier and the same data')
+    split(write_cmd(4, 1024, 3))                                         # F22-F23
+    s.ctrl_send(cqe(4, sqid=1))                                          # F24
+    mark('a Write whose first packet the capture lost, then a first packet too short for an SQE')
+    s.host_send(fill(64, 4), RC_SEND_LAST)                               # F25
+    s.ctrl_send(cqe(5, sqid=1))                                          # F26
+    s.host_send(fill(40, 5), RC_SEND_FIRST)                              # F27
+
+
 def write_pcap(path, frames):
     with open(path, 'wb') as f:
         f.write(struct.pack('<IHHiIII', 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1))
@@ -541,7 +749,7 @@ def write_pcap(path, frames):
 def report(name):
     for i, (n, s) in enumerate(MARKS):
         e = MARKS[i + 1][0] - 1 if i + 1 < len(MARKS) else len(FRAMES)
-        print('%s %d-%d: %s' % (name, n, e, s))
+        print(f'{name} {n}-{e}: {s}')
 
 
 if __name__ == '__main__':
@@ -550,9 +758,24 @@ if __name__ == '__main__':
     write_pcap(out + '/nvme-rdma-coverage.pcap', FRAMES)
     if '-v' in sys.argv:
         report('main')
-    print('main: %d frames' % len(FRAMES))
+    print(f'main: {len(FRAMES)} frames')
     build_malformed()
     write_pcap(out + '/nvme-rdma-coverage-malformed.pcap', FRAMES)
     if '-v' in sys.argv:
         report('malformed')
-    print('malformed: %d frames' % len(FRAMES))
+    print(f'malformed: {len(FRAMES)} frames')
+    build_transfers()
+    write_pcap(out + '/nvme-rdma-transfers.pcap', FRAMES)
+    if '-v' in sys.argv:
+        report('transfers')
+    print(f'transfers: {len(FRAMES)} frames')
+    build_completed()
+    write_pcap(out + '/nvme-rdma-completed.pcap', FRAMES)
+    if '-v' in sys.argv:
+        report('completed')
+    print(f'completed: {len(FRAMES)} frames')
+    build_split_capsules()
+    write_pcap(out + '/nvme-rdma-split-capsules.pcap', FRAMES)
+    if '-v' in sys.argv:
+        report('split capsules')
+    print(f'split capsules: {len(FRAMES)} frames')

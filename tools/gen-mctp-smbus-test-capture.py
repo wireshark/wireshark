@@ -3,12 +3,10 @@
 """
 Generate pcapng test capture for the MCTP over SMBus/I2C dissector.
 
-Four captures are produced: mctp-smbus.pcapng, mapped below;
-mctp-smbus-ingress.pcapng and i2c-transport-edge.pcapng, mapped in their
-sections near the end of this file; and mctp-smbus-reassembly.pcapng, mapped
-in build_smbus_reassembly_pcapng().
+Two captures are produced: mctp-smbus.pcapng, mapped below, and
+i2c-transport-edge.pcapng, mapped in its section near the end of this file.
 
-mctp-smbus.pcapng  (37 frames, five pcapng sections)
+mctp-smbus.pcapng  (86 frames, ten pcapng sections)
   F1-F19   the transport frames mapped below
   F20-F27  the SMBus Info prefix and a throwing body: F1-F8 of the
            mctp-smbus-body-exception section near the end of this file
@@ -18,13 +16,15 @@ mctp-smbus.pcapng  (37 frames, five pcapng sections)
   F34-F36  header-only packets and header version 2, in their section near
            the end of this file
   F37      a 7-byte record, below DSP0237 6.3's 8-byte minimum
+  F38-F64  smbus_ingress_sections(), F(37 + n), four pcapng sections
+  F65-F86  smbus_reassembly_section(), F(64 + n)
 
-mctp-smbus-ingress.pcapng F20-F27 (three pcapng sections, built in main())
+smbus_ingress_sections() F20-F27 (three pcapng sections, built in main())
   Verifies that MCTP message assemblies cannot cross physical I2C buses,
   PCAPNG sections that reuse the same interface ID, or capture interfaces
   that report the same bus number.
 
-mctp-smbus-reassembly.pcapng (22 frames)
+smbus_reassembly_section() (22 frames)
   F1-F10 bad-PEC retry sequences; F11-F15 inter-packet timeout behavior;
   F16-F17 reassembly without a captured PEC; F18-F19 the 100 ms boundary;
   F20-F22 254-byte packets whose bus time hides part of the gap.  The
@@ -33,16 +33,12 @@ mctp-smbus-reassembly.pcapng (22 frames)
 
   --- Heuristic detection & transport-field coverage ---
 
-  Frame 1: Valid MCTP-SMBus frame, no PEC
-    dest_slave=0x40 (7-bit 0x20), cmd=0x0F, byte_count=8,
-    src_slave=0x81 (7-bit 0x40, MCTP indicator=1), MCTP hdr ver=1,
-    dst_EID=0x20, src_EID=0x40, inner payload = MCTP Control Get EID request.
-    Total = 11 bytes; byte_count+3=11 so no PEC is present.
+  Frame 1: Valid MCTP-SMBus frame, no PEC: an MCTP Control Get EID request
+  dest_slave=0x40 (7-bit 0x20), cmd=0x0F, byte_count=8, src_slave=0x81,
+  dst_EID=0x20, src_EID=0x40, 11 bytes (byte_count+3)
 
   Frame 2: Valid MCTP-SMBus frame, with a correct PEC
-    Identical to Frame 1 + one PEC byte; total length == byte_count+4.
-    The PEC is the real CRC-8 over bytes 0..byte_count+2, so the dissector
-    must report it as Good.
+  Identical to Frame 1 + one PEC byte.
 
   Frame 3: Invalid — command code 0x0E (not the required 0x0F)
     Rejected by mctp_smbus_heuristic_check().
@@ -56,16 +52,12 @@ mctp-smbus-reassembly.pcapng (22 frames)
   --- NVMe-MI Health Status Poll over fragmented MCTP ---
 
   Frame 6: MCTP fragment 1 of 2 (SOM only, not EOM), tag=1, seq=0
-    Carries only the 4-byte NVMe-MI header (MCTP type=4, ROR=0, type=MI,
-    CSI=0).  The MCTP reassembler cannot yet deliver a payload; nvme-mi
-    dissector is not invoked for this frame.
-    byte_count=9, len=12, no PEC.
+  Only the 4-byte NVMe-MI header, so not decoded yet.
+  byte_count=9, len=12, no PEC.
 
   Frame 7: MCTP fragment 2 of 2 (EOM only, not SOM), tag=1, seq=1, with PEC
-    Carries the 12-byte NVMe-MI MI command payload (opcode=0x01 NVM
-    Subsystem Health Status Poll, CDW0=0, CDW1=0).  MCTP reassembly
-    completes here; the full 16-byte NVMe-MI message is decoded.
-    byte_count=17, len=21 (byte_count+4), correct PEC.
+  The 12-byte NVM Subsystem Health Status Poll (opcode 0x01).
+  byte_count=17, len=21, correct PEC.
 
   Frame 8: NVMe-MI Health Status Poll response (SOM+EOM, single packet)
     Drive (src_EID=0x20, slave=0x41) replies to BMC (dst_EID=0x40,
@@ -75,20 +67,13 @@ mctp-smbus-reassembly.pcapng (22 frames)
   --- Malformed frame ---
 
   Frame 9: Extra bytes beyond the byte-count-indicated length (malformed)
-    byte_count=8, len=14: the correct PEC at byte_count+3=11, then two pad
-    bytes (0xDE 0xAD).  DSP0237 §6.3 Figure 1 fixes the PEC immediately
-    after the last data byte, so trailing bytes must not shift it to len-1.
-    Triggers ei_mctp_smbus_length_mismatch warning; MCTP header fields remain
-    visible, but the invalidly framed packet is not passed into assembly.
-    Exercises the fixed off-by-one in the extra-bytes count reported in the
-    expert info message.
+  byte_count=8, len=14: the correct PEC at byte_count+3=11, then two pad
+  bytes (0xDE 0xAD).  The PEC follows the last data byte (DSP0237 section
+  6.3 Figure 1).  Raises ei_mctp_smbus_length_mismatch; the packet is not
+  reassembled.
 
-  Frame 10: Snaplen-truncated — reported length >= MCTP_SMBUS_MIN_LENGTH
-    but captured length < MCTP_SMBUS_MIN_LENGTH.
-    Full I2C data = same as Frame 1 (origlen=11 >= 9), captured data = 2 bytes.
-    The heuristic must return false without throwing a BoundsError.
-    Regression guard for the tvb_captured_length fix in mctp_smbus_frame_is_valid.
-    Not decoded as mctp.smbus; shown as raw I2C data.
+  Frame 10: Frame 1 with only 2 of its 11 bytes captured
+  Not decoded as mctp.smbus, and no exception.
 
   --- Two concurrent MCTP messages sharing a tag but differing in TO ---
 
@@ -99,43 +84,25 @@ mctp-smbus-reassembly.pcapng (22 frames)
     Frame 13  message R fragment 2  EOM, seq 1, TO=0, tag 2
     Frame 14  message A fragment 2  EOM, seq 1, TO=1, tag 2
 
-    DSP0236 1.3.3 Table 1 defines a message at the MCTP transport level by
-    (Source EID, Tag Owner, Msg tag), and states that the Message Tag field
-    "is generated and tracked independently for each value of the Tag Owner
-    bit" - so R and A are two distinct messages even though both carry tag 2
-    over the same EID pair.  This is the ordinary request/response case: a
-    responder returns the requester's tag with TO cleared, while anything the
-    device originates itself owns its own tag.
-
-    R reassembles to 8 bytes, A to 12 bytes, with disjoint payload bytes, so a
-    reassembly key that omits TO merges them and the two lengths swap.
+    DSP0236 1.3.3 Table 1 identifies a message by (Source EID, Tag Owner, Msg
+    tag), so these are two messages: R of 8 bytes and A of 12.
 
   --- MCTP control command beyond 0x05 ---
 
   Frame 15: MCTP Control Get Routing Table Entries request (command 0x0A)
-    Frame 1's framing with the control command byte changed and the Table 26
-    Entry Handle appended.  DSP0236 Table 12 defines control commands through
-    0x14; anything above 0x05 used to fall back to the generic "Control"
-    string in the Info column.
+  Frame 1 with another command byte and the Table 26 Entry Handle.
 
   --- Corrupted PEC ---
 
   Frame 16: Frame 2 with the PEC byte inverted
-    DSP0237 §6.3 Figure 1: "All MCTP transactions shall include a PEC byte.
-    The PEC byte shall be transmitted by the source and checked by the
-    destination."  A corrupt bus transaction must be distinguishable from a
-    good one, so the PEC status field must read Bad here and Good on
-    Frame 2.
+  The PEC status must read Bad here and Good on Frame 2.
 
   Frames 17/18: Byte Count below five / exceeding the reported payload.
-    Five is the source address plus the transport header: DSP0236 Table 1
-    puts the message type byte in a message's first packet only.
-    Heuristic rejection is intentionally silent; forced Decode As diagnoses
-    the count and reported-length failure respectively.
+  Five is the source address plus the transport header.  The heuristic
+  rejects both; a forced Decode As reports the error.
 
-  Frame 19: A structurally valid Block Write marked Read by the I2C capture
-  metadata. The raw SMBus address/R/W# octet makes it a Write, so the
-  heuristic claims and dispatches it as MCTP.
+  Frame 19: a Block Write that the I2C capture metadata marks as a Read.  The
+  address octet's R/W# bit counts, so it is decoded as MCTP.
 
 Wire format (DSP0237 §6.3) as seen by the i2c.message subdissector:
   tvb[0]           Destination Slave Address  [7:1]=addr, [0]=R/W#=0
@@ -308,15 +275,9 @@ _NVME_MI_RESP = [
 ]
 
 # ---------------------------------------------------------------------------
-#   Frame 9: Extra bytes beyond the byte-count-indicated length (malformed)
-#   byte_count=8, len=14: the correct PEC sits at byte_count+3=11 (DSP0237
-#   §6.3 Figure 1 fixes it immediately after the last data byte) and two pad
-#   bytes follow it.  Placing the PEC at len-1 instead reads 0xAD, which is
-#   both the wrong byte and a failing CRC.
-#   Triggers ei_mctp_smbus_length_mismatch warning; MCTP header fields remain
-#   visible, but the invalidly framed packet is not passed into assembly.
-#   Exercises the fixed off-by-one in the extra-bytes count reported in the
-#   expert info message.
+#   Frame 9: extra bytes beyond the byte count (malformed)
+#   byte_count=8, len=14: the correct PEC at byte_count+3=11 (DSP0237 section
+#   6.3 Figure 1), then two pad bytes.
 # ---------------------------------------------------------------------------
 _EXTRA_TRAILING = _VALID + [_PEC, 0xDE, 0xAD]
 
@@ -335,10 +296,8 @@ _BAD_PEC = _VALID + [_PEC ^ 0xFF]
 #   message A (TO=1)  device-originated, so the drive owns the tag
 #     12 bytes: 04 88 00 00 | 00 b1 b2 b3 b4 b5 b6 b7
 #
-# Transmit order R1, A1, R2, A2.  A reassembly key of (src EID, dst EID, msg
-# tag) alone puts all four fragments in one set: R2's EOM then completes
-# R1+A1+R2 (12 bytes) and A2 completes alone (8 bytes), i.e. the two messages
-# swap lengths and R is handed a copy of A's header in the middle of its body.
+# Transmit order R1, A1, R2, A2: a reassembly key without the Tag Owner bit
+# would mix the two messages.
 #
 # byte_count = 1(src) + 4(MCTP hdr) + payload; total len = byte_count + 3 (no PEC).
 # ---------------------------------------------------------------------------
@@ -386,33 +345,22 @@ _CTRL_GET_ROUTING_TABLE[2] = 0x09                     # byte_count
 # ---------------------------------------------------------------------------
 # mctp-smbus.pcapng F28-F33: the DSP0237 binding-specific MCTP control fields.
 #
-# DSP0236 1.3.3 leaves three fields to the transport binding: Table 15 byte 4
-# ("shall be returned as 0x00 unless otherwise specified by the transport
-# binding"), Table 22 bytes 3:N and Table 25 byte 4:N (each "defined as part of
-# the corresponding physical transport binding specification").  DSP0237 1.2.0
-# 6.9 Table 4 defines the first ([7:1] reserved, [0] fairness arbitration
-# support) and 6.8 Table 3 the other two (one byte: [7:1] slave address bits,
-# [0] 0b), which is also what makes Table 25's record list walkable at all.
-#
-# Those decodes are therefore conditional on an SMBus/I2C ingress, and no
-# checked-in capture reaches them: every SMBus-ingress control frame in
-# mctp-smbus.pcapng is a payload-free Get Endpoint ID request or a 0Ah request.
-# The SLL-framed mctp-control*.pcapng captures are the negative control.
+# Three fields of DSP0236 1.3.3 are defined by the transport binding: Table 15
+# byte 4, Table 22 bytes 3:N and Table 25 byte 4:N. DSP0237 1.2.0 section 6.9
+# Table 4 (fairness arbitration, [0]) and section 6.8 Table 3 (slave address,
+# [7:1]) define them, so they decode only over SMBus/I2C.
 #
 #   F1  Get Endpoint ID response, medium-specific 0x01: fairness arbitration
 #       supported, Table 4's reserved run zero.  Correct PEC.
-#   F2  Same with 0x03, so Table 4's [7:1] run is non-zero and DSP0236 5.3's
-#       zero-on-write rule is violated.  No PEC, so the new decode is shown not
-#       to depend on one.
+#   F2  Same with 0x03: Table 4's reserved [7:1] run is non-zero.  No PEC.
 #   F3  Resolve Endpoint ID response with a Table 3 address: 0x62, i.e. slave
 #       address 0x31 with the [0] bit 0b.  Correct PEC.
 #   F4  Same with 0x63, whose [0] bit is 1b, which Table 3 does not permit.
 #   F5  Routing Information Update request, count 2, both records complete:
 #       type 11b/size 4/EID 0x51/address 0x62 and type 00b/size 2/EID 0x30/
 #       address 0x40.  Correct PEC.
-#   F6  Same records with the count claiming 3, so the walk runs out of bytes
-#       on the third record and the payload-truncated expert fires while
-#       records 1 and 2 still decode.
+#   F6  Same records with the count claiming 3: the payload-truncated expert,
+#       and records 1 and 2 still decode.
 #
 # byte_count = 1(src) + 4(MCTP hdr) + len(control body); total length is
 # byte_count + 3 without a PEC and byte_count + 4 with one (DSP0237 6.3
@@ -519,14 +467,9 @@ def smbus_mctp_frame(dst_addr, src_addr, dst_eid, src_eid, tag, is_request,
                      mctp_msg, pec=None, som=True, eom=True, seq=0):
     """MCTP-over-SMBus block write (DSP0237) carrying an MCTP message.
 
-    byte_count counts the source slave address plus the MCTP data.  With
-    `pec=None` the frame carries no PEC (len == byte_count + 3), which
-    packet-mctp-smbus.c accepts; pass pec=True to append the correct PEC,
-    or an integer 0-255 to append a deliberately wrong one.
-
-    som/eom/seq build a multi-packet assembly: DSP0236 8.2 packetizes one
-    MCTP message across packets that share the tag and carry an incrementing
-    packet sequence number, with SOM on the first and EOM on the last.
+    Without `pec` the frame has no PEC; True appends the correct one and an
+    integer 0-255 a wrong one. som/eom/seq build a multi-packet message
+    (DSP0236 section 8.2).
     """
     to = 0x08 if is_request else 0x00          # Tag Owner
     fst = ((0x80 if som else 0x00) | (0x40 if eom else 0x00)
@@ -556,39 +499,28 @@ def _sliced(pkt, caplen):
 
 
 # ---------------------------------------------------------------------------
-# mctp-smbus-ingress.pcapng - bad PEC handling and declared-packet truncation
+# mctp-smbus.pcapng F38-F64 - bad PEC handling and declared-packet truncation
 # ---------------------------------------------------------------------------
 #
-# The SMBus layer reports the failed PEC in either preference mode.  With the
-# default drop_bad_pec preference, the MCTP header remains visible but the
-# packet cannot start, terminate, or change a message assembly.
+# With the default drop_bad_pec preference, a packet with a bad PEC shows its
+# MCTP header but does not take part in reassembly.
 #
 #   F1/F2 good-PEC single-packet exchange, tag 1             positive twin
 #   F3    bad-PEC first packet of a two-packet request, tag 0
 #   F4    good-PEC second packet, EOM (orphan with the default preference)
 #   F5    good-PEC response, tag 0
 #
-# F6-F11 are the capture-truncation family.  DSP0237 §6.3 Table 1 makes the
-# Byte Count "the count of bytes that follow the Byte Count field up to, but
-# not including, the PEC byte", so a complete declared packet is byte_count+3
-# octets and the PEC, when the record has one, is the octet after it.  Three
-# lengths therefore matter independently -- what the record declares, what it
-# reports, and what the capture kept -- and each of these frames pins one
-# combination:
+# F6-F11: records cut by the snap length. A complete packet is byte_count+3
+# octets, and the PEC, if any, follows (DSP0237 section 6.3 Table 1).
 #
-#   F6    byte_count 20, reported 23, captured 12: the declared packet is not
-#         all there.  The heuristic must decline it, and a forced decode must
-#         say why and still not hand it to MCTP.
-#   F7/F8 a complete exchange whose records carry no PEC at all
-#         (reported == byte_count+3).
-#   F9    a record reporting a PEC the snaplen cut, with its declared packet
-#         intact: MCTP runs, the check byte is not read.
-#   F10   its response, complete, as the control for F9
-#   F11   trailing octets reported *and* the capture cut short: both
-#         statements are true and both must be made.
+#   F6    byte_count 20, reported 23, captured 12: declined by the heuristic; a
+#         forced decode says why and does not hand it to MCTP
+#   F7/F8 a complete exchange without a PEC (reported == byte_count+3)
+#   F9    only the PEC is cut: MCTP decodes, the PEC is not read
+#   F10   its response, complete
+#   F11   trailing octets reported and the capture cut: both are reported
 #
-# Every record in F1-F5 carries a PEC, unlike the MCTP-bridge section of
-# nvme-mi-transactions.pcapng, which is deliberately the no-PEC shape.
+# Every record in F1-F5 has a PEC.
 
 _SMBUS_MSG_REQ  = nvme_mi_message(NVME_MI_TYPE_MI, 0, False,
                                   mi_request_payload(0x01))
@@ -616,10 +548,8 @@ def _smbus_ingress(mctp_msg, tag, is_request, pec=True, som=True, eom=True,
 def _smbus_read(frame):
     """The same record, flagged as an I2C Read in the DLT209 pseudo-header.
 
-    i2c_phdr() lays the header out as one bus octet then four big-endian flag
-    octets, and bit 0 of those flags is the Read flag (wiretap/pcap-common.c
-    pcap_read_i2c_linux_pseudoheader()). Only the flag changes; every raw SMBus
-    byte, including its Write R/W# bit and PEC, is the Write twin's.
+    Bit 0 of the pseudo-header's flags is the Read flag. The SMBus bytes, with
+    their Write R/W# bit and PEC, do not change.
     """
     return i2c_phdr(bus=0, flags=1) + frame[I2C_PHDR_LEN:]
 
@@ -627,10 +557,8 @@ def _smbus_read(frame):
 def _smbus_odd_addr(frame):
     """The same record with bit 0 of the destination address octet set.
 
-    The raw SMBus address octet's low bit is R/W#, so this turns the Block
-    Write into a Read and must keep it out of MCTP. The PEC covers the octet,
-    so it is recomputed to keep the record structurally perfect apart from
-    the bit under test.
+    That bit is R/W#, so the Block Write becomes a Read, which is not MCTP. The
+    PEC is recomputed.
     """
     body = bytearray(frame[I2C_PHDR_LEN:])
     body[0] |= 0x01
@@ -657,7 +585,7 @@ packets_smbus_ingress = [
     # F6  byte_count 20 -> a declared packet of 23 octets, all 23
     # reported, only 12 captured.  The 15-byte MCTP message that produces
     # byte_count 20 is an MI response body with seven bytes of Response Data;
-    # nothing ever decodes it, which is the point.
+    # nothing decodes it.
     _sliced(_smbus_ingress(_SMBUS_MSG_TRUNC, tag=2, is_request=False,
                            pec=None),
             I2C_PHDR_LEN + 12),
@@ -703,18 +631,14 @@ packets_smbus_ingress = [
     i2c_phdr(bus=0, flags=0) + bytes([0x00, 0x0F, 0x02, 0x21]),
     i2c_phdr(bus=0, flags=1) + bytes([0x01, 0x0F, 0x02, 0x21]),
 
-    # F17-F19  The response side of the PEC question.
-    # Single-packet records, so no reassembly is involved and the only state
-    # at stake is the NVMe-MI Command Slot.  Tag 1 is reused deliberately:
-    # F1/F2 completed their exchange, so F17 opens a fresh transaction on it
-    # rather than displacing anything.
+    # F17-F19  A response with a bad PEC, on tag 1, which F1/F2 no longer use.
     #
-    #   F17 good request                      opens the slot
-    #   F18 response with a corrupted PEC     the frame under test
+    #   F17 good request
+    #   F18 response with a corrupted PEC
     #   F19 the good response
     #
-    # Default: F18's PEC failure changes nothing downstream, so F18 takes the
-    # link and closes the slot, and F19 arrives to find nothing outstanding.
+    # With PEC dropping off, F18 takes the link and frees the slot, and F19 has no
+    # request.
     _smbus_ingress(_SMBUS_MSG_REQ,  tag=1, is_request=True),
     _smbus_bad_pec(_smbus_ingress(_SMBUS_MSG_RESP, tag=1, is_request=False)),
     _smbus_ingress(_SMBUS_MSG_RESP, tag=1, is_request=False),
@@ -723,7 +647,7 @@ packets_smbus_ingress = [
 
 BASE_TS_SMBUS_INGRESS_US = 1712361600 * 1_000_000
 
-def build_smbus_ingress_pcapng(output_path, scope_sections):
+def smbus_ingress_sections(scope_sections):
     """F1-F19 as mapped above, then F20-F27: the three ingress-scope
     sections main() builds (see its comments)."""
     data = shb() + idb(link_type=DLT_LINUX_I2C)
@@ -733,38 +657,21 @@ def build_smbus_ingress_pcapng(output_path, scope_sections):
             data += epb(pkt[0], ts, origlen=pkt[1])
         else:
             data += epb(pkt, ts)
-    data += scope_sections
-    with open(output_path, 'wb') as f:
-        f.write(data)
-    print(f"Written {len(packets_smbus_ingress) + 8} packets to {output_path}")
+    return data + scope_sections
 
 
 # ---------------------------------------------------------------------------
 # i2c-transport-edge.pcapng - direction and the reserved address 00h
 # ---------------------------------------------------------------------------
 #
-# LINKTYPE_IPMB_KONTRON (DLT 199) puts a two-octet capture header -- data
-# length, then port -- in front of an IPMB frame whose first octet is the
-# responder address in ordinary I2C form: seven-bit address in bits 7:1, R/W#
-# in bit 0.  packet-i2c.c used to read the direction from offset 0, the
-# *length* octet, so the reported direction was the parity of the frame length.
+# LINKTYPE_IPMB_KONTRON (DLT 199) puts two octets, data length and port, in front
+# of an IPMB frame.  The frame's first octet is the responder address, with R/W#
+# in bit 0.
 #
-#   F1  valid IPMB write, 10-byte frame -> length octet 0x0A (even)
-#   F2  valid IPMB write, 11-byte frame -> length octet 0x0B (odd)
-#
-# Both are writes -- every IPMB transaction is -- so both must read Write.
-# Under the defect they read Write and Read respectively, which is the whole
-# oracle.  Both also show that the IPMB dissector is handed
-# the frame at offset 2, so the responder address is its byte 0 and its header
-# checksum over bytes 0:2 verifies.
-#
-#   F3  responder-address octet 00h -> seven-bit address 0, R/W# clear:
-#       the General Call address
-#   F4  responder-address octet 01h -> seven-bit address 0, R/W# set:
-#       the START byte, which addresses no device and is not a General Call
-#
-# F3 and F4 carry the same valid IPMB body so that the only difference between
-# them is the direction bit of the address octet.
+#   F1  valid IPMB write, length octet 0x0A (even)
+#   F2  valid IPMB write, length octet 0x0B (odd)
+#   F3  responder-address octet 00h: the General Call address
+#   F4  responder-address octet 01h: the START byte, not a General Call
 
 DLT_IPMB_KONTRON = 199
 
@@ -772,10 +679,7 @@ DLT_IPMB_KONTRON = 199
 def _ipmb_frame(rs_sa, netfn_lun, rq_sa, rq_seq_lun, cmd, data=b''):
     """One IPMB frame with both checksums correct.
 
-    packet-ipmi.c do_dissect_ipmb() verifies a checksum over bytes 0:2
-    (responder address, NetFn/LUN, cks1) and a second over byte 3 onward, so
-    both have to be right for the frame to decode as IPMB at all -- which is
-    what makes the offset-2 handoff observable rather than assumed.
+    Without both checksums the frame does not decode as IPMB.
     """
     head = bytes([rs_sa, netfn_lun])
     cks1 = (-sum(head)) & 0xFF
@@ -804,49 +708,22 @@ _FXN_START_BYTE   = _ipmb_frame(0x01, 0x2E << 2, 0x10, 0x00, 0x01,
 
 # The runt and event records, on a second interface.
 #
-#   F5  a three-octet DLT199 record: the two-octet capture header and one
-#       address octet, and nothing else.  Reading the address octet from it
-#       is legal, but the one byte left over is not an IPMB frame -- IPMB's
-#       own shortest form is seven octets -- and handing it over anyway made
-#       packet-ipmi.c write "IPMB" into the protocol column for a message it
-#       then declined to decode.
-#   F6  a two-octet DLT199 record: the capture header alone.  This is the
-#       one that used to raise a bounds exception, because the address octet
-#       at offset 2 was read without asking whether it was there.
-#   F7  a DLT209 data record consisting of the five-octet pseudo-header and
-#       no payload at all.  Wiretap strips the pseudo-header, so what the
-#       dissector receives is an empty TVB, and the hardware address it used
-#       to read from offset 0 unconditionally is not there.
-#   F8  a DLT209 *event* record: I2C_EVENT_ONLINE_OFF (bit 3, "the I2C
-#       controller went offline") with the upper-order error bit for a clock
-#       low timeout set.  The LINKTYPE_I2C_LINUX description attaches those
-#       upper bits to this event by name; they used to be read only under
-#       bit 5.
-#   F9  the same upper bits under I2C_EVENT_ATTACHED_OFF (bit 5, "the I2C
-#       controller detached from an I2C bus").  This is the frame that used
-#       to take F8's reason, and must now report the detach alone.
-#   F10 an ordinary DLT209 write record, as the control for F7: an address
-#       octet and two data bytes, which must decode exactly as it always did.
+#   F5  DLT199, three octets: the capture header and the address octet.  Too
+#       short for IPMB, whose shortest frame is seven octets
+#   F6  DLT199, two octets: the capture header alone
+#   F7  DLT209, the pseudo-header without a payload
+#   F8  DLT209 event I2C_EVENT_ONLINE_OFF (bit 3) with the upper error bit for a
+#       clock low timeout, which belongs to this event
+#   F9  the same upper bits under I2C_EVENT_ATTACHED_OFF (bit 5): not decoded
+#   F10 an ordinary DLT209 write record: an address octet and two data bytes
 #
-# F5, F6 and F7 are records that really are too short: their *reported*
-# lengths say so, which is a statement about what was on the wire.  The three
-# that follow report enough and were cut by the snaplen instead, which is a
-# statement about the capture and not a defect in the traffic.  Calling the
-# second kind malformed blames the sender for the analyst's snaplen, so each
-# genuine runt above has a capture-cut twin here that must be handled by the
-# ordinary captured-bounds path and raise no diagnostic of its own.
+# F5 to F7 are short on the wire.  These are cut by the snap length instead, so
+# they are not malformed:
 #
-#   F11 DLT199 reporting twelve octets and keeping two: the address octet at
-#       offset 2 is reported but not stored, so it cannot be read and the
-#       record is not thereby malformed.  F6's twin.
-#   F12 DLT199 reporting twelve octets and keeping three: the address octet
-#       is there and is read, and the IPMB body after it is reported long
-#       enough to be a real seven-octet frame -- so the "too short for IPMB"
-#       finding must not fire, and the handoff must not happen either,
-#       because the octets IPMB would read were not kept.  F5's twin.
-#   F13 DLT209 reporting one data octet after the pseudo-header and keeping
-#       none of it.  F7's twin: F7 reports nothing after the pseudo-header,
-#       this one reports an address octet that the capture cut.
+#   F11 DLT199, twelve octets reported, two captured
+#   F12 DLT199, twelve octets reported, three captured: the address is decoded,
+#       the IPMB body is not
+#   F13 DLT209, one data octet reported, none captured
 
 DLT199_RUNT_ADDR_ONLY = bytes([0x01, 0x00, 0x20])
 DLT199_RUNT_HEADER_ONLY = bytes([0x01, 0x00])
@@ -919,29 +796,17 @@ def build_i2c_transport_edge_pcapng(output_path):
 # mctp-smbus.pcapng F20-F27 - the SMBus Info prefix and a throwing body
 # ---------------------------------------------------------------------------
 #
-# packet-mctp-smbus.c composes the physical addressing prefix
-# "[0xNN->0xNN] " into COL_INFO.  It used to do so after call_dissector()
-# returned, so a bounds exception thrown anywhere below -- the ordinary
-# condition on a snaplen-sliced capture -- unwound past it and the packet list
-# lost the only indication of which two devices were talking, on precisely the
-# frames a reader is looking at when something has gone wrong.
-#
-# No committed capture combined an SMBus ingress with a body that throws, so
-# the defect had no runtime witness on the SMBus half at all; this section is
-# that witness, and its first two frames are the control that shows the clean
-# composition is unchanged.  F1-F8 below are mctp-smbus.pcapng F20-F27.
+# The addresses "[0xNN->0xNN] " must stay in the Info column when the body
+# throws. F1-F8 below are mctp-smbus.pcapng F20-F27.
 #
 #   F1/F2 complete request and response, good PEC        positive twin
-#   F3    the same request cut six bytes into its command dwords; it
-#         degrades with a truncation expert rather than throwing
-#   F4    the same request cut four bytes: the MIC is gone but the body is
-#         whole, so nothing throws and the prefix was never at risk
+#   F3    the same request cut six bytes into its command dwords: truncation
+#         expert
+#   F4    the same request without its last four bytes, the MIC
 #   F5/F6 a complete request and a response captured to the end of the
 #         NVMe-MI header, so the body's status read throws
 #
-# F3, F4 and the F5/F6 pair are each on Management Endpoint EIDs of their own
-# so that none displaces the F1 exchange's Command Slot; the point of the file
-# is a column, and a superseded-request note would be noise in it.
+# F3, F4 and F5/F6 have Management Endpoint EIDs of their own.
 
 SMBUS_EXC_ME_THROW_EID = 0x30
 SMBUS_EXC_ME_NOMIC_EID = 0x31
@@ -980,17 +845,11 @@ packets_smbus_body_exception += [
     (_SMBUS_EXC_NOMIC[:-5], len(_SMBUS_EXC_NOMIC)),
 ]
 
-# F5/F6  the throwing witness.
+# F5/F6  the body that throws.
 #
-# A sliced *request* degrades rather than throws -- it checks its captured
-# length before reading the fixed command dwords.  A sliced *response* still
-# throws: the response path reads its Response Message Status byte at body
-# offset 0 after the framing layer has already emitted the SMBus prefix and the
-# MIC, so it shows that both survive an exception raised below them.
-#
-#   F5  a complete request on its own tag, so F6 has a transaction
-#   F6  its response, captured to the end of the NVMe-MI header: the body
-#       reports four bytes and carries none, so the status read throws
+#   F5  a complete request on its own tag
+#   F6  its response, captured to the end of the NVMe-MI header: the read of the
+#       status byte throws
 SMBUS_EXC_ME_RESP_EID = 0x32
 
 _SMBUS_EXC_RESP_THROW = _smbus_exc(_SMBUS_EXC_RESP, tag=4, is_request=False,
@@ -1002,27 +861,10 @@ packets_smbus_body_exception += [
     (_SMBUS_EXC_RESP_THROW[:17], len(_SMBUS_EXC_RESP_THROW)),
 ]
 
-# F7/F8  the complete-record witness.
-#
-# The SMBus layer does not claim a record whose declared packet the capture
-# cut, which is what F3, F4 and F6 above are.  This pair asks the same question
-# of a record with every octet present.
-#
-# The NVMe-MI bytes are lifted verbatim from the version-context section of
-# nvme-mi-transactions.pcapng (its F21/F22, F199/F200 there), the corpus's
-# existing fully-captured body-failure vector: a Read
-# NVMe-MI Data Structure request for DTYP 00h (NVM Subsystem Information, a
-# 32-byte structure) answered with a Success response carrying RDL 2 and two
-# bytes of Response Data.  The response's own declared structure is longer
-# than the message that frames it, so the MI body cannot finish decoding it --
-# a contradiction internal to the body, with nothing missing from the capture.
-#
-# The wrapper is complete, so the SMBus layer claims it, the prefix is
-# composed, the MIC is verified and published, and the body then fails: the
-# transport's evidence survives a body that cannot finish.  It fails *gracefully*, through
-# nvme-mi.mi.truncated, rather than by throwing: see the audit in the class
-# docstring for why no reachable decoder in this stack throws on a complete
-# message today.
+# F7/F8 a complete record whose body is short: a Read NVMe-MI Data Structure
+# request for DTYP 00h, a 32-byte structure, and a Success response with RDL 2
+# and two bytes (the bytes of nvme-mi-transactions.pcapng F199/F200). The body
+# raises nvme-mi.mi.truncated; the prefix and the MIC are still shown.
 SMBUS_EXC_ME_RDL_EID = 0x33
 
 _SMBUS_EXC_RDL_REQ = nvme_mi_message(NVME_MI_TYPE_MI, 0, False,
@@ -1056,10 +898,10 @@ def smbus_body_exception_section():
 # mctp-smbus.pcapng F34-F36 - header-only packets and header version 2
 # ---------------------------------------------------------------------------
 #
-# DSP0236 Table 1 carries the message type byte in a message's first packet
-# only, so a continuation packet may be the four-byte transport header alone.
-# DSP0237 Table 1 marks header versions other than 1 Reserved, which DSP0236
-# 8.7 treats as a packet drop condition rather than a malformed SMBus frame.
+# A continuation packet may be the four-byte transport header alone, as only
+# the first packet has the message type byte (DSP0236 Table 1). Header versions
+# other than 1 are Reserved (DSP0237 Table 1), and such a packet is dropped
+# (DSP0236 section 8.7).
 #   F34  start packet over SMBus, byte count 69, tag 3
 #   F35  end packet over SMBus, byte count 5 (header only)
 #   F36  header version 2 over SMBus, otherwise a valid single packet
@@ -1088,7 +930,7 @@ def smbus_empty_final_section():
     return data
 
 
-def build_smbus_reassembly_pcapng(output_path):
+def smbus_reassembly_section():
     """Cover bad-PEC retries, the SMBus inter-packet timeout, and message tags."""
     data = shb() + idb(DLT_LINUX_I2C, name='mctp-smbus-reassembly')
     start = bytes([0x7D]) + bytes([0xA1]) * 63
@@ -1151,9 +993,7 @@ def build_smbus_reassembly_pcapng(output_path):
 
     for timestamp_us, frame in frames:
         data += epb(frame, timestamp_us)
-    with open(output_path, 'wb') as f:
-        f.write(data)
-    print(f'Wrote {len(frames)} frames to {output_path}')
+    return data
 
 
 def main():
@@ -1181,10 +1021,8 @@ def main():
         data += i2c_packet(payload, ts_us=(i + 1) * 1_000_000)
 
     # Frame 10: snaplen-truncated — origlen=11 >= MCTP_SMBUS_MIN_LENGTH=9 but
-    # caplen=2 < 9.  Regression guard for the tvb_captured_length fix in
-    # mctp_smbus_frame_is_valid(): the heuristic must return false without
-    # throwing a BoundsError.  Uses the same I2C bytes as Frame 1 so the
-    # reported-length check alone would have proceeded to byte reads.
+    # Frame 1 with caplen=2 < 9: the heuristic must return false without
+    # throwing a BoundsError.
     data += i2c_packet_trunc(_VALID, caplen_data=2, ts_us=10 * 1_000_000)
 
     # Frames 11-15: same-tag/different-TO interleave, then a control command
@@ -1205,14 +1043,10 @@ def main():
         flags = 1 if i == len(tail) - 1 else 0
         data += i2c_packet(payload, flags=flags, ts_us=(11 + i) * 1_000_000)
 
-    # The ingress-scope sections, F20-F27 of mctp-smbus-ingress.pcapng.
-    # Section 1 models one capture source observing two controller buses. F20
-    # starts a message on bus 0; F21 has matching address, EID, tag, and
-    # sequence fields on bus 1, but must not finish it. DSP0236 §8.3 Table 2
-    # permits physical addresses to repeat between buses, so this is a normal
-    # multi-bus capture rather than a malformed exchange. Section 2 reuses
-    # interface 0 and bus 0; F22 must still not finish F20. F23/F24 are the
-    # in-section positive control.
+    # The ingress-scope sections, F20-F27 of smbus_ingress_sections(). F20
+    # starts a message on bus 0; F21 matches it but is on bus 1 (addresses may
+    # repeat between buses, DSP0236 section 8.3 Table 2), and F22 is in the
+    # next section, so neither finishes it. F23/F24 are the control.
     scope_data = shb() + idb(DLT_LINUX_I2C)
     scope_data += i2c_packet(_scope_fragment(0x8B, [0xAA]), bus=0,
                              ts_us=1_000_000)
@@ -1260,16 +1094,13 @@ def main():
     # malformed, unlike F10, which is only cut short by the snaplen.
     data += shb() + idb(DLT_LINUX_I2C) + i2c_packet(
         [0x40, 0x0F, 0x04, 0x81, 0x01, 0x20, 0x40], ts_us=1_000_000)
+    data += smbus_ingress_sections(scope_data) + smbus_reassembly_section()
     with open(out_path, 'wb') as f:
         f.write(data)
-    print(f'Wrote 37 frames to {out_path}')
+    print(f'Wrote 86 frames to {out_path}')
 
     captures_dir = os.path.join(repo_root, 'test', 'captures')
-    build_smbus_ingress_pcapng(os.path.join(captures_dir, 'mctp-smbus-ingress.pcapng'),
-                               scope_data)
     build_i2c_transport_edge_pcapng(os.path.join(captures_dir, 'i2c-transport-edge.pcapng'))
-    build_smbus_reassembly_pcapng(
-        os.path.join(captures_dir, 'mctp-smbus-reassembly.pcapng'))
 
 
 if __name__ == '__main__':

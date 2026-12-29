@@ -6,20 +6,19 @@
 """MCTP over SMBus/I2C (packet-mctp-smbus.c) and I2C (packet-i2c.c) tests.
 
 The captures come from tools/gen-mctp-smbus-test-capture.py, which holds the
-frame maps.
+frame maps.  group_mctp_smbus.py has the base tests.
 """
 
-import os
 import subprocess
-from typing import ClassVar
 
 import pytest
-from dissection_helpers import AFFECTED_BY, column
+from dissection_helpers import AFFECTED_BY, at, column, frame_in, frames_with, section
 
-pytestmark = pytest.mark.affected_by(*AFFECTED_BY)
+pytestmark = [pytest.mark.nvme_mctp, pytest.mark.deep, pytest.mark.affected_by(*AFFECTED_BY)]
 
 CAPTURE = 'mctp-smbus.pcapng'
-CAPTURES = (CAPTURE, 'mctp-smbus-ingress.pcapng', 'mctp-smbus-reassembly.pcapng')
+#: The four sections of smbus_ingress_sections().
+INGRESS = (38, 64)
 
 
 def frames(table, first, last):
@@ -27,17 +26,12 @@ def frames(table, first, last):
     return {n: row for n, row in table.items() if first <= n <= last}
 
 
-@pytest.mark.parametrize('capture', CAPTURES)
-def test_no_dissector_exceptions(tshark_fields, capture):
-    """Only F33's cut-short Table 25 list raises a tvb exception."""
-    assert tshark_fields(capture, '_ws.dissector_bug').strip() == ''
-    malformed = '33' if capture == CAPTURE else ''
-    assert tshark_fields(capture, '_ws.malformed.expert').strip() == malformed
-
-
-@pytest.mark.parametrize('capture', (*CAPTURES, 'i2c-transport-edge.pcapng'))
-def test_second_pass_matches_first(assert_pass_parity, capture):
-    assert_pass_parity(capture)
+def test_no_exceptions_and_passes_match(assert_pass_parity, fields_table):
+    t = fields_table('i2c-transport-edge.pcapng', ('_ws.malformed.expert', '_ws.dissector_bug'))
+    assert frames_with(t, '_ws.dissector_bug') == []
+    # Records shorter than their link type's header.
+    assert frames_with(t, '_ws.malformed.expert') == [5, 6]
+    assert_pass_parity('i2c-transport-edge.pcapng')
 
 
 class TestMctpSmbusTransport:
@@ -71,36 +65,6 @@ class TestMctpSmbusTransport:
             # The SMBus R/W# bit, not the capture metadata, gives the direction.
             (19, 'i2c.flags.rd == 1 && mctp.smbus.rw == 0 && mctp && mctpc'),
         ])
-
-    def test_tag_owner_and_message_tag_summary(self, dissect_pdml, cmd_tshark,
-                                              capture_file, test_env):
-        output = subprocess.check_output(
-            (cmd_tshark, '-r', capture_file(CAPTURE), '-Y',
-             'frame.number == 1', '-V'),
-            encoding='utf-8', env=test_env)
-        assert 'Flags SOM|EOM, seq 0, tag 0, TO 1' in output
-        pdml = dissect_pdml(CAPTURE)
-        tag = pdml.field(1, 'mctp.tag')
-        assert 'Tag Owner and Message Tag:' in tag['showname']
-
-    def test_detection_and_pec_census(self, fields_table):
-        """The heuristic claims only valid frames; only F16's PEC is bad,
-        while F9 is excluded from assembly for its trailing bytes."""
-        t = frames(fields_table(CAPTURE, self.FIELDS), 1, 19)
-        assert list(column(t, 'i2c')) == list(range(1, 20))
-        assert list(column(t, 'mctp.smbus')) == [1, 2, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 19]
-        # 1 is Good, 0 Bad (3, Not present, on the frames without a PEC).
-        assert {n: v for n, v in column(t, 'mctp.smbus.pec.status').items()
-                if v in ('0', '1')} == {2: '1', 7: '1', 9: '1', 16: '0'}
-        assert t[16]['mctp.smbus.pec'] == '0x9f'
-        assert list(column(t, 'mctp.smbus.pec_bad')) == [16]
-        assert list(column(t, 'mctp.physical_layer_drop')) == [9, 16]
-        assert '2 extra trailing bytes' in t[9]['_ws.expert.message']
-        assert t[1]['_ws.col.info'].startswith('[0x40->0x20]')
-        assert t[8]['_ws.col.info'].startswith('[0x20->0x40]')
-        assert t[15]['_ws.col.info'] == '[0x40->0x20] MCTP Get Routing Table Entries Request'
-        assert [t[n]['_ws.col.info'] for n in (9, 16)] == [
-            '[0x40->0x20] MCTP message dropped by physical-layer validation'] * 2
 
     def test_tag_owner_separates_concurrent_messages(self, fields_table):
         """DSP0236 Table 1: the tag is tracked per Tag Owner value, so F11-F14
@@ -157,64 +121,12 @@ class TestMctpSmbusTransport:
         else:
             assert all(not rows[frame][6] for frame in (3, 4, 10, 17, 18, 37))
 
-    def test_physical_address_summary(self, dissect_pdml):
-        packet = dissect_pdml('mctp-smbus-ingress.pcapng')[1]
-        node = packet.find(".//proto[@name='mctp.smbus']")
-        assert node.get('showname').endswith(
-            'Src: 0x10, Dst: 0x3a (7-bit physical addresses)')
-
-    # fields_table also reads the Protocol and Info columns.
-    NET_COLUMNS: ClassVar = {'gui.column.format': '"Protocol","%p","Info","%i","NS","%ns",'
-                                        '"ND","%nd","S","%s","D","%d"'}
-
-    def test_net_columns_show_slave_addresses(self, fields_table):
-        """DSP0237 Table 1: the Net columns hold 7-bit slave addresses in hex,
-        the Src/Dst columns the EIDs in decimal."""
-        t = fields_table(CAPTURE, ('_ws.col.def_net_src', '_ws.col.def_net_dst',
-                                   '_ws.col.def_src', '_ws.col.def_dst'),
-                         prefs=self.NET_COLUMNS)
-        assert (t[1]['_ws.col.def_net_src'], t[1]['_ws.col.def_net_dst']) == ('0x40', '0x20')
-        assert (t[1]['_ws.col.def_src'], t[1]['_ws.col.def_dst']) == ('64', '32')
-
-    def test_net_column_generated_filter(self, fields_table, field_registry,
-                                         tshark_fields, dirs):
-        """Apply as Filter on a Net column joins the address type's column
-        filter field and the column text as "<field> == <text>"
-        (ui/qt/packet_list.cpp); tshark cannot print that filter, so build it
-        the same way and check it selects the frames showing that text."""
-        # Mirrors mctp_smbus_addr_col_filter_str() in packet-mctp-smbus.c.
-        col_filter = {'src': 'mctp.smbus.src_addr', 'dst': 'mctp.smbus.dst_addr'}
-        source = os.path.join(dirs.tools_dir, '..', 'epan', 'dissectors',
-                              'packet-mctp-smbus.c')
-        if not os.path.exists(source):
-            pytest.skip('packet-mctp-smbus.c is not available')
-        with open(source, encoding='utf-8') as f:
-            text = f.read()
-        body = text[text.index('mctp_smbus_addr_col_filter_str('):]
-        body = body[:body.index('}')]
-        for abbrev in col_filter.values():
-            assert f'"{abbrev}"' in body
-            # Not a string field, so the filter is unquoted.
-            assert field_registry[abbrev][3] == 'FT_UINT8'
-
-        t = fields_table(CAPTURE, ('_ws.col.def_net_src', '_ws.col.def_net_dst'),
-                         prefs=self.NET_COLUMNS)
-        for side, col in (('src', '_ws.col.def_net_src'),
-                          ('dst', '_ws.col.def_net_dst')):
-            values = {row[col] for row in t.values() if row[col]}
-            assert values
-            for val in values:
-                flt = f'{col_filter[side]} == {val}'
-                got = {int(n) for n in tshark_fields(CAPTURE, flt).split()}
-                want = {n for n, row in t.items() if row[col] == val}
-                assert got == want, flt
-
 
 class TestMctpSmbusIngressScope:
     """The reassembly scope keeps the I2C bus, pcapng section and interface apart."""
 
     def test_scope_isolates_assemblies(self, assert_frames_match):
-        assert_frames_match('mctp-smbus-ingress.pcapng', [
+        assert_frames_match(CAPTURE, at(INGRESS, [
             (21, 'mctp.assembly.orphan && !mctp.reassembled.length && !mctp.msg.type'),
             (22, 'mctp.assembly.orphan && !mctp.reassembled.length && !mctp.msg.type'),
             (23, 'mctp.flags.som == 1 && !mctp.assembly.restarted'),
@@ -226,20 +138,20 @@ class TestMctpSmbusIngressScope:
             (27, ('frame.interface_id == 0 && !mctp.assembly.orphan'
                   ' && mctp.reassembled.length == 3 && mctp.reassembled.data == 0a:a6:c8'
                   ' && mctp.fragment == 25 && mctp.fragment == 27')),
-        ])
+        ], ('mctp.fragment',)))
 
 
 class TestMctpSmbusIngress:
     """SMBus heuristic, PEC status and declared-packet truncation (DSP0237 6.3)."""
 
-    FILE = 'mctp-smbus-ingress.pcapng'
+    FILE = CAPTURE
     DECODE_AS = ('-d', 'i2c.message,mctp.smbus')
     FIELDS = ('mctp.smbus', 'mctp', 'nvme-mi', 'mctp.smbus.pec.status',
               'mctp.reassembled.length', 'data.data',
               '_ws.col.protocol', '_ws.col.info')
 
     def test_claims_and_pec_status(self, fields_table, assert_frames_match):
-        t = frames(fields_table(self.FILE, self.FIELDS), 1, 19)
+        t = frames(section(fields_table(self.FILE, self.FIELDS), INGRESS), 1, 19)
         claimed = [1, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13, 17, 18, 19]
         assert list(column(t, 'mctp.smbus')) == claimed
         assert list(column(t, 'mctp')) == claimed
@@ -251,118 +163,34 @@ class TestMctpSmbusIngress:
         no_pec = ('mctp.smbus && !mctp.smbus.pec && mctp.smbus.pec.status == 3'
                   ' && !mctp.smbus.malformed && !mctp.smbus.length_mismatch'
                   ' && !mctp.smbus.pec_bad')
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(INGRESS, [
             (7, no_pec), (8, no_pec),
             (9, 'mctp.smbus.pec.status == 2 && !mctp.smbus.pec && nvme-mi.mi.opcode == 0x01'),
             # The SMBus address/R/W# octet, not capture metadata, gives the direction.
             (12, 'i2c.flags.rd == 1 && mctp.smbus.rw == 0 && mctp && nvme-mi'),
             (13, 'mctp.smbus.byte_count == 25 && mctp && nvme-mi'),
             (14, 'i2c.addr == 0x3a && !mctp'),
-        ])
+        ]))
 
     def test_decode_as_reports_what_the_heuristic_declines(self, cmd_tshark, capture_file,
                                                            test_env):
         """Forced onto F6 and F11, the binding renders the wrapper and hands
         the captured bytes to MCTP; the capture cut is left to the layers
         above.  F11's trailing octets are still reported."""
+        cut, trailing = frame_in(INGRESS, 6), frame_in(INGRESS, 11)
         out = subprocess.check_output(
             (cmd_tshark, '-r', capture_file(self.FILE)) + self.DECODE_AS + (
-                '-Y', 'frame.number in {6, 11}', '-Tfields', '-E', 'separator=|',
+                '-Y', f'frame.number in {{{cut}, {trailing}}}', '-Tfields', '-E', 'separator=|',
                 '-e', 'frame.number', '-e', 'mctp.smbus.byte_count',
                 '-e', 'mctp.smbus.pec.status',
                 '-e', 'mctp.smbus.length_mismatch', '-e', 'mctp.smbus.pec',
                 '-e', 'mctp', '-e', '_ws.expert.message'),
             encoding='utf-8', env=test_env)
         rows = {int(r.split('|')[0]): r.split('|')[1:] for r in out.strip().splitlines()}
-        assert rows[6][:4] == ['20', '3', '', ''] and rows[6][4]
-        assert rows[11][:4] == ['25', '2', '1', ''] and rows[11][4]
+        assert rows[cut][:4] == ['20', '3', '', ''] and rows[cut][4]
+        assert rows[trailing][:4] == ['25', '2', '1', ''] and rows[trailing][4]
         for text in ('frame length is 31', '2 extra trailing bytes'):
-            assert text in rows[11][5], text
-
-    def test_address_zero_names_depend_on_direction(self, dissect_pdml):
-        pdml = dissect_pdml(self.FILE)
-        assert pdml.field(15, 'i2c.addr')['showname'].endswith('0x00 (General Call)')
-        assert pdml.field(16, 'i2c.addr')['showname'].endswith('0x00 (START byte)')
-
-
-class TestMctpSmbusReassembly:
-    FILE = 'mctp-smbus-reassembly.pcapng'
-    FIELDS = ('mctp.smbus.pec_bad', 'mctp.physical_layer_drop',
-              'mctp.assembly.restarted', 'mctp.assembly.seq_gap',
-              'mctp.assembly.timeout',
-              'mctp.reassembled.length', 'mctp.reassembled.data',
-              'mctp.msg.type', 'mctpc', '_ws.expert.message')
-
-    def test_bad_pec_does_not_mutate_reassembly(self, fields_table):
-        t = fields_table(self.FILE, self.FIELDS)
-        assert list(column(t, 'mctp.smbus.pec_bad')) == [2, 5, 9]
-        assert list(column(t, 'mctp.physical_layer_drop')) == [2, 5, 9]
-        assert t[4]['mctp.reassembled.length'] == '132'
-        assert not t[6]['mctp.assembly.restarted']
-        assert t[7]['mctp.reassembled.length'] == '68'
-        assert t[9]['mctp.msg.type'] and not t[9]['mctpc']
-        assert not t[9]['mctp.reassembled.length']
-        assert t[10]['mctp.reassembled.length'] == '68'
-        assert not t[16]['mctp.physical_layer_drop']
-        assert t[17]['mctp.reassembled.length'] == '68'
-
-    def test_bad_pec_preference_can_restore_legacy_assembly(self, fields_table):
-        t = fields_table(self.FILE, self.FIELDS,
-                         prefs={'mctp.smbus.drop_bad_pec': 'FALSE'})
-        assert not column(t, 'mctp.physical_layer_drop')
-        assert list(column(t, 'mctp.assembly.seq_gap')) == [3, 10]
-        assert not t[4]['mctp.reassembled.length']
-        assert t[6]['mctp.assembly.restarted']
-        assert t[9]['mctp.assembly.restarted']
-        assert t[7]['mctp.reassembled.length'] == '68'
-
-    def test_timeout_diagnosis_and_optional_drop(self, fields_table):
-        """Only capture timestamps are available, so the gap is reduced by
-        the larger packet's worst-case bus time, 250 us per byte (DSP0237
-        Table 8 PT1a/PT1b), before it is compared with DSP0237 Table 9's
-        MT3a: F12's 119 ms gap leaves about 100.75 ms, F19's 118.25 ms
-        exactly 100 ms, F21's 160 ms after a 254-byte packet about 95.25 ms
-        and F22's 170 ms about 105.25 ms."""
-        t = fields_table(self.FILE, self.FIELDS)
-        assert sorted(t) == list(range(1, 23))
-        assert list(column(t, 'mctp.assembly.timeout')) == [12, 14, 22]
-        assert t[12]['mctp.reassembled.length'] == '68'
-        assert ('Capture-timestamp gap of 119 ms (about 101 ms after an estimated'
-                ' 19 ms of worst-case DSP0237 PT1a/PT1b bus time) exceeds the 100 ms'
-                ' inter-packet limit (DSP0237 MT3a') in t[12]['_ws.expert.message']
-        assert 'gap of 170 ms (about 106 ms after an estimated 65 ms' in \
-            t[22]['_ws.expert.message']
-        assert not t[21]['mctp.assembly.timeout']
-        assert t[22]['mctp.reassembled.length'] == '504'
-        assert t[14]['mctp.assembly.timeout']
-        assert not t[14]['mctp.assembly.restarted']
-        # DSP0236 8.9: the SOM's timeout belongs to the abandoned assembly.
-        assert (
-            'Previous message assembly on this terminus timed out and was dropped'
-            ' (DSP0236 8.9): gap of 200 ms since frame 13, about 182 ms after an'
-            ' estimated 19 ms of bus time, exceeds the 100 ms limit (DSP0237'
-            ' MT3a)'
-        ) in t[14]['_ws.expert.message']
-        assert 'Previous message assembly' not in t[12]['_ws.expert.message']
-        assert t[15]['mctp.reassembled.length'] == '68'
-        two = fields_table(self.FILE, self.FIELDS, two_pass=True)
-        assert two[14]['_ws.expert.message'] == t[14]['_ws.expert.message']
-        assert not t[19]['mctp.assembly.timeout']
-        assert t[19]['mctp.reassembled.length'] == '68'
-
-        dropped = fields_table(
-            self.FILE, self.FIELDS,
-            prefs={'mctp.drop_timed_out_assembly': 'TRUE'})
-        assert dropped[12]['mctp.assembly.timeout']
-        assert not dropped[12]['mctp.reassembled.length']
-        assert dropped[14]['mctp.assembly.timeout']
-        assert not dropped[14]['mctp.assembly.restarted']
-        assert dropped[15]['mctp.reassembled.length'] == '68'
-        assert not dropped[19]['mctp.assembly.timeout']
-        assert dropped[19]['mctp.reassembled.length'] == '68'
-        assert list(column(dropped, 'mctp.assembly.timeout')) == [12, 14, 22]
-        assert not dropped[21]['mctp.assembly.timeout']
-        assert not dropped[22]['mctp.reassembled.length']
+            assert text in rows[trailing][5], text
 
 
 class TestMctpSmbusBodyException:
@@ -450,11 +278,11 @@ class TestMctpSmbusHeaderOnlyAndVersion:
 
     FILE = CAPTURE
 
-    def test_header_only_end_packet_over_smbus(self, tshark_fields, assert_frames_match):
+    def test_header_only_end_packet_over_smbus(self, fields_table, assert_frames_match):
         """DSP0237 byte count 5 is the source address plus the transport
         header; the heuristic declines F36's non-1 header version."""
-        assert tshark_fields(self.FILE, 'frame.number >= 34 && mctp.smbus').split() == [
-            '34', '35']
+        smbus = frames_with(fields_table(self.FILE, ('mctp.smbus',)), 'mctp.smbus')
+        assert [n for n in smbus if 34 <= n <= 36] == [34, 35]
         assert_frames_match(self.FILE, [
             (35, ('mctp.smbus.byte_count == 5 && mctp.smbus.pec.status == 1'
                  ' && !mctp.smbus.malformed && !mctp.too_short'

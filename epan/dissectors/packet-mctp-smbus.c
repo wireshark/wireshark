@@ -143,12 +143,7 @@ mctp_smbus_frame_is_valid(tvbuff_t *tvb, packet_info *pinfo _U_)
 {
     uint8_t  byte_count;
 
-    /*
-     * Gate on the *captured* length, not just the reported length: a
-     * snaplen-truncated frame can report a large length while only a few
-     * bytes were actually captured, in which case the tvb_get_uint8() reads
-     * below would throw a bounds exception out of the heuristic.
-     */
+    /* A snaplen cut must not make the reads below throw. */
     if (tvb_captured_length(tvb) < MCTP_SMBUS_MIN_LENGTH)
         return false;
     /* R/W# must be 0: MCTP uses Block Write only (DSP0237 Table 1).  The
@@ -199,15 +194,9 @@ dissect_mctp_smbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     len = tvb_reported_length(tvb);
     captured = tvb_captured_length(tvb);
 
-    /*
-     * Gate on captured length too: when invoked directly via "Decode As" a
-     * snaplen-truncated frame can report a large length while only a few bytes
-     * were captured, and the fixed-header reads below would otherwise throw a
-     * bounds exception mid-dissection.  The heuristic path applies the same
-     * guard in mctp_smbus_frame_is_valid().  A frame that is itself shorter
-     * than the minimum is malformed (DSP0237 6.3 Table 1: byte count >= 5);
-     * only "Decode As" reaches here with one.
-     */
+    /* "Decode As" gets here without the heuristic's checks.  A frame that the
+     * snaplen cut is declined; one that is itself shorter than the minimum is
+     * malformed (DSP0237 6.3 Table 1: byte count >= 5). */
     if (captured < MCTP_SMBUS_MIN_LENGTH && len >= MCTP_SMBUS_MIN_LENGTH)
         return 0;
 
@@ -331,12 +320,7 @@ dissect_mctp_smbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     col_prepend_fence_fstr(pinfo->cinfo, COL_INFO, "[0x%02x->0x%02x] ",
                            src_addr, dst_addr);
 
-    /*
-     * Hand the MCTP base header + payload to the MCTP dissector.
-     * MCTP data starts at offset 4 (first byte after source slave address).
-     * Length is byte_count - 1 (byte_count counts src_addr + MCTP data;
-     * subtract 1 to exclude the src_addr byte already parsed above).
-     */
+    /* byte_count includes the source address octet at offset 3. */
     next_tvb = tvb_new_subset_length(tvb, 4, byte_count - 1);
     if (mctp_handle) {
         message_data = i2c_message_data_get(pinfo);
@@ -347,11 +331,7 @@ dissect_mctp_smbus(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             .drop_from_assembly = drop_from_assembly,
         };
 
-        /*
-         * Set the protocol column to "SMBus/I2C / " with a fence only when the
-         * MCTP subdissector will run and append its own protocol name after
-         * it; otherwise the trailing separator would be left dangling.
-         */
+        /* The MCTP dissector appends its own name after the separator. */
         col_set_str(pinfo->cinfo, COL_PROTOCOL, "SMBus/I2C / ");
         col_set_fence(pinfo->cinfo, COL_PROTOCOL);
         call_dissector_with_data(mctp_handle, next_tvb, pinfo, tree,

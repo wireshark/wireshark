@@ -76,6 +76,7 @@ void nvme_mi_dissect_truncated(tvbuff_t *tvb, packet_info *pinfo,
                                expert_field *ei, int hf_data, int off);
 
 struct nvme_mi_endpoint;
+struct nvme_mi_cp_target;
 
 /* Per-transaction state shared by a request and its responses; file scope. */
 struct nvme_mi_transaction {
@@ -94,7 +95,11 @@ struct nvme_mi_transaction {
     uint8_t   req_csi;          /* the request's Command Slot Identifier */
     bool      req_meb;          /* routing is selected by the request */
     uint8_t   replay_rro;  /* Fig 46: packet offset, not a byte offset */
+    unsigned  replay_packets_max; /* Replay: the named response's packets, at most; 0 unknown */
     struct nvme_mi_transaction *cp_superseded; /* unanswered CP this one displaced */
+    struct nvme_mi_cp_target *cp_target; /* Abort/Replay: the slot as it found it */
+    const struct nvme_mi_replay *ended_replay; /* due on this command's tag and slot when sent */
+    bool      resp_mic_bad;     /* a response with a bad MIC was seen */
     bool      reset_nvm_subsystem; /* an MI Reset owed no response (section 5.9) */
     void     *body_ctx;         /* the body dissector's request context, or NULL */
 };
@@ -107,6 +112,10 @@ void nvme_mi_meb_commands_observe(struct nvme_mi_endpoint *ep, packet_info *pinf
                                  uint8_t port, const uint8_t commands[32]);
 bool nvme_mi_meb_routes(const struct nvme_mi_endpoint *ep, uint32_t frame,
                          unsigned opcode);
+/* The MEBS last observed for the endpoint's port by 'frame' (0h: no
+ * Management Endpoint Buffer); false with none observed. */
+bool nvme_mi_mebs_known(const struct nvme_mi_endpoint *ep, uint32_t frame,
+                        uint32_t *size);
 
 /* The "nvme-mi.type" table's 'data'.  External callers may pass NULL, so
  * sub-dissectors must reject it; trans is NULL with no request seen. */
@@ -114,7 +123,7 @@ struct nvme_mi_dissect_ctx {
     bool                        resp;
     bool                        integrity_ok; /* MIC present and good */
     bool                        admitted;
-    bool                        replay;       /* no state effects; nonzero RRO: raw only */
+    bool                        replay;       /* no state effects, but see replay_response; nonzero RRO: raw only */
     bool                        replay_response; /* the replay is the command's response of record */
     bool                        meb;
     struct nvme_mi_transaction *trans;

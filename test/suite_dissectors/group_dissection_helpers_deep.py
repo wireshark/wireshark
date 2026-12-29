@@ -10,6 +10,8 @@ import subprocess
 import dissection_helpers as helpers
 import pytest
 
+pytestmark = [pytest.mark.nvme_mctp, pytest.mark.deep]
+
 CAPTURE = 'dhcp.pcap'   # Four DHCP frames.
 SPAN = (101, 110)
 

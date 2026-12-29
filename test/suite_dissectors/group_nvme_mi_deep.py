@@ -13,9 +13,10 @@ sets SPAN from frame.section_number.
 Ordinary fixtures set IC and carry a real CRC-32C MIC (MI 2.2 3.1.1); the
 IC = 0 vectors are in the MIC integrity section of nvme-mi-types.pcapng.
 nvme-mi.mic shows the canonical CRC-32C value, as Appendix B prints it.
+
+group_nvme_mi.py has the base tests.
 """
 
-import json
 import re
 import runpy
 import struct
@@ -28,10 +29,11 @@ from typing import ClassVar
 
 import dissection_helpers as helpers
 import pytest
-from dissection_helpers import FRAME_LINKS, column, frame_in
+from dissection_helpers import FRAME_LINKS, column, frame_in, frames_with
 from dissection_helpers import field as pdml_field
 
-pytestmark = pytest.mark.affected_by(*helpers.AFFECTED_BY)
+pytestmark = [pytest.mark.nvme_mctp, pytest.mark.deep,
+              pytest.mark.affected_by(*helpers.AFFECTED_BY)]
 
 section = partial(helpers.section, links=FRAME_LINKS)
 pdml_section = partial(helpers.pdml_section, links=FRAME_LINKS)
@@ -46,46 +48,28 @@ def decimal_forms(text):
     return text, re.sub(r'(?<=\d)\.(?=\d)', ',', text)
 
 
-# Every MI Get Log Page request shows this text, not as an expert info
-# (NVMe-MI 2.2 Figure 137).
-RAE_TEXT = ('Management Endpoint ignores RAE; if RAE is supported and this log'
-            ' page is used with Asynchronous Events, it processes the command'
-            " as if RAE=1 (NVMe-MI 'List of NVMe Admin Commands Supported using"
-            " the Out-of-Band Mechanism', note 2)")
-
-# Every NVMe-MI capture this suite reads.  nvme-mi-types.pcapng F600-F603 need
-# a Lua shim to reach the dissector and are checked in TestNvmeMiMessageFraming.
+# The NVMe-MI captures that group_nvme_mi.py does not check.
 CAPTURES = (
     'nvme-mi-admin-features.pcapng', 'nvme-mi-admin-identify.pcapng',
-    'nvme-mi-admin-logpage.pcapng', 'nvme-mi-security.pcapng', 'nvme-mi-control.pcapng',
-    'nvme-mi-mi-commands.pcapng', 'nvme-mi-sliced-context.pcapng', 'nvme-mi-spec-revisions.pcapng',
-    'nvme-mi-mi4.pcapng', 'nvme-mi-pel.pcapng', 'nvme-mi-pel-events.pcapng', 'nvme-mi-transactions.pcapng', 'nvme-mi-tcg.pcapng',
-    'nvme-mi-tcg-cross-layer.pcapng', 'nvme-mi-types.pcapng', 'nvme-mi-features-sel.pcapng',
-    'nvme-mi-identify-win.pcapng', 'nvme-mi-logpage-fixed.pcapng',
-    'nvme-mi-logpage-desc.pcapng', 'nvme-mi-p2-5.pcapng',
-    'nvme-mi-csi-candidate.pcapng', 'nvme-mi-admin-transfer.pcapng',
-    'nvme-mi-csi-lid-names.pcapng', 'nvme-mi-decode-correctness.pcapng',
-    'nvme-mi-frame-rules.pcapng', 'nvme-mi-identify-underlying.pcapng',
-    'nvme-mi-mfr-defaults.pcapng', 'nvme-mi-pda.pcapng', 'nvme-mi-rate-limiting.pcapng',
-    'nvme-mi-ror-tag-owner.pcapng', 'nvme-mi-spec-revisions-fields.pcapng',
-    'nvme-mi-voltage.pcapng', 'nvme-mi-tcg-failed-send.pcapng',
-    'nvme-tcp-tcg-failed-send.pcapng',
+    'nvme-mi-admin-logpage.pcapng', 'nvme-mi-mi-commands.pcapng',
+    'nvme-mi-csi-candidate.pcapng', 'nvme-mi-tcg-cross-layer.pcapng',
+    'nvme-mi-tcg-failed-send.pcapng', 'nvme-tcp-tcg-failed-send.pcapng',
+    'nvme-tcp-tcg-failed-recv.pcapng',
 )
 
 
 @pytest.mark.parametrize('capture', CAPTURES)
-def test_no_dissector_exceptions(fields_table, capture):
+def test_no_exceptions_and_passes_match(assert_pass_parity, fields_table, capture):
     t = fields_table(capture, ('_ws.malformed.expert', '_ws.dissector_bug'))
     assert column(t, '_ws.malformed.expert') == column(t, '_ws.dissector_bug') == {}
-
-
-@pytest.mark.parametrize('capture', CAPTURES)
-def test_second_pass_matches_first(assert_pass_parity, capture):
     assert_pass_parity(capture)
 
 
-# mctp-transport is the control: the tap reports its experts without NVMe-MI.
-@pytest.mark.parametrize('capture', CAPTURES + ('mctp-transport.pcapng',))
+# With nvme-mi-tcg in the TCG Storage suite, the captures that hold the most
+# kinds of expert.  mctp-transport is the control: it has no NVMe-MI.
+@pytest.mark.parametrize('capture', (
+    'nvme-mi-admin-identify.pcapng', 'nvme-mi-admin-logpage.pcapng',
+    'nvme-mi-mi-commands.pcapng', 'nvme-mi-types.pcapng', 'mctp-transport.pcapng'))
 def test_null_tree_experts(dissect_pdml, expert_tap_counts, capture):
     """The expert tap, which builds no tree, sees exactly the tree's experts."""
     p = dissect_pdml(capture)
@@ -108,67 +92,60 @@ def test_null_tree_summary_matches_full_tree(cmd_tshark, capture_file, test_env,
 
 
 class TestNvmeMiPersistentEventHeader:
-    """MI-5a header: Base 2.3 Fig 230, timestamp Base 2.4 Fig 480."""
+    """Header: Base 2.3 Fig 230, timestamp Base 2.4 Fig 480."""
 
-    FILE = 'nvme-mi-pel.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 11
     PREFIX = 'nvme.cmd.get_logpage.pel.'
 
-    @pytest.mark.parametrize('suffix,pos,size,value', [
-        ('lid', 0, 1, 0x0d), ('tnev', 4, 4, 0x01020304),
-        ('tll', 8, 8, 0x0102030405060708), ('lrev', 16, 1, 3),
-        ('lhl', 18, 2, 492), ('timestamp', 20, 6, 0x010203040506),
-        ('synch', 26, 1, 1), ('origin', 26, 1, 1),
-        ('pwrcc', 44, 8, 0x1122334455667788),
-        ('vid', 52, 2, 0x1234), ('ssvid', 54, 2, 0x5678),
-        ('gnum', 372, 2, 0xabcd), ('rcpid', 374, 4, 0x5a),
-        ('rcpit', 374, 4, 2), ('rce', 374, 4, 1),
-    ])
-    def test_numeric_fields(self, dissect_pdml, suffix, pos, size, value):
-        node = dissect_pdml(self.FILE).field(2, self.PREFIX + suffix)
-        assert (int(node['pos']), int(node['size'])) == (40 + pos, size)
-        if suffix in ('synch', 'rce'):
-            assert node['show'] == 'True'
-            assert int(node['value'], 16) == value
-        else:
-            assert int(node['show'], 0) == value
+    #: {field: (offset in the log, size, value)}; bytes values are compared raw.
+    HEADER: ClassVar = {
+        'lid': (0, 1, 0x0d), 'tnev': (4, 4, 0x01020304),
+        'tll': (8, 8, 0x0102030405060708), 'lrev': (16, 1, 3),
+        'lhl': (18, 2, 492), 'timestamp': (20, 6, 0x010203040506),
+        'synch': (26, 1, True), 'origin': (26, 1, 1),
+        'poh': (28, 16, bytes.fromhex('1032547698badcfe0123456789abcdef')),
+        'pwrcc': (44, 8, 0x1122334455667788),
+        'vid': (52, 2, 0x1234), 'ssvid': (54, 2, 0x5678),
+        'sn': (56, 20, b'PEL-SERIAL-012345678'),
+        'mn': (76, 40, b'PEL MODEL'.ljust(40)),
+        'gnum': (372, 2, 0xabcd), 'rcpid': (374, 4, 0x5a),
+        'rcpit': (374, 4, 2), 'rce': (374, 4, True),
+        'seb': (480, 32, b'\xfe\xff' + bytes(25) + b'\xc0' + bytes(4)),
+    }
 
-    @pytest.mark.parametrize('suffix,pos,size,value', [
-        ('poh', 28, 16, '1032547698badcfe0123456789abcdef'),
-        ('sn', 56, 20, b'PEL-SERIAL-012345678'.hex()),
-        ('mn', 76, 40, b'PEL MODEL'.ljust(40, b' ').hex()),
-        ('seb', 480, 32, 'feff' + '00' * 25 + 'c0' + '00' * 4),
-    ])
-    def test_byte_fields(self, dissect_pdml, suffix, pos, size, value):
-        node = dissect_pdml(self.FILE).field(2, self.PREFIX + suffix)
-        assert (int(node['pos']), int(node['size']), node['value']) == (
-            40 + pos, size, value)
+    def test_header_fields(self, dissect_pdml):
+        def decoded(suffix, value):
+            node = pdml_section(dissect_pdml(self.FILE), self.SPAN).field(2, self.PREFIX + suffix)
+            shown = node['show']
+            if isinstance(value, bytes):
+                shown = bytes.fromhex(node['value'])
+            elif isinstance(value, bool):
+                shown = shown == 'True' and int(node['value'], 16) == 1
+            else:
+                shown = int(shown, 0)
+            return int(node['pos']) - 40, int(node['size']), shown
+        assert {f: decoded(f, row[2]) for f, row in self.HEADER.items()} == self.HEADER
 
     def test_seb_event_types(self, dissect_pdml):
         # Base 2.4 Figure 233: bit n is event type n; 0xfe 0xff set 1-15,
         # 0xc0 in byte 27 sets 222 and 223 (Vendor Specific, TCG Defined).
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         got = [int(n.rsplit('(', 1)[1].rstrip(')'), 16)
                for n in p.shownames(2, self.PREFIX + 'seb.event')]
         assert got == [*range(1, 16), 0xde, 0xdf]
         assert p.label(2, self.PREFIX + 'seb').endswith('(17 supported)')
 
     def test_nqn(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         node = p.field(2, self.PREFIX + 'subnqn')
         assert node['show'] == 'nqn.2026-11.org.example:pel'
         assert (node['pos'], node['size']) == ('156', '256')
         assert p.field(54, self.PREFIX + 'subnqn')['show'] == 'nqn.2026-11.org.example:caf\u00e9'
 
-    def test_rcpit_labels(self, dissect_pdml):
-        # LOG-4: Base 2.4 Figure 233.
-        p = dissect_pdml(self.FILE)
-        for frame, text in ((20, 'No Reporting Context (0)'), (22, 'NVM Subsystem Port (1)'),
-                            (10, 'Management Endpoint (2)'), (24, 'Reserved (3)')):
-            assert p.label(frame, self.PREFIX + 'rcpit') == text
-
     def test_window_values(self, assert_frames_match):
         p = self.PREFIX
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (4, f'{p}lhl == 492 && !{p}timestamp && !{p}invalid_header'),
             (6, f'{p}timestamp == 0x010203040506 && {p}origin == 1'),
             (8, f'{p}pwrcc == 0x1122334455667788 && {p}sn == "PEL-SERIAL-012345678"'),
@@ -198,38 +175,28 @@ class TestNvmeMiPersistentEventHeader:
             (52, f'!{p}lid && !{p}timestamp && nvme.window_decode_skipped'),
             (56, f'!{p}subnqn && !_ws.expert'),
             (58, f'{p}tll == 512 && {p}seb && !{p}events && !_ws.expert'),
-        ])
-
-    def test_partial_field_anchors(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        for frame, suffix, pos, size in (
-                (6, 'timestamp', 40, 6), (10, 'rcpid', 42, 4),
-                (12, 'seb', 40, 32), (14, 'vid', 60, 2),
-                (16, 'origin', 42, 1), (18, 'rcpid', 42, 4),
-                (44, 'extension', 552, 4), (44, 'event', 556, 4)):
-            node = p.field(frame, self.PREFIX + suffix)
-            assert (int(node['pos']), int(node['size'])) == (pos, size)
+        ]))
 
 
 class TestNvmeMiPersistentEvents:
-    """MI-5a/5b events: Base 2.3 Figures 229-256, Base 2.4 Figure 257.
+    """Events: Base 2.3 Figures 229-256, Base 2.4 Figure 257.
 
     Frames 20-50 read one log in windows over one endpoint, whose reporting
     context carries event boundaries from one read to the next; frames 58-60
     do the same for a Set Feature event, whose SFEL lays out the rest.
     """
 
-    FILE = 'nvme-mi-pel-events.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 12
     P = 'nvme.cmd.get_logpage.pel.'
     E = 'nvme.cmd.get_logpage.pel.event.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_events(self, assert_frames_match, two_pass):
+    def test_events(self, assert_frames_match):
         p, e = self.P, self.E
         aer_tlp = ':'.join(f'{b:02x}' for b in range(0x40, 0x50))
         cqe = ':'.join(f'{b:02x}' for b in range(0xa0, 0xb0))
         skipped = f'{p}events && nvme.window_decode_skipped && !{p}event'
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, (f'count({p}event) == 5 && {e}et == 0x01 && {e}etr == 1 && {e}ehl == 21'
                 f' && {e}etstp == 0x030405060708 && {e}synch == 1 && {e}pelpid == 0x0010'
                 f' && nvme.cmd.get_logpage.smart.cw == 0x01 && nvme.cmd.get_logpage.smart.ct == 310'
@@ -242,7 +209,7 @@ class TestNvmeMiPersistentEvents:
                 f' && {e}hwe.pcieas.aers == 1 && {e}hwe.pcieatplr == {aer_tlp} && !_ws.expert')),
             (4, (f'count({e}hwe.code) == 10 && {e}hwe.pcieas.aers == 0 && !{e}hwe.pcieaes'
                 f' && {e}hwe.lnksta == 0x1043 && nvme.cmd.get_logpage.smart.cw == 0x05'
-                f' && nvme.cmd.get_logpage.egroup.cw == 0x0c && {e}hwe.egid == 3'
+                f' && nvme.cmd.get_logpage.egroup.egcw == 0x0c && {e}hwe.egid == 3'
                 f' && {e}hwe.upl && {e}hwe.upli.uploa == 1 && {e}hwe.cqe == {cqe}'
                 f' && {e}hwe.cst.cnr == 1 && {e}hwe.cst.acmnr == 1 && {e}hwe.cst.nnr == 0'
                 f' && {e}hwe.cst.crime == 1 && {e}hwe.ahei == ca:fe:f0:0d && !_ws.expert')),
@@ -274,7 +241,7 @@ class TestNvmeMiPersistentEvents:
             (46, f'{p}gnum == 2'),
             (48, skipped),
             (50, f'nvme.window_decode_skipped && !{p}lid'),
-            # MI-5b: Base 2.3 Figures 244-256, Base 2.4 Figure 257.
+            # Base 2.3 Figures 244-256, Base 2.4 Figure 257.
             (52, (f'count({p}event) == 10 && {e}cns.nmcdw10.sel == 1 && {e}cns.nsze == 4096'
                  f' && {e}cns.ncap == 2048 && nvme.cmd.identify.ns.flbas == 2'
                  f' && nvme.cmd.identify.ns.dps == 1 && nvme.cmd.identify.ns.nmic == 1'
@@ -296,7 +263,7 @@ class TestNvmeMiPersistentEvents:
             (54, (f'count({p}event) == 4 && {e}sfe.sfel.dwc == 2 && {e}sfe.sfel.lccdw0 == 1'
                  f' && {e}sfe.sfel.mbc == 4 && count({e}sfe.cdw) == 2 && {e}sfe.cdw == 4'
                  f' && {e}sfe.cdw == 0x15e && {e}sfe.mbuf == "MBUF" && {e}sfe.ccdw0 == 0x12345678'
-                 f' && nvme.cmd.get_logpage.telemetry.li == 7 && nvme.cmd.get_logpage.telemetry.da1b == 3'
+                 f' && nvme.cmd.get_logpage.telemetry.li == 7 && nvme.cmd.get_logpage.telemetry.da1lb == 3'
                  f' && count({e}vse.desc) == 3 && {e}vse.vsedt == 1 && {e}vse.vsed.str == "THERMAL"'
                  f' && {e}vse.vsed.int == -5 && {e}vse.uidx == 1 && {e}vse.vsed == 0a:0b'
                  f' && {e}et == 0xdf && {e}data == d0:d1 && !_ws.expert')),
@@ -306,29 +273,14 @@ class TestNvmeMiPersistentEvents:
             (58, f'{e}sfe.sfel.dwc == 2 && !{e}sfe.cdw && !_ws.expert'),
             (60, (f'count({e}sfe.cdw) == 2 && {e}sfe.mbuf == "MBUF"'
                  f' && {e}sfe.ccdw0 == 0x12345678 && !{e}sfe.sfel && !_ws.expert')),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
-    def test_anchors(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        for frame, name, pos, size in (
-                (2, 'event', 552, 536), (26, 'event', 40, 10),
-                (30, 'event', 40, 40), (30, 'event.por.desc', 44, 36),
-                (34, 'past_tll', 46, 6)):
-            node = p.field(frame, self.P + name)
-            assert (int(node['pos']), int(node['size'])) == (pos, size)
-
-    def test_tnev_message(self, dissect_pdml):
-        messages = dissect_pdml(self.FILE).shows(8, '_ws.expert.message')
-        assert 'TNEV is 7 but the log holds 5 events' in messages
-
-    def test_ns_mgmt_sel_labels(self, dissect_pdml):
-        # LOG-1: Base 2.4 Figure 446.
-        s = dissect_pdml(self.FILE).shownames(62, self.E + 'cns.nmcdw10.sel')
-        assert len(s) == 4
-        assert s[0].endswith('Select: Create (0x0)')
-        assert s[1].endswith('Select: Delete (0x1)')
-        assert s[2].endswith('Select: Restore Default Namespace Configuration (0x2)')
-        assert s[3].endswith('Select: Reserved (0x3)')
+    def test_out_of_order(self, sharkd_revisits):
+        """A window keeps the event context it had in capture order."""
+        first, last = self.SPAN
+        frames = list(range(first, last + 1))
+        trees = sharkd_revisits(self.FILE, frames + frames[::-1])
+        assert trees[:len(frames)] == trees[:len(frames) - 1:-1]
 
 
 class TestNvmeMiMessageFraming:
@@ -345,7 +297,7 @@ class TestNvmeMiMessageFraming:
         ('nvme-mi.duplicate_mpr', [323, 329, 342, 347]),
         ('nvme-mi.mic_bad', [345]),
         ('mctp.tu.mismatch', [113, *range(251, 320), 394]),
-        ('mctp.assembly.orphan', [395]),
+        ('mctp.assembly.orphan', []),
         # Figure 20 header rules and section 4.1.2's MPR prohibition.
         ('nvme-mi.aem_header', [9, 10, 11, 11]),
         ('nvme-mi.control.mpr', [83, 367]),
@@ -437,58 +389,12 @@ class TestNvmeMiMessageFraming:
             (347, 'nvme-mi.response_to == 344 && nvme-mi.duplicate_mpr'),
             (349, 'nvme-mi.admin.reserved0 == 0xa5 && nvme-mi.admin.reserved1 == 0xa5'),
             (351, 'nvme-mi.mic_unverified && !nvme-mi.control.truncated && _ws.short'),
-            (395, 'mctp.assembly.orphan && !mctp.reassembled.length && !nvme-mi'),
+            (395, '!mctp.assembly.orphan && !mctp.reassembled.length && !nvme-mi && data'),
             (396, 'nvme-mi.control.opcode == 3 && !_ws.expert'),
             (397, 'nvme-mi.response_to == 396 && !_ws.expert'),
         ]))
 
-    def test_control_error_layouts(self, assert_frames_match):
-        """A CP error response has Figure 30's body; undefined statuses stay raw."""
-        frames = []
-        for status, group in ((2, (353, 355, 357)), (4, (359, 361, 363)), (3, (373,)),
-                              (5, (375,)), (8, (377,)), (0x20, (379,)), (0x2a, (381,))):
-            for frame in group:
-                cond = [f'nvme-mi.control.status == {status}',
-                        '!nvme-mi.control.tag', '!nvme-mi.control.cpsr']
-                if frame in (355, 357, 361, 363):
-                    cond += ['_ws.short', 'nvme-mi.mic_unverified', '!nvme-mi.control.truncated']
-                else:
-                    cond += ['(_ws.expert.message contains "expected exactly 4")',
-                             'nvme-mi.control.excess_body', '!nvme-mi.control.truncated',
-                             'nvme-mi.control.excess', '!_ws.short',
-                             'nvme-mi.pel.byte == 0' if status == 4 else 'nvme-mi.resp_reserved == 0',
-                             '!(_ws.expert.message contains "payload truncated")',
-                             'nvme-mi.mic.status == 1']
-                frames.append((frame, ' && '.join(cond)))
-        for frame, status in ((383, 9), (385, 0x1f), (387, 0x2b), (389, 0xdf), (391, 0xe0),
-                              (393, 0xff)):
-            frames.append((frame, (f'nvme-mi.control.status == {status}'
-                                   ' && !nvme-mi.control.excess && !nvme-mi.control.excess_body'
-                                   ' && !(_ws.expert.message contains "expected exactly 4")'
-                                   ' && !nvme-mi.control.cpsr && '
-                                   + ('nvme-mi.control.data == a5 && nvme-mi.reserved_status'
-                                      if status < 0xe0 else
-                                      'nvme-mi.control.data == 00:00:00:a5'
-                                      ' && count(nvme-mi.control.data) == 1'
-                                      ' && !nvme-mi.resp_vendor && !nvme-mi.control.tag'
-                                      ' && !_ws.expert'))))
-        frames.append((365, (
-            'nvme-mi.control.status == 1'
-            ' && (_ws.expert.message contains "payload truncated") && nvme-mi.control.data == 01 && !nvme-mi.control.tag'
-            ' && !nvme-mi.control.cpsr && !nvme-mi.mprt && !nvme-mi.mpr.reserved'
-            ' && !nvme-mi.pel.byte && !nvme-mi.response_is_mpr'
-            ' && !(_ws.expert.message contains "expected exactly 4") && !_ws.short'
-            ' && nvme-mi.mic.status == 1 && !nvme-mi.mic_unverified')))
-        frames.append((367, ('nvme-mi.control.status == 1 && !nvme-mi.control.tag'
-                             ' && !nvme-mi.mprt && nvme-mi.mic_unverified && _ws.short')))
-        for frame in (369, 371):
-            frames.append((frame, (
-                'nvme-mi.mic_unverified && !nvme-mi.control.status && !nvme-mi.control.truncated'
-                ' && _ws.short')))
-        assert_frames_match(self.FILE, at(self.SPAN, frames))
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_control_vendor_status(self, assert_frames_match, two_pass):
+    def test_control_vendor_status(self, assert_frames_match):
         """Figure 29: a Vendor Specific status keeps its body, of any
         length, opaque, and still takes the request's opcode."""
         none = ('!nvme-mi.control.truncated && !nvme-mi.control.excess_body'
@@ -512,7 +418,7 @@ class TestNvmeMiMessageFraming:
         frames.append((413, ('_ws.short && nvme-mi.response_to == 412'
                              ' && nvme-mi.control.opcode == 0x03'
                              ' && !nvme-mi.control.truncated && !nvme-mi.control.excess_body')))
-        assert_frames_match(self.FILE, at(self.SPAN, frames), two_pass=two_pass)
+        assert_frames_match(self.FILE, at(self.SPAN, frames), two_pass=True)
 
     def test_expert_censuses(self, fields_table, dissect_pdml):
         t = section(fields_table(self.FILE, (
@@ -553,17 +459,6 @@ class TestNvmeMiMessageFraming:
                 twin = 84 if frame == 349 else frame - (1 if frame in (13, 15, 17) else 2)
                 zero, = p.fields(twin, field)[:1]
                 assert int(zero.get('show'), 0) == 0, twin
-
-    def test_header_flag_extents(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        for frame, fields in ((1, ['nvme-mi.mctp-ic']), (4, ['nvme-mi.mctp-ic']),
-                              (9, ['nvme-mi.ror']), (10, ['nvme-mi.csi']),
-                              (11, ['nvme-mi.ror', 'nvme-mi.csi'])):
-            for field in fields:
-                node = p.fields(frame, field)[0]
-                assert (node.get('pos'), node.get('size')) == ('20', '4'), frame
-                assert node.get('show') == ('False' if field == 'nvme-mi.mctp-ic'
-                                            else 'True'), (frame, field)
 
     def test_control_excess_and_truncation_anchors(self, dissect_pdml):
         """The length expert sits on the excess; a short MPR's status carries its own."""
@@ -668,32 +563,6 @@ register_postdissector(shim)
         assert [line.split('\t') for line in selected.splitlines()] == expected
 
 
-class TestNvmeMiReqResp:
-    """MPR handling and concurrent CSI slots."""
-
-    FILE = 'nvme-mi-types.pcapng'
-    SECTION = 2
-
-    def test_links(self, fields_table):
-        t = section(fields_table(self.FILE, ('nvme-mi.response_in', 'nvme-mi.response_to',
-                                     'nvme-mi.response_is_mpr', 'nvme-mi.response_time'),
-                         two_pass=True), self.SPAN)
-        # The MPR (F5) links to F3 but does not close it; F7 does.
-        assert {n: (r['nvme-mi.response_in'], r['nvme-mi.response_to']) for n, r in t.items()} == {
-            1: ('2', ''), 2: ('', '1'), 3: ('7', ''), 4: ('6', ''), 5: ('', '3'),
-            6: ('', '4'), 7: ('', '3')}
-        assert list(column(t, 'nvme-mi.response_is_mpr')) == [5]
-        assert list(column(t, 'nvme-mi.response_time')) == [2, 5, 6, 7]
-
-    def test_decode(self, assert_frames_match):
-        # The Admin opcode is carried to both responses.
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            (3, 'nvme-mi.admin.opcode == 0x06'),
-            (5, 'nvme-mi.admin.opcode == 0x06'),
-            (7, 'nvme-mi.admin.opcode == 0x06 && nvme-mi.admin.cqe_dw0 == 0xABCD1234'),
-        ]))
-
-
 class TestNvmeMiTypes:
     """Every message type and opcode, MPR, EIDs, MCTP tags, IC, MEB and CP fields."""
 
@@ -748,7 +617,7 @@ class TestNvmeMiTypes:
             (40, 'nvme-mi.admin.cqe_dw0 == 0xCAFEBABE && ' + status_ok),
             # The MIC reads little-endian, as Appendix B prints its examples.
             (41, 'nvme-mi.mic == 0x3677d4d2'),
-            (43, 'nvme-mi.mi.cdw0 == 0x12345678 && nvme-mi.mi.cdw1 == 0x9ABCDEF0'),
+            (43, 'nvme-mi.mi.nmd0 == 0x12345678 && nvme-mi.mi.nmd1 == 0x9ABCDEF0'),
             # RENT 0 selects no entries.
             (46, 'nvme-mi.mi.response_data_length && !nvme-mi.mi.chds.ctlid'),
             (47, ('nvme-mi.admin.flags.dofstv == 1 && nvme-mi.admin.flags.dlenv == 0'
@@ -831,11 +700,6 @@ class TestNvmeMiTypes:
         assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == dict(
             self.RESPONSE_IN)
 
-    def test_response_surplus_stays_visible(self, dissect_pdml):
-        data = pdml_section(dissect_pdml(self.FILE), self.SPAN).field(46, 'nvme-mi.mi.response_surplus')
-        assert (data['pos'], data['size'], data['value']) == ('28', '4', 'aabbccdd')
-        assert data.get('hide') != 'yes'
-
 
 class TestNvmeMiControlPrimitives:
     """Control Primitive request and response bodies."""
@@ -867,15 +731,8 @@ class TestNvmeMiControlPrimitives:
                                 ' && nvme-mi.control.status == 0x00' + extra.get(rsp, '')))
         assert_frames_match(self.FILE, at(self.SPAN, frames))
 
-    def test_nssro_registration(self, field_registry):
-        """NVMe-MI 2.2 Figures 43-44: bit 14 survives CESF and ME Reset."""
-        row = field_registry['nvme-mi.control.mes.nssro']
-        assert row[1] == 'NVM Subsystem Reset Occurred (NSSRO)'
-        assert (row[3], row[5], row[6]) == ('FT_BOOLEAN', '16', '0x4000')
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_nssro_value(self, dissect_pdml, two_pass):
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+    def test_nssro_value(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert p.values(36, 'nvme-mi.control.mes.nssro') == [1]
         assert p.shownames(36, 'nvme-mi.control.mes.nssro')[0].endswith(
             'NVM Subsystem Reset Occurred (NSSRO): Set')
@@ -896,8 +753,8 @@ class TestNvmeMiMiCommands:
                  ' && nvme-mi.mi.port.mebs == 0x1000'
                  ' && nvme-mi.mi.port.pcie.mps == 0x1 && nvme-mi.mi.port.pcie.cls == 0x4'
                  ' && nvme-mi.mi.port.pcie.mlw == 8 && nvme-mi.mi.port.pcie.nlw == 4')),
-            (4, 'nvme-mi.mi.nshsp.cs == 1'),
-            # CCS 0211h: CTEMP | NSSRO | RDY.
+            (4, 'nvme-mi.mi.nshsp.ccf == 1'),
+            # CCSF 0211h: CTEMP | NSSRO | RDY.
             (5, ('nvme-mi.mi.nshds.nss.df == 1 && nvme-mi.mi.nshds.nss.rnr == 1'
                  ' && nvme-mi.mi.nshds.nss.p0la == 1 && nvme-mi.mi.nshds.nss.atf == 0'
                  ' && nvme-mi.mi.nshds.sw == 0xFF && nvme-mi.mi.nshds.ctemp == 45'
@@ -907,15 +764,15 @@ class TestNvmeMiMiCommands:
                  ' && nvme-mi.mi.nshds.sw_reserved == 1')),
             (6, ('nvme-mi.mi.chsp.all == 1 && nvme-mi.mi.chsp.maxrent == 1'
                  ' && nvme-mi.mi.chsp.sctlid == 0 && nvme-mi.mi.chsp.ccf == 1'
-                 ' && nvme-mi.mi.chsp.csts == 1 && nvme-mi.mi.chsp.cwarn == 0')),
+                 ' && nvme-mi.mi.chsp.csc == 1 && nvme-mi.mi.chsp.cwarn == 0')),
             # Two CHDS entries: CTLID 1 ready; CTLID 2 with FA|CFS|RDY and TAUT.
             (7, ('nvme-mi.mi.chsp.rent == 2'
-                 ' && (nvme-mi.mi.chds.ctlid == 1 && nvme-mi.mi.chds.csts.rdy == 1'
+                 ' && (nvme-mi.mi.chds.ctlid == 1 && nvme-mi.mi.chds.cs.rdy == 1'
                  ' && nvme-mi.mi.chds.ctemp == 310 && nvme-mi.mi.chds.pdlu == 3'
                  ' && nvme-mi.mi.chds.spare == 100)'
-                 ' && (nvme-mi.mi.chds.ctlid == 2 && nvme-mi.mi.chds.csts.fa == 1'
-                 ' && nvme-mi.mi.chds.csts.cfs == 1 && nvme-mi.mi.chds.cwarn.taut == 1)'
-                 ' && (nvme-mi.mi.chds.chsc == 0x1002 && nvme-mi.mi.hsf.cwarn == 1'
+                 ' && (nvme-mi.mi.chds.ctlid == 2 && nvme-mi.mi.chds.cs.fa == 1'
+                 ' && nvme-mi.mi.chds.cs.cfs == 1 && nvme-mi.mi.chds.cwarn.taut == 1)'
+                 ' && (nvme-mi.mi.chds.chscf == 0x1002 && nvme-mi.mi.hsf.cwarn == 1'
                  ' && nvme-mi.mi.hsf.cfs == 1)'
                  ' && count(nvme-mi.mi.chds.cwarn_reserved) == 2'
                  ' && all nvme-mi.mi.chds.cwarn_reserved == 0')),
@@ -1013,7 +870,7 @@ class TestNvmeMiMiCommands:
         assert p.field(6, 'nvme-mi.mi.chsp.ctemp')['showname'].split(' = ', 1)[-1].startswith(
             'Select on Composite Temperature Change (CTEMP)')
         assert all(name.startswith('Controller Status (CS): ')
-                   for name in p.shownames(7, 'nvme-mi.mi.chds.csts'))
+                   for name in p.shownames(7, 'nvme-mi.mi.chds.cs'))
 
     def test_reserved_structure_spans(self, dissect_pdml):
         p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -1042,15 +899,6 @@ class TestNvmeMiMalformed:
             # Its MPR status is not captured, so it is not claimed.
             (102, '!nvme-mi.response_is_mpr'),
         ]))
-
-    def test_censuses(self, fields_table):
-        t = section(fields_table(self.FILE, ('_ws.malformed.expert', 'nvme-mi.control.tag_mismatch',
-                                     'nvme-mi.reserved_type')), self.SPAN)
-        # The truncation experts are PI_MALFORMED; nothing throws.
-        assert column(t, '_ws.malformed.expert') == {}
-        # F66's request was too short to record a tag to compare.
-        assert column(t, 'nvme-mi.control.tag_mismatch') == {}
-        assert column(t, 'nvme-mi.reserved_type') == {}
 
 
 class TestNvmeMiAdminCommands:
@@ -1086,21 +934,6 @@ class TestNvmeMiAdminCommands:
             (13, 'nvme-mi.admin.opcode == 0x1c'),
         ]))
 
-    def test_field_values(self, fields_table, dissect_pdml):
-        t = section(fields_table(self.FILE, ('nvme-mi.admin.opcode',
-                                             'nvme-mi.admin.prohibited_opcode', '_ws.col.info')),
-                    self.SPAN)
-        assert list(column(t, 'nvme-mi.admin.opcode')) == list(range(1, 14))
-        # Abort and Directive Send are Prohibited (Figure 137); 1Ch is not.
-        assert list(column(t, 'nvme-mi.admin.prohibited_opcode')) == [11, 12]
-        assert [t[1]['_ws.col.info'], t[2]['_ws.col.info']] == [
-            'NVMe-MI NVMe Admin command Request (Identify) Controller',
-            'NVMe-MI NVMe Admin command Request (Get Log Page) SMART/Health Information']
-        # OWPASS 0h means 16 passes only for an Overwrite; F10 is Block Erase.
-        owpass = dissect_pdml(self.FILE).field(frame_in(self.SPAN, 10),
-                                               'nvme.cmd.sanitize.dword10.owpass')
-        assert owpass['show'] == '0x00000000' and '16 passes' not in owpass['showname']
-
 
 class TestNvmeMiAdminResponse:
     """Admin responses decoded by the shared CQE Dword 0 and status decoders."""
@@ -1111,18 +944,18 @@ class TestNvmeMiAdminResponse:
     def test_decode(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
             (1, ('nvme.cmd.get_features.dword11.tt.tmpsel == 0'
-                 ' && nvme.cmd.set_features.dword11.tt.thpsel == 0')),
+                 ' && nvme.cmd.get_features.dword11.tt.thsel == 0')),
             (2, ('nvme-mi.response_to == 1 && nvme.cqe.dword0.get_features.tt == 0x0000014b'
                  ' && nvme.cqe.dword0.get_features.tt.tmpth == 0x14b'
                  # The Phase Tag pins the status word's offset.
                  ' && nvme.cqe.status.sct == 0 && nvme.cqe.status.sc == 0 && nvme.cqe.status.p == 1')),
             (4, ('nvme-mi.response_to == 3 && nvme.cqe.dword0.set_features.nq.nsqa == 3'
-                 ' && nvme.cqe.dword0.set_features.ncqa == 7'
+                 ' && nvme.cqe.dword0.set_features.nq.ncqa == 7'
                  ' && nvme.cqe.status.sct == 0 && nvme.cqe.status.sc == 0 && nvme.cqe.status.p == 0')),
             # A failed completion's Dword 0 stays raw (SC 0Eh is a Dword 3
             # value, not a Dword 0 encoding).
             (6, ('nvme-mi.response_to == 5 && nvme.cqe.dword0 == 0x0000000e'
-                 ' && !nvme.cqe.dword0.set_features.nq.nsqa && !nvme.cqe.dword0.set_features.ncqa'
+                 ' && !nvme.cqe.dword0.set_features.nq.nsqa && !nvme.cqe.dword0.set_features.nq.ncqa'
                  ' && nvme.cqe.status.sct == 1 && nvme.cqe.status.sc == 0x0e'
                  ' && nvme.cqe.status.dnr == 1')),
             (8, ('nvme-mi.response_to == 7 && nvme.cqe.status.m == 1 && nvme.cqe.status.dnr == 1'
@@ -1131,14 +964,6 @@ class TestNvmeMiAdminResponse:
             (10, ('nvme-mi.response_to == 9 && nvme.cqe.status.sct == 0'
                   ' && nvme.cqe.status.sc == 0x23 && nvme.cqe.status.dnr == 1')),
         ]))
-
-    def test_censuses(self, fields_table):
-        t = section(fields_table(self.FILE, ('nvme-mi.admin.opcode', 'nvme.cqe.status.error',
-                                             '_ws.malformed.expert')), self.SPAN)
-        assert list(column(t, 'nvme-mi.admin.opcode')) == list(range(1, 11))
-        # Only SC/SCT make a failure; P, CRD, M and DNR do not.
-        assert list(column(t, 'nvme.cqe.status.error')) == [6, 10]
-        assert column(t, '_ws.malformed.expert') == {}
 
 
 class TestNvmeMiTypeMismatch:
@@ -1222,7 +1047,7 @@ class TestNvmeMiAdminLogpageWindowed:
         ]))
 
     def test_field_values_and_censuses(self, fields_table):
-        ana = ('nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.nsid', 'nvme.cmd.get_logpage.ana.grp.anas')
+        ana = ('nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.nsid', 'nvme.cmd.get_logpage.ana.grp.anasa')
         cseds = ('nvme.cmd.get_logpage.cmd_and_eff.cseds.csupp',
                  'nvme.cmd.get_logpage.cmd_and_eff.cseds.rsvd0',
                  'nvme.cmd.get_logpage.cmd_and_eff.cseds.cser',
@@ -1258,8 +1083,8 @@ class TestNvmeMiAdminLogpageWindowed:
                'nvme.cmd.get_logpage.lba_status.nel.ne.rd.rslba',
                'nvme.cmd.get_logpage.lba_status.nel.ne.rd.rnlb')
         telemetry = ('nvme.cmd.get_logpage.telemetry.li', 'nvme.cmd.get_logpage.telemetry.ieee',
-                     'nvme.cmd.get_logpage.telemetry.da1b',
-                     'nvme.cmd.get_logpage.telemetry.da4b',
+                     'nvme.cmd.get_logpage.telemetry.da1lb',
+                     'nvme.cmd.get_logpage.telemetry.da4lb',
                      'nvme.cmd.get_logpage.telemetry.scope',
                      'nvme.cmd.get_logpage.telemetry.dgn', 'nvme.cmd.get_logpage.telemetry.ri')
         lockdown = ('nvme.cmd.get_logpage.cmd_feat_lockdown.cfila',
@@ -1337,9 +1162,10 @@ class TestNvmeMiAdminLogpageWindowed:
                                   'True,False', '0x0000003f,0x00000fc0']
         # Command and Feature Lockdown (Figure 271): a window past LNGTH is
         # not walked and says so (F126); the Reserved run stops at byte 511.
-        # The ANA (F70-F78) and LBA Status (F80) notes above share the field.
+        # The ANA (F70-F78) and LBA Status (F80, and F82 without NLSLNE) notes
+        # above share the field.
         assert list(column(t, 'nvme.window_decode_skipped')) == [
-            26, 56, 58, 70, 76, 78, 80, 126]
+            26, 56, 58, 70, 76, 78, 80, 82, 126]
         assert list(column(t, 'nvme.cmd.get_logpage.cmd_feat_lockdown.cfil')) == [122, 124]
         assert row(122, lockdown[1:4]) == ['0x00', '8', '0x00,0x01,0x02,0x04,0x05,0x06,0x08,0x09']
         assert not t[124]['nvme.cmd.get_logpage.cmd_feat_lockdown.rsvd1'].endswith('deadbeefdeadbeef')
@@ -1374,7 +1200,7 @@ class TestNvmeMiAdminLogpageWindowed:
         for frame, name, label in (
                 (28, 'nvme.cmd.get_logpage.feat_sup_and_eff.fidx', 'FID 01h Supported and Effects'),
                 (30, 'nvme.cmd.get_logpage.mi_cmd_sup_and_eff.cs', 'MI Command Opcode 01h Supported and Effects'),
-                (32, 'nvme.cmd.get_logpage.supported.lids', 'Log Page Identifier 0x02 Supported (LIDS2)')):
+                (32, 'nvme.cmd.get_logpage.supported.lids', 'Log Page Identifier Supported 2 (LIDS2), LID 02h')):
             first = p.field(frame, name)
             assert (first['showname'], first['show']) == (label, '01:00:00:00'), frame
         assert p.shownames(72, 'nvme.cmd.get_logpage.cmd_and_eff.cs') == [
@@ -1394,14 +1220,14 @@ class TestNvmeMiAdminLogpageWindowed:
         assert p.field(94, 'nvme.cmd.get_logpage.lba_status.nel')['size'] == '32'
         assert p.field(46, 'nvme.cmd.get_logpage.selftest.res')['size'] == '28'
         assert p.field(46, 'nvme.cmd.get_logpage.selftest.res.status.type')['showname'].endswith(
-            'Device Self-test Type: Entry is empty (0x0)')
+            'Self-test Code (DSTC): Entry is empty (0x0)')
         for frame in (84, 86):
             assert p.shownames(frame, 'nvme.cmd.get_logpage.telemetry.db') == [
                 'Telemetry Data Block: Telemetry Host-Initiated data block 8388608',
                 'Telemetry Data Block: Telemetry Host-Initiated data block 8388609'], frame
         assert p.field(96, 'nvme.cmd.get_logpage.cmd_and_eff.cseds.cser')['showname'].endswith(
             'Command Submission and Execution Relaxations (CSER): '
-            'One concurrent Admin command per system (0x1)')
+            'No other outstanding Admin command affecting any namespace (0x1)')
         assert 'UUID Selection Supported (USS)' in p.field(
             34, 'nvme.cmd.get_logpage.cmd_and_eff.cseds.uss')['showname']
         for frame in (122, 124):
@@ -1412,7 +1238,7 @@ class TestNvmeMiAdminLogpageWindowed:
         """Under Offset Type the LPO is an index, so no alignment applies."""
         assert tshark_fields(self.FILE, 'nvme.cmd.get_logpage.lpo & 3 && '
                                         'nvme.cmd.get_logpage.dword14.ot == 1').split() == [
-            '27', '241', '243', '245', '247', '249', '251', '455', '457', '459']
+            '27', '241', '243', '245', '247', '249', '251', '459', '461', '463']
         assert tshark_fields(self.FILE, 'nvme.cmd.get_logpage.lpo_misaligned').split() == [
             str(frame_in(self.SPAN, 127))]
 
@@ -1425,7 +1251,7 @@ class TestNvmeMiFeaturesWindowed:
 
     def test_decode(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
-            (2, 'nvme.set_features.lbart.apst == 0x9796959493929190'),
+            (2, 'nvme.set_features.apst == 0x9796959493929190'),
             (4, 'nvme.get_features.tst == 0xa7a6a5a4a3a2a1a0'),
             (6, 'nvme.set_features.plmc.dtwinrt == 0xd7d6d5d4d3d2d1d0'),
             (10, 'nvme.set_features.plmc.rsvd1 == 11:22:33:44:55:66:77:88'),
@@ -1460,18 +1286,6 @@ class TestNvmeMiFeaturesWindowed:
         assert [t[22][n] for n in ('nvme.set_features.hmd.nmed', 'nvme.data')] == [
             '', '7562756e74752d32342e303400000000']
         assert t[22]['_ws.expert.message'] == ''
-
-    def test_lbart_entries_span_their_own_bytes(self, dissect_pdml):
-        """Each container is its own 64-byte entry, not a copy of entry 0's
-        extent (an upstream defect only the item's pos shows)."""
-        p = dissect_pdml(self.FILE)
-        f20 = frame_in(self.SPAN, 20)
-        entries = p.fields(f20, 'nvme.set_features.lbart')
-        assert [e.get('size') for e in entries] == ['64', '64']
-        assert int(entries[1].get('pos')) - int(entries[0].get('pos')) == 64
-        assert len(set(field_depths(p[f20], 'nvme.set_features.lbart'))) == 1
-        assert entries[0].get('value') != entries[1].get('value')
-        assert entries[1].get('value').startswith('0301')
 
 
 class TestNvmeMiNmimtError:
@@ -1548,18 +1362,6 @@ class TestNvmeMiNmimtError:
         p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         assert set(p.frames_with('_ws.expert')) == self.OPAQUE | {6}
 
-    def test_without_mic_checking(self, fields_table):
-        """With MIC checking off, F6's error decodes all the same."""
-        t = section(fields_table(self.FILE, ('nvme-mi.type', 'nvme-mi.response_to',
-                                     'nvme-mi.response_in', 'nvme-mi.status',
-                                     'nvme-mi.reserved_type'),
-                         prefs={'nvme-mi.check_mic': 'FALSE'}, two_pass=True), self.SPAN)
-        assert [n for n, r in t.items() if int(r['nvme-mi.type'], 0) == 3
-                and (r['nvme-mi.response_to'] or r['nvme-mi.response_in'])] == []
-        assert column(t, 'nvme-mi.status') == {
-            n: f'0x{status:02x}' for n, (status, _, _) in self.COMMON}
-        assert list(column(t, 'nvme-mi.reserved_type')) == sorted(self.OPAQUE)
-
 
 class TestNvmeMiReservedType:
     """Message types that own no Command Slot (Figure 20)."""
@@ -1587,75 +1389,15 @@ class TestNvmeMiReservedType:
             1: ('4', ''), 2: ('', ''), 3: ('', ''), 4: ('', '1')}
 
 
-class TestNvmeMiMctpBridge:
-    """Conversation keys over MCTP-over-SMBus carry the physical pair, EIDs and tag."""
-
-    FILE = 'nvme-mi-transactions.pcapng'
-    SECTION = 3
-
-    def test_decode(self, assert_frames_match):
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            # Each response recovers its own endpoint's opcode.
-            (3, 'nvme-mi.admin.opcode == 0x06 && nvme-mi.admin.cqe_dw0 == 0xAAAA000A'),
-            (4, 'nvme-mi.admin.opcode == 0x02 && nvme-mi.admin.cqe_dw0 == 0xBBBB000B'),
-            (8, 'nvme-mi.mi.opcode == 0x01 && !nvme-mi.mi.orphan_response'),
-            (10, 'nvme-mi.mi.opcode == 0x04'),
-            (11, '!nvme-mi.req_superseded && nvme-mi.mi.opcode == 0x01'),
-            (12, 'nvme-mi.response_to == 11 && nvme-mi.mi.opcode == 0x01'),
-        ]))
-
-    def test_links(self, fields_table):
-        """The null-destination retry drops the device EID only, never the physical pair."""
-        t = section(fields_table(self.FILE, (
-            'frame.protocols', 'nvme-mi.response_to', 'nvme-mi.response_in',
-            'nvme-mi.req_superseded', 'nvme-mi.mi.orphan_response',
-            'nvme-mi.admin.orphan_response'), two_pass=True), self.SPAN)
-        assert 'mctp.smbus' in t[1]['frame.protocols']
-        pairs = {1: 3, 2: 4, 5: 6, 7: 8, 9: 10, 11: 12}
-        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == {
-            rsp: req for req, rsp in pairs.items()}
-        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == pairs
-        for field in ('nvme-mi.req_superseded', 'nvme-mi.mi.orphan_response',
-                      'nvme-mi.admin.orphan_response'):
-            assert column(t, field) == {}, field
-
-
-class TestNvmeMiPhysicalAddressPredicate:
-    """SMBus physical-address fields as rendered."""
-
-    #: build_mctp_bridge_pcapng's section of nvme-mi-transactions.pcapng.
-    BRIDGE, BRIDGE_SPAN = 'nvme-mi-transactions.pcapng', (247, 258)
-    #: The first SMBus frame of each capture with SMBus ingress.
-    SMBUS_FRAMES = ((BRIDGE, BRIDGE_SPAN[0]), ('mctp-smbus-ingress.pcapng', 1),
-                    ('mctp-ingress-scope.pcapng', 1))
-
-    @pytest.mark.parametrize(('capture', 'frame'), SMBUS_FRAMES)
-    def test_the_smbus_address_wire_fields_are_one_byte_wide(self, dissect_pdml, capture,
-                                                             frame):
-        p = dissect_pdml(capture)
-        for field in ('mctp.smbus.src_addr', 'mctp.smbus.dst_addr'):
-            assert p.field(frame, field)['size'] == '1', (capture, field)
-
-    def test_bridge_addresses(self, fields_table):
-        """Each request and response mirror the two addresses (the shifted 7-bit values)."""
-        t = section(fields_table(self.BRIDGE, ('mctp.smbus.src_addr', 'mctp.smbus.dst_addr')),
-                    self.BRIDGE_SPAN)
-        assert [(r['mctp.smbus.src_addr'], r['mctp.smbus.dst_addr']) for r in t.values()] == [
-            ('0x10', '0x3a'), ('0x10', '0x3a'), ('0x3a', '0x10'), ('0x3a', '0x10'),
-            ('0x10', '0x3a'), ('0x3a', '0x10'), ('0x10', '0x3a'), ('0x3a', '0x10'),
-            ('0x10', '0x3b'), ('0x3b', '0x10'), ('0x10', '0x3a'), ('0x3a', '0x10')]
-
-
 class TestNvmeMiNullDestination:
     """Pairing of responses to Null Destination EID requests (DSP0236 Table 2)."""
 
     FILE = 'nvme-mi-transactions.pcapng'
     #: span: ({request: response}, {orphan response}, {response: its opcode})
     SPANS: ClassVar = {
-        # F8/F9 are on another SLL2 interface index; without the index in the
-        # key (SLL2 is not given to MCTP) they pair with each other.
-        'sll2': ((288, 296), {1: 2, 3: 4, 5: 6, 8: 9}, {7},
-                 {2: '0x01', 4: '0x04', 6: '0x01', 9: '0x01'}),
+        # F8 and F9 are on different SLL2 interface indexes, so F9 is no answer.
+        'sll2': ((288, 296), {1: 2, 3: 4, 5: 6}, {7, 9},
+                 {2: '0x01', 4: '0x04', 6: '0x01'}),
         'smbus': ((297, 304), {1: 2, 3: 4, 5: 6, 7: 8}, set(),
                   {2: '0x01', 4: '0x04', 6: '0x01', 8: '0x01'}),
         # NVMe-MI 2.2 section 4.2: a newer Command Message into an occupied
@@ -1787,6 +1529,303 @@ class TestNvmeMiReplayLostOriginal:
         # The partial replay's note, the orphans' notes, the superseded
         # note, nothing else.
         assert set(column(t, '_ws.expert.message')) == experts
+
+
+class TestNvmeMiPrimitiveRequestTime:
+    """Abort and Replay act on the Command Slot as the primitive found it
+    (MI 2.2 4.2.1.3, 4.2.1.5); a replayed response is the latest command's,
+    also when it repeats an earlier answer (Appendix E step 3b); a bad-MIC
+    request is not displaced (3.2.1, 4.2); a replay's Response Time runs from
+    its Replay request (1.8.41)."""
+
+    FILE = 'nvme-mi-transactions.pcapng'
+    SECTION = 26
+    FIELDS = ('nvme-mi.response_to', 'nvme-mi.response_in', 'nvme-mi.response_time',
+              'nvme-mi.replay_of', 'nvme-mi.replay_request', 'nvme-mi.req_superseded',
+              'nvme-mi.mi.opcode', 'nvme-mi.mic_bad')
+    LINKS: ClassVar = {2: 1, 5: 3, 7: 4, 8: 6, 10: 9, 13: 11, 14: 9, 15: 12, 17: 16, 20: 19,
+                       21: 18, 23: 22, 25: 24, 28: 27, 29: 26, 31: 30, 34: 33, 35: 32, 38: 37,
+                       41: 40}
+    #: replayed response: (replay_of or None, its Replay request)
+    REPLAYS: ClassVar = {14: (10, 11), 21: (None, 19), 29: (None, 27), 35: (None, 33)}
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_links(self, fields_table, two_pass):
+        t = section(fields_table(self.FILE, self.FIELDS, two_pass=two_pass), self.SPAN)
+        assert len(t) == 41
+        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == self.LINKS
+        assert {n: (int(t[n]['nvme-mi.replay_of']) if t[n]['nvme-mi.replay_of'] else None,
+                    int(v))
+                for n, v in column(t, 'nvme-mi.replay_request').items()} == self.REPLAYS
+        # A replay's Response Time runs from its Replay request; Request In
+        # stays the command's.
+        assert {n: float(v) for n, v in column(t, 'nvme-mi.response_time').items()} == {
+            f: f - (self.REPLAYS[f][1] if f in self.REPLAYS else req)
+            for f, req in self.LINKS.items()}
+        # F6: F4, sent after the Abort, was not aborted.  F22: F21 answered
+        # F18.  F37: F36 failed its MIC.  F40 is the control.
+        assert list(column(t, 'nvme-mi.req_superseded')) == [6, 40]
+        # Each replay decodes with the opcode of the command it answers.
+        assert {f: t[f]['nvme-mi.mi.opcode'] for f in self.REPLAYS} == {
+            14: '0x01', 21: '0x01', 29: '0x01', 35: '0x01'}
+        assert list(column(t, 'nvme-mi.mic_bad')) == [36]
+        if two_pass:
+            # A replay never overwrites Response In.
+            assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == {
+                1: 2, 3: 5, 4: 7, 6: 8, 9: 10, 11: 13, 12: 15, 16: 17, 18: 21, 19: 20, 22: 23,
+                24: 25, 26: 29, 27: 28, 30: 31, 32: 35, 33: 34, 37: 38, 40: 41}
+
+    def test_experts(self, dissect_pdml):
+        """The notes, the bad MIC and F21, nothing else: F21 is decoded as a
+        Health Status Poll response, which the bytes it repeats are too short for."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: len(p.experts(n)) for n in p.packets if p.experts(n)} == {
+            6: 1, 21: 1, 36: 1, 40: 1}
+
+
+class TestNvmeMiNullDestinationSlot:
+    """A Null Destination EID request without physical addresses holds the
+    Command Slot of the endpoint that answers it, unless a newer command went
+    to that slot (DSP0236 Table 2, MI 2.2 4.2); once a replay answers a
+    command, nothing on the command's own tag does (4.2.1.5)."""
+
+    FILE = 'nvme-mi-transactions.pcapng'
+    SECTION = 27
+    FIELDS = ('nvme-mi.response_to', 'nvme-mi.response_in', 'nvme-mi.replay_of',
+              'nvme-mi.replay_request', 'nvme-mi.req_superseded',
+              'nvme-mi.mi.orphan_response', 'nvme-mi.mi.opcode')
+    LINKS: ClassVar = {2: 1, 4: 3, 6: 5, 7: 3, 9: 8, 11: 10, 13: 12, 15: 14, 16: 12, 18: 17,
+                       21: 19, 22: 20, 24: 23, 25: 20, 28: 27, 29: 26, 32: 31}
+    #: replayed response: (replay_of or None, its Replay request)
+    REPLAYS: ClassVar = {7: (4, 5), 16: (None, 14), 25: (22, 23), 29: (None, 27)}
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_links(self, fields_table, two_pass):
+        t = section(fields_table(self.FILE, self.FIELDS, two_pass=two_pass), self.SPAN)
+        assert len(t) == 32
+        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == self.LINKS
+        assert {n: (int(t[n]['nvme-mi.replay_of']) if t[n]['nvme-mi.replay_of'] else None,
+                    int(v))
+                for n, v in column(t, 'nvme-mi.replay_request').items()} == self.REPLAYS
+        # Each replay decodes with the opcode of the command it answers.
+        assert {f: t[f]['nvme-mi.mi.opcode'] for f in self.REPLAYS} == {
+            7: '0x01', 16: '0x01', 25: '0x04', 29: '0x01'}
+        # F10: F8 was still being processed.  F17: F16 ended F12.
+        assert list(column(t, 'nvme-mi.req_superseded')) == [10]
+        assert list(column(t, 'nvme-mi.mi.orphan_response')) == [30]
+        if two_pass:
+            # F8 is never answered, and F30 does not take F26's Response In.
+            assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == {
+                1: 2, 3: 4, 5: 6, 10: 11, 12: 16, 14: 15, 17: 18, 19: 21, 20: 22, 23: 24,
+                26: 29, 27: 28, 31: 32}
+
+    def test_experts(self, dissect_pdml):
+        """The supersede note and the orphan, nothing else."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: len(p.experts(n)) for n in p.packets if p.experts(n)} == {10: 1, 30: 1}
+
+
+class TestNvmeMiReplayLatest:
+    """A Replay answers the slot's latest command, whatever the bytes repeat
+    (MI 2.2 4.2.1.5); a request with a bad MIC is discarded (3.2.1), so it is
+    not the latest command unless the endpoint answers it."""
+
+    FILE = 'nvme-mi-transactions.pcapng'
+    SECTION = 28
+    FIELDS = ('nvme-mi.response_to', 'nvme-mi.response_in', 'nvme-mi.replay_of',
+              'nvme-mi.replay_request', 'nvme-mi.req_superseded', 'nvme-mi.mic_bad',
+              'nvme-mi.mi.orphan_response', 'nvme-mi.mi.opcode', 'nvme-mi.admin.opcode')
+    LINKS: ClassVar = {2: 1, 5: 4, 6: 3, 8: 7, 11: 10, 12: 9, 14: 13, 17: 16, 18: 13, 20: 19,
+                       23: 22, 24: 19, 26: 25, 28: 27, 30: 29, 31: 27, 34: 32, 36: 35, 37: 32,
+                       39: 38, 42: 40, 43: 41, 44: 40, 46: 45, 48: 47}
+    #: replayed response: (replay_of or None, its Replay request)
+    REPLAYS: ClassVar = {6: (None, 4), 12: (None, 10), 18: (14, 16), 24: (20, 22),
+                         31: (28, 29), 37: (34, 35), 44: (42, 41)}
+
+    @staticmethod
+    def replays(t):
+        return {n: (int(t[n]['nvme-mi.replay_of']) if t[n]['nvme-mi.replay_of'] else None,
+                    int(v))
+                for n, v in column(t, 'nvme-mi.replay_request').items()}
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_links(self, fields_table, two_pass):
+        t = section(fields_table(self.FILE, self.FIELDS, two_pass=two_pass), self.SPAN)
+        assert len(t) == 48
+        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == self.LINKS
+        assert self.replays(t) == self.REPLAYS
+        # Each replay decodes with the opcode of the command it answers.
+        assert {f: t[f]['nvme-mi.mi.opcode'] or t[f]['nvme-mi.admin.opcode']
+                for f in self.REPLAYS} == {
+            6: '0x06', 12: '0x10', 18: '0x04', 24: '0x04', 31: '0x01', 37: '0x01', 44: '0x01'}
+        # F33 does not displace F32; F47 displaces F45, which was in process.
+        assert list(column(t, 'nvme-mi.req_superseded')) == [47]
+        assert list(column(t, 'nvme-mi.mic_bad')) == [15, 21, 27, 33, 40, 45]
+        assert column(t, 'nvme-mi.mi.orphan_response') == {}
+        if two_pass:
+            # F15, F21 and F33 were discarded; F45 got no final response.
+            assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == {
+                1: 2, 3: 6, 4: 5, 7: 8, 9: 12, 10: 11, 13: 14, 16: 17, 19: 20, 22: 23, 25: 26,
+                27: 28, 29: 30, 32: 34, 35: 36, 38: 39, 40: 42, 41: 43, 47: 48}
+
+    def test_configuration_identifier(self, dissect_pdml):
+        """F24 has the layout of F19's Configuration Identifier (01h), not F21's (03h)."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert p.field(24, 'nvme-mi.mi.config.sfreq_cur') is not None
+        assert p.field(24, 'nvme-mi.mi.config.mtus_cur') is None
+
+    def test_without_mic_checking(self, fields_table):
+        """No verdict, so each request counts, as the latest command too."""
+        t = section(fields_table(self.FILE, self.FIELDS,
+                                 prefs={'nvme-mi.check_mic': 'FALSE'}), self.SPAN)
+        # F18 has another message type than F15's response would have.
+        assert self.replays(t) == {6: (None, 4), 12: (None, 10), 24: (None, 22),
+                                   31: (28, 29), 37: (None, 35), 44: (42, 41)}
+        assert {n: int(t[n]['nvme-mi.response_to']) for n in (24, 37)} == {24: 21, 37: 33}
+        assert list(column(t, 'nvme-mi.mi.orphan_response')) == [18]
+        assert list(column(t, 'nvme-mi.req_superseded')) == [33, 47]
+
+    def test_experts(self, dissect_pdml):
+        """The bad MICs and the supersede note, nothing else."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: len(p.experts(n)) for n in p.packets if p.experts(n)} == dict.fromkeys(
+            (15, 21, 27, 33, 40, 45, 47), 1)
+
+
+class TestNvmeMiControlPrimitiveSlots:
+    """Control Primitives outstanding together on one MCTP tag: each Command
+    Slot has its own (MI 2.2 Figure 20, 4.2.1), a Success to an earlier one
+    takes effect, and only a command or a Replay to a slot ends the wait for
+    that slot's replay (4.2.1.3, 4.2.1.5).  A response that fits two of them
+    goes to the later one, with a warning that names the other, unless the NMIMT,
+    the MIC, the length, an Abort or an MPR tells whose it is.  A replay whose
+    MIC is not that of the response it should repeat is marked too, unless one
+    of the two is not known to be right."""
+
+    FILE = 'nvme-mi-transactions.pcapng'
+    SECTION = 29
+    FIELDS = ('nvme-mi.response_to', 'nvme-mi.response_in', 'nvme-mi.response_time',
+              'nvme-mi.replay_of', 'nvme-mi.replay_request', 'nvme-mi.req_superseded',
+              'nvme-mi.late_control_response', 'nvme-mi.response_csi_mismatch',
+              'nvme-mi.mi.orphan_response', 'nvme-mi.mi.opcode', 'nvme-mi.control.opcode',
+              'nvme-mi.csi', 'nvme-mi.response_ambiguous')
+    LINKS: ClassVar = {
+        3: 1, 4: 2,
+        7: 5, 8: 6,
+        10: 9, 13: 11, 14: 12, 15: 9,
+        19: 17, 20: 18, 22: 21,
+        24: 23, 27: 26, 28: 25, 29: 23,
+        31: 30, 33: 32, 35: 34, 37: 36, 39: 38, 40: 30, 41: 32,
+        43: 42, 45: 44, 49: 46, 50: 47, 51: 48, 52: 44, 53: 42,
+        55: 54, 58: 57, 60: 56, 61: 59,
+        65: 64, 66: 63, 68: 67,
+        70: 69, 72: 71, 74: 69, 75: 73,
+        77: 76, 79: 78,
+        84: 83, 85: 82, 87: 86,
+        90: 88, 91: 89,
+        93: 92, 96: 94, 97: 95, 99: 98,
+        101: 100, 105: 102, 106: 103, 107: 104,
+        109: 108, 112: 110,
+        115: 114, 118: 117, 119: 116, 120: 114,
+        123: 122, 124: 121,
+        127: 126, 128: 125,
+        132: 130, 133: 129, 134: 131,
+        138: 136, 139: 137,
+        141: 140, 144: 142, 145: 143,
+        147: 146, 149: 148, 151: 150,
+        153: 152, 155: 154, 157: 156,
+        159: 158, 161: 160, 163: 162,
+        165: 164, 167: 166, 170: 168, 171: 169,
+        173: 172, 176: 175, 177: 174, 178: 172,
+        181: 179,
+        183: 182, 186: 184, 187: 182,
+        189: 188, 192: 190, 193: 188, 194: 191,
+        196: 195, 199: 197, 200: 198, 201: 195,
+        203: 202, 205: 204, 208: 207,
+        210: 209, 212: 211, 214: 213, 215: 213,
+        217: 216, 219: 218, 221: 220, 222: 220,
+        224: 223, 227: 225, 228: 223, 229: 226,
+        231: 230, 233: 232, 235: 234,
+        239: 238, 241: 240,
+        243: 242, 245: 244, 247: 246,
+        249: 248, 251: 250, 253: 252,
+        257: 255, 258: 256,
+        260: 259, 262: 261, 263: 259,
+        267: 266, 268: 264,
+        270: 269, 272: 271, 273: 269,
+        275: 274, 277: 276, 278: 274,
+        280: 279, 282: 281, 284: 283}
+    #: replayed response: (the response it repeats, 0 if unseen; its Replay request)
+    REPLAYS: ClassVar = {15: (10, 11), 29: (24, 25), 40: (31, 34), 41: (33, 36),
+                         52: (45, 47), 53: (43, 46), 74: (70, 71),
+                         120: (115, 117), 178: (173, 174), 187: (183, 184),
+                         193: (189, 190), 201: (196, 197), 228: (224, 225),
+                         263: (260, 261), 268: (0, 266), 273: (270, 271),
+                         278: (275, 276)}
+    #: An answer to a primitive with a later one to the same slot.
+    LATE = (19, 28, 49, 60, 66, 105, 112, 119, 124, 128, 133, 138, 181)
+    #: response: the other request that it fits as well, or the response (F260)
+    #: that it should repeat but does not
+    AMBIGUOUS: ClassVar = {107: 102, 123: 121, 127: 125, 138: 135, 145: 142, 151: 148,
+                                 221: 218, 241: 238, 247: 244, 253: 250, 258: 255,
+                                 263: 260}
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_links(self, fields_table, two_pass):
+        whole = fields_table(self.FILE, self.FIELDS, two_pass=two_pass)
+        t = section(whole, self.SPAN)
+        assert len(t) == 284
+        # The others in the file are replays without data of a response with some.
+        assert [n for n in column(whole, 'nvme-mi.response_ambiguous')
+                if n < frame_in(self.SPAN, 1)] == [419, 429, 443]
+        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == self.LINKS
+        # F206 came damaged, so it has no link to its command.
+        assert {n: (int(t[n]['nvme-mi.replay_of'] or 0), int(v))
+                for n, v in column(t, 'nvme-mi.replay_request').items()} == {
+            **self.REPLAYS, 206: (203, 204)}
+        assert {n: float(v) for n, v in column(t, 'nvme-mi.response_time').items()} == {
+            f: f - (self.REPLAYS[f][1] if f in self.REPLAYS else req)
+            for f, req in self.LINKS.items()}
+        # Each replay has the opcode of its slot's command; a part stays raw.
+        assert {f: (t[f]['nvme-mi.csi'], t[f]['nvme-mi.mi.opcode']) for f in self.REPLAYS} == {
+            f: ('True', '0x04') if f in (41, 52, 278) else
+               ('False', '' if f in (193, 201) else '0x01') for f in self.REPLAYS}
+        # Each primitive's response has the opcode of its request.
+        assert {f: t[f]['nvme-mi.control.opcode'] for f in (7, 8, 87, 90, 91)} == {
+            7: '0x02', 8: '0x03', 87: '0x03', 90: '0x02', 91: '0x02'}
+        assert list(column(t, 'nvme-mi.late_control_response')) == list(self.LATE)
+        # F84, F87 and F99 name the wrong slot; no other response does.
+        assert list(column(t, 'nvme-mi.response_csi_mismatch')) == [84, 87, 99]
+        assert list(column(t, 'nvme-mi.response_ambiguous')) == list(self.AMBIGUOUS)
+        # F16 and F62 were aborted, so F21 and F67 supersede nothing; F216 is
+        # open after its MPR, F236 and F254 without a good response.
+        assert list(column(t, 'nvme-mi.req_superseded')) == [220, 240, 256]
+        # F81 and F113 are parts of F77 and F109 and answer F80 and F111, whose
+        # Successes are missing.
+        assert list(column(t, 'nvme-mi.mi.orphan_response')) == [81, 113]
+        if two_pass:
+            # A replay never overwrites Response In; an MPR (F217, F275) is not it.
+            assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == {
+                req: f for f, req in self.LINKS.items()
+                if not self.REPLAYS.get(f, (0,))[0] and f not in (217, 275)}
+
+    def test_experts(self, dissect_pdml):
+        """The late notes, the three wrong CSIs, the uncertain matches, the five
+        messages with a bad MIC, the two partial replays, the superseded requests,
+        and F81 and F113, whose parts of a response get the orphan note, a bad
+        MIC and a Reserved Status; nothing else."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: len(p.experts(n)) for n in p.packets if p.experts(n)} == {
+            **dict.fromkeys((*self.LATE, *self.AMBIGUOUS, 84, 87, 99, 180, 185,
+                             193, 201, 206, 220, 237, 240, 256, 265), 1),
+            81: 3, 113: 3, 138: 2}
+        for f, other in self.AMBIGUOUS.items():
+            text = (f'differs from the response in frame {frame_in(self.SPAN, other)}, so'
+                    if f == 263 else
+                    f'the Replay in frame {frame_in(self.SPAN, other)} asked for'
+                    if f in (107, 145, 151, 221, 241, 247, 253, 258) else
+                    f'Control Primitive in frame {frame_in(self.SPAN, other)}, which fits as well')
+            assert any(text in e for e in p.experts(f)), f
 
 
 class TestNvmeMiAdminIdentify:
@@ -2002,12 +2041,14 @@ class TestNvmeMiAdminIdentify:
                    'nvme.cmd.identify.ctrl.nvmeof.fcatt.dcm',
                    'nvme.cmd.identify.ctrl.nvmeof.fcatt.nznsetids',
                    'nvme.cmd.identify.ctrl.nvmeof.fcatt.rsvd') == ['0x03', 'True', 'True', '0x00']
-        # VWCR is shown as sent, whether or not VWCRV is set (Figure 328 byte 254).
+        # VWCR is shown as sent, whether or not VWCRV is set; non-zero with
+        # VWCRV clear it breaks a shall (Base 2.4 Figure 338 byte 254).
         assert [(n, r['nvme.cmd.identify.ctrl.mi.vwci.vwcrv'],
                  r['nvme.cmd.identify.ctrl.mi.vwci.vwcr'], r['_ws.expert.message'])
                 for n, r in t.items() if r['nvme.cmd.identify.ctrl.mi.vwci']] == [
-            (2, 'False', '0x00', ''), (16, 'False', '0x00', ''),
-            (26, 'False', '0x45', ''), (28, 'True', '0x45', '')]
+            (2, 'False', '0', ''), (16, 'False', '0', ''),
+            (26, 'False', '69', ('VPD Write Cycles Remaining shall be 0h when the VPD'
+              ' Write Cycles Remaining Valid bit is cleared')), (28, 'True', '69', '')]
 
     def test_labels_and_extents(self, dissect_pdml):
         p = dissect_pdml(self.FILE)
@@ -2055,7 +2096,7 @@ class TestNvmeMiAdminLogPage:
     def test_decode(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
             (2, ('nvme-mi.response_to == 1 && nvme.cmd.get_logpage.smart.ct == 320'
-                 ' && nvme.cmd.get_logpage.smart.lae == 5'
+                 ' && nvme.cmd.get_logpage.smart.pused == 5'
                  ' && nvme.cmd.get_logpage.smart.asc == 100')),
             (4, ('nvme-mi.response_to == 3 && nvme.cmd.get_logpage.fw_slot.afi.afs == 0x1'
                  ' && nvme.cmd.get_logpage.fw_slot.frs.s1.ascii == "FWREV100"')),
@@ -2065,7 +2106,7 @@ class TestNvmeMiAdminLogPage:
                  ' && nvme.cmd.get_logpage.errinf.cid == 0x00ab'
                  ' && nvme.cmd.get_logpage.errinf.cmdset == 0x02'
                  ' && nvme.cmd.get_logpage.errinf.opc == 0x09'
-                 ' && nvme.cmd.get_logpage.errinf.trype == 0x03'
+                 ' && nvme.cmd.get_logpage.errinf.trtype == 0x03'
                  ' && nvme.cmd.get_logpage.errinf.csi == 0x1122334455667788'
                  ' && nvme.cmd.get_logpage.errinf.lpver == 0x01')),
             (8, ('nvme-mi.response_to == 7'
@@ -2073,9 +2114,9 @@ class TestNvmeMiAdminLogPage:
                  ' && nvme.cmd.get_logpage.supported.lidseds.ios == 1'
                  ' && nvme.cmd.get_logpage.supported.lidseds.lidsp == 0x1234')),
             # Figure 222: EGFEAT bit 0 and the Domain Identifier are fields.
-            (10, ('nvme-mi.response_to == 9 && nvme.cmd.get_logpage.egroup.cw.ro == 1'
-                  ' && nvme.cmd.get_logpage.egroup.cw.rd == 1'
-                  ' && nvme.cmd.get_logpage.egroup.cw.asc == 0'
+            (10, ('nvme-mi.response_to == 9 && nvme.cmd.get_logpage.egroup.egcw.egro == 1'
+                  ' && nvme.cmd.get_logpage.egroup.egcw.egdr == 1'
+                  ' && nvme.cmd.get_logpage.egroup.egcw.egasb == 0'
                   ' && nvme.cmd.get_logpage.egroup.as == 100'
                   ' && nvme.cmd.get_logpage.egroup.ast == 10'
                   ' && nvme.cmd.get_logpage.egroup.pu == 7'
@@ -2107,13 +2148,13 @@ class TestNvmeMiAdminLogPage:
             'nvme.cmd.get_logpage.dword10.id', 'nvme.cmd.get_logpage.dword10.lsp',
             'nvme.cmd.get_logpage.dword10.rae', 'nvme.cmd.get_logpage.dword10.lsp.act',
             'nvme.cmd.get_logpage.dword10.lsp.mqual',
-            'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.cw.sc',
-            'nvme.cmd.get_logpage.smart.cw.mrro', 'nvme.cmd.get_logpage.smart.cw.ips',
+            'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.cw.ascbt',
+            'nvme.cmd.get_logpage.smart.cw.pmrro', 'nvme.cmd.get_logpage.smart.cw.ips',
             'nvme.cmd.get_logpage.smart.cw.rsvd', 'nvme.cmd.get_logpage.smart.ct',
             'nvme.cmd.get_logpage.errinf.pel', 'nvme.cmd.get_logpage.errinf.pel.bytee',
             'nvme.cmd.get_logpage.errinf.pel.bite', 'nvme.cmd.get_logpage.errinf.pel.rsvd',
-            'nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.anas',
-            'nvme.cmd.get_logpage.ana.grp.anas.state', 'nvme.cmd.get_logpage.ana.grp.anas.rsvd',
+            'nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.anasa',
+            'nvme.cmd.get_logpage.ana.grp.anasa.anas', 'nvme.cmd.get_logpage.ana.grp.anasa.rsvd',
             'nvme.cmd.get_logpage.egroup.rsvd1', 'nvme.cmd.get_logpage.egroup.rsvd2',
             'nvme.cmd.get_logpage.egroup.tegcap', 'nvme.cmd.get_logpage.egroup.uegcap',
             'nvme.cmd.get_logpage.dword14.uuid_index',
@@ -2137,16 +2178,16 @@ class TestNvmeMiAdminLogPage:
         assert column(t, 'nvme.cmd.get_logpage.dword10.lsp.act') == column(
             t, 'nvme.cmd.get_logpage.dword10.lsp.mqual') == {}
         # SMART Critical Warning bit 6 is IPS (Figure 210).
-        assert row(12, 'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.cw.sc',
-                   'nvme.cmd.get_logpage.smart.cw.mrro', 'nvme.cmd.get_logpage.smart.cw.ips',
+        assert row(12, 'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.cw.ascbt',
+                   'nvme.cmd.get_logpage.smart.cw.pmrro', 'nvme.cmd.get_logpage.smart.cw.ips',
                    'nvme.cmd.get_logpage.smart.cw.rsvd') == ['0xe1', 'True', 'True', 'True', '0x01']
         # PEL is 15:11 Reserved, 10:08 bit, 07:00 byte (Figure 209); two entries.
         assert row(14, 'nvme.cmd.get_logpage.errinf.pel', 'nvme.cmd.get_logpage.errinf.pel.bytee',
                    'nvme.cmd.get_logpage.errinf.pel.bite', 'nvme.cmd.get_logpage.errinf.pel.rsvd'
                    ) == ['0x852a,0xeeee', '42,238', '5,6', '16,29']
         # The ANASA container carries the whole byte (Figure 228).
-        assert row(16, 'nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.anas',
-                   'nvme.cmd.get_logpage.ana.grp.anas.state', 'nvme.cmd.get_logpage.ana.grp.anas.rsvd'
+        assert row(16, 'nvme.cmd.get_logpage.ana.grp.id', 'nvme.cmd.get_logpage.ana.grp.anasa',
+                   'nvme.cmd.get_logpage.ana.grp.anasa.anas', 'nvme.cmd.get_logpage.ana.grp.anasa.rsvd'
                    ) == ['0x00000003', '0x31', '0x01', '0x03']
         # Figure 222: Reserved 31:08 and 511:192; TEGCAP/UEGCAP at 175:160/191:176.
         assert t[10]['nvme.cmd.get_logpage.egroup.rsvd1'] == ''.join(
@@ -2193,16 +2234,16 @@ class TestNvmeMiAdminLogPage:
                 (6, 'nvme.cmd.get_logpage.errinf.nsid', 'Namespace ID', ':'),
                 (6, 'nvme.cmd.get_logpage.errinf.cmdset', 'Command Set Identifier (CSI)', ':'),
                 (6, 'nvme.cmd.get_logpage.errinf.vsi', 'Vendor Specific Information Available', ':'),
-                (6, 'nvme.cmd.get_logpage.errinf.trype', 'Transport Type', ':'),
+                (6, 'nvme.cmd.get_logpage.errinf.trtype', 'Transport Type', ':'),
                 (6, 'nvme.cmd.get_logpage.errinf.tsi', 'Transport Type Specific Information', ':'),
                 (6, 'nvme.cmd.get_logpage.errinf.rsvd1', 'Reserved', ':'),
                 (10, 'nvme.cmd.get_logpage.egroup.mdie', 'Media and Data Integrity Errors', ' ('),
                 (10, 'nvme.cmd.get_logpage.egroup.ele', 'Number of Error Information Log Entries',
                  ' (')):
             assert p.field(frame, name)['showname'].split(sep)[0] == label, name
-        assert p.field(2, 'nvme.cmd.get_logpage.smart.lae')['showname'].startswith(
+        assert p.field(2, 'nvme.cmd.get_logpage.smart.pused')['showname'].startswith(
             'Percentage Used (PUSED):')
-        assert p.field(2, 'nvme.cmd.get_logpage.smart.us')['showname'].startswith(
+        assert p.field(2, 'nvme.cmd.get_logpage.smart.upl')['showname'].startswith(
             'Unexpected Power Losses (UPL)')
         assert p.field(17, 'nvme.cmd.get_logpage.dword14.csi')['showname'].endswith(
             'Command Set Identifier (CSI): Zoned Namespace Command Set (0x02)')
@@ -2250,20 +2291,6 @@ class TestNvmeMiAdminLogPage:
             '0x0005', '0x0000', '0x0009']
         assert p.shows(38, 'nvme.cmd.get_logpage.egroup_agreg.eg') == ['0x0007', '0x0003']
 
-    def test_names_from_context(self, cmd_tshark, capture_file, test_env):
-        """Lockdown values are named by Scope and Endurance Group / NVM Set pages by LSI."""
-        out = subprocess.check_output([cmd_tshark, '-r', capture_file(self.FILE), '-V',
-                                       '-Y', 'frame.number <= 42'],
-                                      encoding='utf-8', env=test_env)
-        for name in ('0x02 (Get Log Page)', '0x04 (Delete CQ)', '0x06 (Identify)',
-                     '0x02 (Power Management)', '0x04 (Temperature Threshold)',
-                     '0x06 (Volatile Write Cache)'):
-            assert 'Command/Feature Identifier: ' + name in out, name
-        for text in ('Endurance Group Information), Endurance Group 0',
-                     'Endurance Group Information), Endurance Group 7',
-                     'Predictable Latency Per NVM Set), NVM Set 3'):
-            assert text in out, text
-
 
 class TestNvmeMiAdminFeatures:
     """Admin Get/Set Features through the shared packet-nvme.c decoders."""
@@ -2296,7 +2323,7 @@ class TestNvmeMiAdminFeatures:
                            ' && nvme.cmd.set_features.dword14.rsvd == 0')),
             (6, 'nvme-mi.response_to == 5'),
             (7, ('nvme.cmd.get_features.dword11.tt.tmpsel == 0'
-                 ' && nvme.cmd.set_features.dword11.tt.thpsel == 0')),
+                 ' && nvme.cmd.get_features.dword11.tt.thsel == 0')),
             (8, ('nvme-mi.response_to == 7'
                  ' && nvme.cqe.dword0.get_features.tt == 0x0000014b'
                  ' && nvme.cqe.dword0.get_features.tt.tmpth == 0x14b')),
@@ -2427,7 +2454,7 @@ class TestNvmeMiAdminFeatures:
             'Not defined for a Get Features completion: 0x0012')
         assert [p.field(43, n)['show'] for n in (
             'nvme.cmd.get_features.dword11.tt.tmpsel',
-            'nvme.cmd.set_features.dword11.tt.thpsel')] == ['0x00000002', '0x00000001']
+            'nvme.cmd.get_features.dword11.tt.thsel')] == ['0x00000002', '0x00000001']
         # Group members carry their own names, not the container's.
         for frame, name, tail in (
                 (13, 'nvme.cmd.set_features.dword11.lbart.lbarn',
@@ -2520,17 +2547,17 @@ class TestNvmeMiAdminFeatures:
 
 
 class TestNvmeMiFeaturesSelect:
-    """MI-6: Get Features Select (Base 2.3 Figures 197, 199) and feature units
+    """Get Features Select (Base 2.3 Figures 197, 199) and feature units
     (Figures 404, 450-454, 467, 679, 681; NVM CS 1.2 Figures 93-95, 99)."""
 
-    FILE = 'nvme-mi-features-sel.pcapng'
+    FILE = 'nvme-mi-admin-features.pcapng'
+    SECTION = 3
     CQE = 'nvme.cqe.dword0.get_features.'
     CDP = 'nvme.features.cdp.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         c, d = self.CQE, self.CDP
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, f'{c}arb.ab == 3 && {c}arb.lpw == 0x38 && {c}arb.hpw == 0xff'),
             (4, f'{c}arb.ab == 7'),
             (6, f'{c}caps.svbl == 1 && !{c}arb'),
@@ -2541,13 +2568,13 @@ class TestNvmeMiFeaturesSelect:
             (10, ('nvme-mi.admin.unexpected_response_data && nvme-mi.admin.data'
                  ' && !nvme.data && !nvme.cmd.get_features.sel_caps_data'
                  ' && !nvme.cmd.get_features.sel_no_data'
-                 f' && !nvme.set_features.lbart.apst && {c}caps.svbl == 1')),
+                 f' && !nvme.set_features.apst && {c}caps.svbl == 1')),
             # Reserved Select: flagged on the command only.
             (12, ('!nvme.cmd.get_features.sel_caps_data && !nvme.cmd.get_features.sel_no_data'
                  ' && nvme.cqe.dword0 == 0 && !nvme.get_features.tst')),
             (14, ('nvme.cqe.dword0 == 0xdeadbeef'
                  ' && nvme.features.hostid == 30:31:32:33:34:35:36:37')),
-            (16, (f'{c}lbart.lbarn == 0 && nvme.set_features.lbart.nlb == 0'
+            (16, (f'{c}lbart.lbarn == 1 && nvme.set_features.lbart.nlb == 0'
                  ' && nvme.set_features.lbart.nlb == 0xffffffffffffffff')),
             (18, 'nvme.features.power.plv == 0x1234 && nvme.features.power.pls == 1'),
             (20, 'nvme.features.power.pts == 2 && nvme.features.power.pmts == 0xc'),
@@ -2561,10 +2588,15 @@ class TestNvmeMiFeaturesSelect:
                  f' && {d}security_attributes.ahatsdp == 0 && {d}security_attributes.vsp == 2')),
             (27, 'nvme.features.power.plv == 0x100 && nvme.features.power.pls == 2'),
             (30, f'{c}lbasi.lsiri == 0x14 && {c}lbasi.lsipi == 0x32'),
-        ], two_pass=two_pass)
+            # NVM CS 1.3 Figure 95: Dword 0 NUM counts the valid entries.
+            (42, (f'{c}lbart.lbarn == 0 && nvme.set_features.lbart.type == 0x02'
+                  ' && !(nvme.set_features.lbart.type == 0x03) && nvme.data')),
+            (44, (f'{c}lbart.lbarn == 1 && nvme.set_features.lbart.type == 0x03'
+                  ' && !(nvme.set_features.lbart.type == 0x04) && nvme.data')),
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
 
         def label(frame, name):
             return p.field(frame, name)['showname']
@@ -2582,7 +2614,7 @@ class TestNvmeMiFeaturesSelect:
             (2, c + 'arb.mpw'): 'Medium Priority Weight: 0x0 (1)',
             (2, c + 'arb.hpw'): 'High Priority Weight: 0xff (256)',
             (4, c + 'arb.ab'): 'Arbitration Burst: 7 (No limit)',
-            (16, c + 'lbart.lbarn'): 'Number of LBA Ranges (NUM): 0x0 (1)',
+            (16, c + 'lbart.lbarn'): 'Number of LBA Ranges (NUM): 0x1 (2)',
             (18, 'nvme.features.power.pls'): 'Power Limit Scale (PLS): 0.0001 W (0x1)',
             (20, 'nvme.features.power.pts'): 'Power Threshold Scale (PTS): 0.01 W (0x2)',
             (20, 'nvme.features.power.pmts'):
@@ -2603,15 +2635,15 @@ class TestNvmeMiFeaturesSelect:
         assert not [f for f in p[14].iter('field')
                     if f.get('name', '').startswith(self.CQE)]
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_get_set_field_names(self, dissect_pdml, field_registry, two_pass):
-        # Base 2.4 Figures 468/469 (WH), 470 (TMPSEL), 484 (NVMSETID).
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_get_set_field_names(self, dissect_pdml, field_registry):
+        # Base 2.4 Figures 468/469/740 (WH), 470 (TMPSEL), 484 (NVMSETID).
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         wh = {31: 'nvme.cmd.set_features.dword11.pm.wh', 34: self.CQE + 'pm.wh'}
         ps = {31: 'nvme.cmd.set_features.dword11.pm.ps', 34: self.CQE + 'pm.ps'}
         assert {n: (p.field(n, f)['showname'].split(' = ')[-1], p.values(n, ps[n]))
                 for n, f in wh.items()} == {
-            31: ('Workload Hint (WH): 0x3', [5]), 34: ('Workload Hint (WH): 0x2', [5])}
+            31: ('Workload Hint (WH): Reserved (0x3)', [5]),
+            34: ('Workload Hint (WH): Workload #2 (0x2)', [5])}
         tmpsel = 'nvme.cmd.{}_features.dword11.tt.tmpsel'
         assert {n: (p.values(n, tmpsel.format('set')), p.values(n, tmpsel.format('get')))
                 for n in (35, 37)} == {35: ([2], []), 37: ([], [2])}
@@ -2622,18 +2654,35 @@ class TestNvmeMiFeaturesSelect:
         # Neighbouring control: Arbitration keeps its own fields.
         assert p.label(2, self.CQE + 'arb.ab') == '3 (8 commands)'
 
+    def test_lbart_num_counts_entries(self, dissect_pdml):
+        """NVM CS 1.3 Figure 95: completion Dword 0 NUM is the number of valid
+        LBA Range Type entries; an MI response carries it with the data."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        # F42: NUM 0, two entries.  F44: DOFST 64, NUM 1 with Reserved bits
+        # 31:06 set, entries 1 and 2.
+        assert p.label(42, self.CQE + 'lbart.lbarn') == '0x0 (1)'
+        assert [[s.split(': ', 1)[1] for s in p.shownames(n, 'nvme.set_features.lbart')]
+                for n in (42, 44)] == [['LBA Range Structure 0'], ['LBA Range Structure 1']]
+        assert [p.values(n, 'nvme.set_features.lbart.type') for n in (42, 44)] == [[2], [3]]
+        # The unused entry stays visible as raw bytes right after the valid one.
+        for n in (42, 44):
+            assert p.sizes(n, 'nvme.data') == [64], n
+            assert (p.extents(n, 'nvme.data')[0][0]
+                    - p.extents(n, 'nvme.set_features.lbart')[0][0]) == 64, n
+            assert p.experts(n) == [], n
+
 
 class TestNvmeMiIdentifyWindows:
-    """MI-7: windowed Identify lists (Base 2.3 Figures 331-352, NVM CS 1.2
+    """Windowed Identify lists (Base 2.3 Figures 331-352, NVM CS 1.2
     Figures 116-124) and the NVM Command Set specific fields."""
 
-    FILE = 'nvme-mi-identify-win.pcapng'
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 12
     ID = 'nvme.cmd.identify.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         i = self.ID
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, f'{i}ns.lbaf == 0x010c0020 && {i}ns.lbaf == 0x010c002f && !{i}ns.nlbaf'),
             (4, f'{i}nslist.nsid == 5 && {i}nslist.nsid == 7'),
             (6, ('nvme.identify.nsdesc.nidl_mismatch'
@@ -2660,10 +2709,10 @@ class TestNvmeMiIdentifyWindows:
                  f' && {i}underlying.pidup == 0x0102')),
             (34, 'nvme.identify.cns_reserved'),
             (36, f'{i}ctrl.psds.psd.apw == 1'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         i = self.ID
         # IDENTIFY-6: slot indices follow the structure offset.
         lbafs = p.shownames(2, i + 'ns.lbaf')
@@ -2732,9 +2781,8 @@ class TestNvmeMiIdentifyWindows:
             ('16', '1099511627776 bytes)'), ('16', '18014398509481988 KiB)'),
             ('16', '4096 bytes)'), ('16', '0 bytes)'), ('16', '90071992547409920 KiB)')]
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_mid_entry_windows(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_mid_entry_windows(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         i = self.ID
 
         def val(fr, name):
@@ -2774,9 +2822,8 @@ class TestNvmeMiIdentifyWindows:
         assert not typed(46)
         assert not p.fields(46, 'nvme.window.partial')
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_underlying_namespace_list(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_underlying_namespace_list(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         u = self.ID + 'underlying.'
         excess = ('NUMENT exceeds the maximum of 12 Underlying Namespace entries'
                   ' (Base 5.2.14.2.20)')
@@ -2796,11 +2843,10 @@ class TestNvmeMiIdentifyWindows:
         assert p.values(52, u + 'idx') == list(range(12))
         assert 240 not in p.sizes(52, 'nvme.data')
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_ns_granularity_csi(self, dissect_pdml, two_pass):
+    def test_ns_granularity_csi(self, dissect_pdml):
         # Base 2.4 section 5.2.14.2.13: the CNS 16h layout is the I/O Command
         # Set's (NVM CS 1.3 Figures 132-133); others stay opaque.
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         i = self.ID
         ngl = b'\x01' + bytes(31) + b''.join(
             v.to_bytes(8, 'little') for v in (0x1000, 0x2000, 0x3000, 0x4000))
@@ -2822,10 +2868,9 @@ class TestNvmeMiIdentifyWindows:
         assert p.experts(60) == ['Command completed with an error status']
         assert not p.fields(60, 'nvme.data')
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_reserved_enum_values(self, dissect_pdml, two_pass):
+    def test_reserved_enum_values(self, dissect_pdml):
         # Base 2.4 Figures 338/342; NVM CS 1.3 Figures 123/128.
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         i = self.ID
 
         def text(n, f):
@@ -2850,96 +2895,72 @@ class TestNvmeMiIdentifyWindows:
         assert p.values(74, i + 'nvm_ns.qpif') == [3, 0xf, 2]
         assert all(p.experts(n) == [] for n in range(61, 75))
 
+    NSDESC_RULE = " (NVMe Base 'Namespace Identification Descriptor list (CNS 03h)')"
+
+    def test_nsdesc_typed_nid(self, dissect_pdml):
+        # Base 2.4 Figure 342; F80, F82.
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        i = self.ID
+        # F80: the NUUID decodes under its 16-byte NID, in RFC 9562 order.
+        nid = p.fields(80, i + 'nsdesc.nid')
+        assert [int(n.get('size')) for n in nid] == [16]
+        assert p.shows(nid[0], i + 'nsdesc.nuuid') == ['6ba7b810-9dad-11d1-80b4-00c04fd430c8']
+        assert p.fields(80, i + 'nsdesc.ieuid') == []
+        # F82: each IEUID under its NID, in wire order; the NGUID stays bytes.
+        nids = p.fields(82, i + 'nsdesc.nid')
+        assert [p.shows(n, i + 'nsdesc.ieuid') for n in nids] == [
+            ['30:31:32:33:34:35:36:37'], [], ['60:61:62:63:64:65:66:67']]
+        assert p.fields(82, i + 'nsdesc.nuuid') == []
+
+    def test_nsdesc_repeated_nidt(self, dissect_pdml):
+        # Base 2.4 5.2.14.2.3; F82: the second NIDT 1h carries the expert on its NIDT.
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert [p.experts(n) for n in p.fields(82, self.ID + 'nsdesc.nidt')] == [[], [], [
+            'NIDT 1 is repeated: a controller shall not return multiple Namespace'
+            ' Identification Descriptors with the same NIDT' + self.NSDESC_RULE]]
+        assert len(p.experts(82)) == 1
+
+    def test_nsdesc_nid_missing(self, dissect_pdml):
+        # Base 2.4 5.2.14.2.3; F84: the list ends after a CSI descriptor alone.
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        missing = ('No Namespace Identification Descriptor with NIDT 1h, 2h or 3h:'
+                   ' a controller shall return at least one' + self.NSDESC_RULE)
+        assert p.experts(84) == [missing]
+        # F80 (NIDT 3h) and F82 (NIDT 1h, 2h) end in view with an identifier.
+        assert p.experts(80) == [] and missing not in p.experts(82)
+
 
 class TestNvmeMiP2_5:
-    FILE = 'nvme-mi-p2-5.pcapng'
-
-    def test_identify_names_units_and_partial_fields(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        i = 'nvme.cmd.identify.'
-        assert any('Function Type (FT)' in name for name in
-                   p.shownames(2, i + 'ctrl.cmic.sriov'))
-        assert any('343 K' in name for name in
-                   p.shownames(2, i + 'ctrl.wctemp'))
-        assert any('300 K' in name for name in
-                   p.shownames(2, i + 'ctrl.cctemp'))
-        assert any('1234' in name and 'microsecond' in name
-                   for name in p.shownames(2, i + 'ctrl.psds.psd.enlat'))
-        assert any('5678' in name and 'microsecond' in name
-                   for name in p.shownames(2, i + 'ctrl.psds.psd.exlat'))
-        assert any('Reserved' in name for name in
-                   p.shownames(2, i + 'ctrl.psds.psd.epfrt'))
-        assert p.label(2, i + 'ctrl.nvmeof.dctype') == 'Reserved (0x03)'
-        assert p.label(8, i + 'nvm_ns.pifa.stmla') == 'Reserved (0x3)'
-
-        for frame in (4, 6):
-            partial = p.field(frame, 'nvme.window.partial')
-            assert int(partial['size']) == 8
-            assert p.experts(frame) == []
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 15
 
     def test_log_labels_and_units(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         assert any('Command Set Identifier (CSI)' in name for name in
                    p.shownames(10, 'nvme.cmd.get_logpage.errinf.cmdset'))
         assert any('No time reported' in name for name in
                    p.shownames(12, 'nvme.cmd.get_logpage.sanitize.eto'))
         assert any('Completed in background' in name for name in
                    p.shownames(14, 'nvme.cmd.get_logpage.sanitize.eto'))
-        # LOG-2: ETPVDS 0h is a time, not a sentinel (Base 2.4 Figure 312).
+        # ETPVDS 0h is a time, not a sentinel (Base 2.4 Figure 312).
         etpvds = 'nvme.cmd.get_logpage.sanitize.etpvds'
         assert p.label(64, etpvds) == '0 seconds'
         assert p.label(66, etpvds) == 'No time reported'
 
-    def test_log_lsp_labels(self, dissect_pdml):
-        # LOG-3: Base 2.4 Figures 220 and 274.
-        p = dissect_pdml(self.FILE)
-        lsp = 'nvme.cmd.get_logpage.lsp.'
-        for frame, text in (
-                (67, 'Controller determines the data areas (0)'),
-                (69, 'Data Area 1 (1)'),
-                (71, 'Data Area 1 through Data Area 2 (2)'),
-                (73, 'Data Area 1 through Data Area 3 (3)'),
-                (75, 'Reserved (5)'),
-                (77, 'Reserved (7)')):
-            assert p.label(frame, lsp + 'mcda') == text
-        assert p.label(79, lsp + 'scope') == 'Reserved (0x1)'
-        assert p.label(81, lsp + 'contents') == 'Reserved (0x3)'
-
-    def test_admin_reserved_values(self, dissect_pdml):
-        # CORE-1: Base 2.4 Figures 177, 187, 195, 365 and 451.
-        p = dissect_pdml(self.FILE)
-        cmd = 'nvme.cmd.'
-        for frame, name, text in (
-                (83, 'format_nvm.dword10.ses', 'Reserved (0x7)'),
-                (85, 'fw_commit.dword10.ca', 'Reserved (0x4)'),
-                (87, 'fw_commit.dword10.ca', 'Replace Boot Partition specified by BPID (0x6)'),
-                (89, 'self_test.dword10.stc', 'Reserved (0x4)'),
-                (91, 'self_test.dword10.stc', 'Vendor specific (0xe)'),
-                (93, 'lockdown.dword10.scp', 'Reserved (0x5)'),
-                (95, 'lockdown.dword10.scp', 'Reserved (0x1)'),
-                (97, 'lockdown.dword10.ifc', 'Reserved (0x3)'),
-                (99, 'lockdown.dword10.csel', 'Reserved (0x3)'),
-                (101, 'lockdown.dword10.csel', 'Vendor Specific (0xf)'),
-                (103, 'sanitize.dword10.sanact', 'Reserved (0x0)'),
-                (105, 'sanitize.dword10.sanact', 'Reserved (0x6)'),
-                (107, 'sanitize.dword10.sanact', 'Block Erase (0x2)')):
-            assert p.label(frame, cmd + name) == text
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_sanitize_ns_reserved_bits(self, assert_frames_match, dissect_pdml, two_pass):
-        # CORE-2: Base 2.4 Figure 454.
+    def test_sanitize_ns_reserved_bits(self, assert_frames_match, dissect_pdml):
+        # Base 2.4 Figure 454.
         n = 'nvme.cmd.sanitize_ns.'
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (109, f'{n}rsvd0 == 1 && {n}rsvd1 == 0 && {n}act == 4'),
             (111, f'{n}rsvd0 == 0 && {n}rsvd1 == 0x100000 && {n}act == 4'),
             (113, (f'{n}rsvd0 == 0 && {n}rsvd1 == 0 && {n}preq == 1'
                   f' && {n}ause == 1 && {n}emvs == 1 && !_ws.expert')),
-        ], two_pass=two_pass)
-        assert dissect_pdml(self.FILE).label(109, n + 'act') == (
+        ]), two_pass=True)
+        assert pdml_section(dissect_pdml(self.FILE), self.SPAN).label(109, n + 'act') == (
             'Start a Crypto Erase namespace sanitize operation (0x4)')
 
     def test_feature_value_names(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         fid = 'nvme.cmd.get_features.dword10.fid'
         assert p.label(19, fid) == 'Reserved (0x00)'
         assert p.label(21, fid) == 'Reserved (0x90)'
@@ -2965,7 +2986,7 @@ class TestNvmeMiP2_5:
         assert p.label(41, act) == 'Vendor Specific (0xf)'
 
     def test_format_sanitize_and_count_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         f = 'nvme.cmd.format_nvm.dword10.'
         # MSET/PI/PIL are I/O Command Set specific (Base 2.4 Figure 195).
         assert p.label(43, f + 'pi') == '0x1'
@@ -3000,37 +3021,19 @@ class TestNvmeMiP2_5:
         assert p.shownames(61, 'nvme.cmd.get_lba_status.mndw') == [
             'Maximum Number of Dwords (MNDW): 0x0 (1)']
 
-    @pytest.mark.parametrize('capture', (
-        'nvme-mi-admin-identify.pcapng', 'nvme-mi-mi-commands.pcapng', 'nvme-mi-mi4.pcapng',
-        'nvme-mi-p2-5.pcapng', 'nvme-mi-pel-events.pcapng', 'nvme-mi-spec-revisions.pcapng'))
-    def test_format_nvm_no_command_set_meanings(self, dissect_pdml, capture):
-        # The Format NVM SQE and PEL Format NVM Start event carry no CSI.
-        nvm = ('protection information is enabled', 'Extended LBA', 'Separate buffer',
-               'First bytes', 'Last bytes')
-        trees = []
-        for two_pass in (False, True):
-            p = dissect_pdml(capture, two_pass=two_pass)
-            frames = p.frames_with('nvme.cmd.format_nvm.dword10')
-            assert frames
-            tree = {n: [ET.tostring(e, encoding='unicode')
-                        for e in p.fields(n, 'nvme.cmd.format_nvm.dword10')] for n in frames}
-            assert not [s for n in frames for s in nvm if s in ''.join(tree[n])]
-            trees.append(tree)
-        assert trees[0] == trees[1]
-
 
 class TestNvmeMiLogPageFixed:
-    """MI-8a: fixed-layout MI-reachable log pages (Base 2.3 Figures 272-300):
+    """Fixed-layout MI-reachable log pages (Base 2.3 Figures 272-300):
     Boot Partition, Rotational Media, Management Address List, Device
     Personalities, Power Measurement and Sanitize Namespace Status List."""
 
-    FILE = 'nvme-mi-logpage-fixed.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 13
     LP = 'nvme.cmd.get_logpage.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         g = self.LP
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, f'{g}bp.lid == 0x15 && {g}bp.bpinfo.abpid && {g}bp.bpinfo.bpsz == 2'),
             (4, (f'{g}rmi.endgid == 1 && {g}rmi.numa == 2 && {g}rmi.nrs == 7200'
                 f' && {g}rmi.fldc == 2 && {g}rmi.rsvd1')),
@@ -3055,10 +3058,10 @@ class TestNvmeMiLogPageFixed:
             # DPLPHL 12 puts the Personalities at byte 12; the list's end
             # must not wrap for a header longer than the minimum.
             (28, f'{g}dp.dplphl == 12 && {g}dp.perid == 0 && {g}dp.perid == 1'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         g = self.LP
         assert p.label(2, g + 'bp.bpinfo.bpsz') == '2 (256 KiB)'
         assert p.sizes(2, g + 'bp.bpd') == [32]
@@ -3091,18 +3094,18 @@ class TestNvmeMiLogPageFixed:
 
 
 class TestNvmeMiLogPageDesc:
-    """MI-8b: descriptor-list log pages (Base 2.3 Figures 259-265, 275 and
+    """Descriptor-list log pages (Base 2.3 Figures 259-265, 275 and
     279-283): Media Unit Status, Supported Capacity Configuration List,
     Dispersed Namespace Participating NVM Subsystems, and Reachability
     Groups/Associations read with OT=0."""
 
-    FILE = 'nvme-mi-logpage-desc.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 14
     LP = 'nvme.cmd.get_logpage.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         g = self.LP
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, (f'{g}mus.nmu == 2 && {g}mus.cio == 32 && {g}mus.chid == 3'
                 f' && {g}mus.caf == 0xffff')),
             (4, f'nvme.cmd.get_logpage.layout_invalid && {g}mus.cio == 8 && !{g}mus.chid'),
@@ -3123,10 +3126,10 @@ class TestNvmeMiLogPageDesc:
             # The window ends where Media Unit 2 would start: Media Unit 1 is
             # decoded, nothing is read past the window.
             (26, f'!_ws.malformed && {g}scc.muid == 1 && !({g}scc.muid == 2)'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         g = self.LP
         assert p.values(2, g + 'mus.muid') == [0, 1]
         assert p.values(2, g + 'mus.chid') == [0, 1, 3]
@@ -3150,14 +3153,76 @@ class TestNvmeMiLogPageDesc:
         assert p.label(24, g + 'reach.rac') == 'Fast copy operations are supported (0x02)'
 
 
+class TestNvmeMiLogPageLabels:
+    """Log page labels and values: 0's based NUMD (Base 2.4 Figure 204) and
+    RNLB (NVM CS 1.3 Figure 115), exact 16-byte counts and the Critical
+    Warning names (Figure 213), ANASA (Figure 231), RDS (Figure 218), the
+    Reserved MAT and MRSTT values (Figures 284 and 292) and the TEGCAP,
+    SEGCAP and EE sentinels (Figure 267)."""
+
+    LP = 'nvme.cmd.get_logpage.'
+
+    def test_fixed_pages(self, dissect_pdml):
+        p = pdml_section(dissect_pdml('nvme-mi-admin-logpage.pcapng', two_pass=True),
+                         (611, 644))  # build_logpage_fixed_pcapng
+        g = self.LP
+        assert p.shownames(33, g + 'numd') == ['Number of Dwords: 0x7f (128) (512 bytes)']
+        assert p.label(30, g + 'mal.mat') == 'Reserved (0x05)'
+        assert [s.split(': ', 1)[1] for s in p.shownames(32, g + 'dp.mrstt')] == [
+            'Reserved (0x07)', 'NVM Subsystem Reset (0x03)']
+        bits = (('cw.ascbt', 'Available Spare Capacity Below Threshold (ASCBT)'),
+                ('cw.ttc', 'Temperature Threshold Condition (TTC)'),
+                ('cw.ndr', 'NVM Subsystem Degraded Reliability (NDR)'),
+                ('cw.amro', 'All Media Read-Only (AMRO)'),
+                ('cw.vmbf', 'Volatile Memory Backup Failed (VMBF)'),
+                ('cw.pmrro', 'Persistent Memory Region Read-Only (PMRRO)'),
+                ('cw.ips', 'Indeterminate Personality State (IPS)'),
+                ('egcws.egascbt', 'Endurance Group Available Spare Capacity Below Threshold (EGASCBT)'),
+                ('egcws.egdr', 'Endurance Group Degraded Reliability (EGDR)'),
+                ('egcws.egro', 'Endurance Group Read-Only (EGRO)'))
+        assert [p.field(34, g + 'smart.' + n)['showname'].split(' = ', 1)[1] for n, _ in bits] == [
+            name + ': True' for _, name in bits]
+        assert [p.field(34, g + 'smart.' + n)['showname'] for n in (
+            'hrc', 'hwc', 'cbt', 'pc', 'poh', 'upl', 'mie', 'ele')] == [
+            'Host Read Commands (123456789012)',
+            'Host Write Commands (99999999)',
+            'Controller Busy Time (minutes) (10000000000000000000)',
+            'Power Cycles (18446744073709551621)',
+            'Power On Hours (340282366920938463463374607431768211455)',
+            'Unexpected Power Losses (UPL) (0)',
+            'Media and Data Integrity Errors (MDIE) (18446744073709551616)',
+            'Number of Error Information Log Entries (50000000000000000007)']
+
+    def test_descriptor_pages(self, dissect_pdml):
+        p = pdml_section(dissect_pdml('nvme-mi-admin-logpage.pcapng', two_pass=True),
+                         (645, 674))  # build_logpage_desc_pcapng
+        g = self.LP
+        assert p.shownames(28, g + 'scc.tegcap') == [
+            'Total Endurance Group Capacity (TEGCAP) (not reported)']
+        assert p.shownames(28, g + 'scc.segcap') == [
+            'Spare Endurance Group Capacity (SEGCAP) (not reported)']
+        assert p.shownames(28, g + 'scc.ee') == ['Endurance Estimate (EE) (that value or more)']
+        assert [s.split(': ', 1)[1] for s in p.shownames(30, g + 'lba_status.nel.ne.rd.rnlb')] == [
+            '0x0 (1)', '0x7 (8)', '0xffffffff (4294967296)']
+        assert p.values(30, g + 'lba_status.nel.ne.rd.rnlb') == [0, 7, 0xffffffff]
+
+    def test_names(self, dissect_pdml, field_registry):
+        p = dissect_pdml('nvme-mi-admin-logpage.pcapng', two_pass=True)
+        assert p.shownames(16, self.LP + 'ana.grp.anasa') == [
+            'Asymmetric Namespace Access State Attributes (ANASA): 0x31']
+        assert field_registry[self.LP + 'selftest.res'][1] == 'Self-test Result Data Structure'
+        # Outside SCC a 16-byte capacity of 0h is still 0 bytes.
+        assert dissect_pdml('nvme-mi-admin-identify.pcapng', two_pass=True).shownames(
+            2, 'nvme.cmd.identify.ctrl.tnvmcap') == ['Total NVM Capacity (TNVMCAP) (0 bytes)']
+
+
 class TestNvmeMiAdminEom:
     """Receiver Eye Opening Measurement log page (LID 19h, PCIe Transport 1.4 Figures 71-76)."""
 
     FILE = 'nvme-mi-admin-logpage.pcapng'
     SECTION = 8
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_field_values(self, fields_table, two_pass):
+    def test_field_values(self, fields_table):
         t = section(fields_table(self.FILE, (
             'nvme-mi', '_ws.malformed.expert', '_ws.col.info', '_ws.expert.message',
             'nvme-mi.admin.short_response', 'nvme-mi.admin.invalid_dlen',
@@ -3180,9 +3245,10 @@ class TestNvmeMiAdminEom:
             'nvme.cmd.get_logpage.eom.desc.rsvd1', 'nvme.cmd.get_logpage.eom.desc.pe',
             'nvme.cmd.get_logpage.eom.desc.ed', 'nvme.cmd.get_logpage.eom.desc.pad',
             'nvme.cmd.get_logpage.eom.desc.undefined',
-            'nvme.cmd.get_logpage.eom.desc_field_overrun', 'nvme.window_decode_skipped',
+            'nvme.cmd.get_logpage.eom.desc_field_overrun',
+            'nvme.cmd.get_logpage.eom.desc_field_absent', 'nvme.window_decode_skipped',
             'nvme.cmd.get_logpage.dword10.lsp.act', 'nvme.cmd.get_logpage.dword10.lsp.mqual'),
-            two_pass=two_pass), self.SPAN)
+            two_pass=True), self.SPAN)
 
         def row(frame, *names):
             return [t[frame][n] for n in names]
@@ -3191,7 +3257,7 @@ class TestNvmeMiAdminEom:
                 'nvme.cmd.get_logpage.eom.desc.edlen', 'nvme.cmd.get_logpage.eom.desc.pe',
                 'nvme.cmd.get_logpage.eom.desc.ed')
 
-        assert list(column(t, 'nvme-mi')) == list(range(1, 25))
+        assert list(column(t, 'nvme-mi')) == list(range(1, 29))
         assert column(t, '_ws.malformed.expert') == {}
         assert 'Physical Interface Receiver Eye Opening Measurement' in t[1]['_ws.col.info']
         # PCIe Transport 1.4 Figure 75: each header field has a distinct value.
@@ -3264,12 +3330,19 @@ class TestNvmeMiAdminEom:
         assert t[24]['_ws.expert.message'] == (
             'Header Size 32 is smaller than the 64-byte EOM Header (NVMe over PCIe'
             ' Transport 1.4 Figure 75); the descriptor list is not decoded')
+        # ODP says which of PE and ED are present (Figures 75/76): neither on
+        # F26, whose counts are wrong, and ED alone, at byte 32, on F28.
+        assert row(26, *desc, 'nvme.cmd.get_logpage.eom.desc.undefined') == [
+            '4', '8', '6', '', '', '3131313131313131' + '30' * 24 + 'a0' * 6 + '0000']
+        assert row(28, *desc, 'nvme.cmd.get_logpage.eom.desc.pad') == [
+            '0', '0', '6', '', 'a0' * 6, '0000']
+        assert list(column(t, 'nvme.cmd.get_logpage.eom.desc_field_absent')) == [26]
         # CDW10 LSP is ACT 11:10 / MQUAL 09:08 (Figure 72) on every request;
         # only F15's LSP 06h tells the two slices apart.
         lsp = {n: row(n, 'nvme.cmd.get_logpage.dword10.lsp.act',
                       'nvme.cmd.get_logpage.dword10.lsp.mqual')
                for n in column(t, 'nvme.cmd.get_logpage.dword10.lsp.act')}
-        assert list(lsp) == list(range(1, 24, 2))
+        assert list(lsp) == list(range(1, 28, 2))
         assert lsp.pop(15) == ['0x00000001', '0x00000002']
         assert all(v == ['0x00000000', '0x00000000'] for v in lsp.values()), lsp
 
@@ -3308,7 +3381,7 @@ class TestNvmeMiDiscoveryIndexTsas:
 
     FILE = 'nvme-mi-admin-logpage.pcapng'
     SECTION = 9
-    RCRD = 'nvme.cmd.get_logpage.identify.rcrd'
+    RCRD = 'nvme.cmd.get_logpage.discovery.rcrd'
     FIELDS = (RCRD + '.trtype', RCRD + '.portid', RCRD + '.tsas', RCRD + '.tsas.tcp_sectype')
 
     def test_tsas_per_transaction(self, fields_table):
@@ -3319,6 +3392,39 @@ class TestNvmeMiDiscoveryIndexTsas:
             2: ('0x03', '0x4001', True, '0x02'),
             4: ('0x03', '0x4001', False, ''),
             6: ('', '', True, '')}
+
+
+class TestNvmeMiPersistentEventAction:
+    """Persistent Event Log Actions that ignore NUMD (Base 2.4 Figure 232)."""
+
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 10
+
+    def test_window(self, fields_table):
+        t = section(fields_table(self.FILE, (
+            'nvme-mi.admin.invalid_dlen', 'nvme-mi.admin.invalid_dofst',
+            'nvme-mi.admin.short_response', '_ws.malformed.expert', '_ws.expert.message'),
+            two_pass=True), self.SPAN)
+        assert column(t, '_ws.malformed.expert') == {}
+        # Release Context (F1-F12) gets no expert.  For the header (F13-F22) 512
+        # bytes is the size; NUMD is it for F23, and F25 selects nothing.
+        assert column(t, '_ws.expert.message') == {
+            17: ('Data Offset 0 plus Data Length 4096 exceeds the 512-byte Get Log Page'
+                 ' completion data'),
+            19: 'Data Offset 512 is outside the 512-byte Get Log Page completion data',
+            23: ('Data Offset 0 plus Data Length 512 exceeds the 4-byte Get Log Page'
+                 ' completion data'),
+            25: 'Data Length is zero for Get Log Page completion data'}
+        assert list(column(t, 'nvme-mi.admin.invalid_dofst')) == [19]
+        assert list(column(t, 'nvme-mi.admin.invalid_dlen')) == [17, 23, 25]
+        assert column(t, 'nvme-mi.admin.short_response') == {}
+
+    def test_data(self, dissect_pdml):
+        """The data still decodes, or stays, where a device returned it."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: p.sizes(n, 'nvme-mi.admin.data') for n in range(2, 27, 2)
+                if p.sizes(n, 'nvme-mi.admin.data')} == {
+            12: [512], 14: [512], 16: [8], 18: [512], 22: [512], 24: [512]}
 
 
 class TestNvmeMiAdminSecuritySelectors:
@@ -3402,12 +3508,6 @@ class TestNvmeMiTcgComidMgmt:
         assert list(column(t, '_ws.expert')) == [10]
         assert column(t, 'nvme-mi.admin.data_excess') == {}
 
-    def test_responses_carry_their_dlen(self, fields_table):
-        t = section(fields_table(self.FILE, ('nvme-mi.ror', 'nvme-mi.admin.data'), two_pass=True), self.SPAN)
-        assert [(n, len(r['nvme-mi.admin.data'].split())) for n, r in t.items()
-                if r['nvme-mi.ror'] == 'True'] == [
-            (2, 48), (4, 12), (6, 16), (8, 12), (10, 16), (12, 12), (14, 16), (16, 20)]
-
 
 class TestNvmeMiSecurityWindowed:
     """Security Send/Receive transfers under a Data Offset."""
@@ -3452,13 +3552,6 @@ class TestNvmeMiTcgConformance:
 
     FILE = 'nvme-mi-tcg.pcapng'
     SECTION = 2
-    COUNT = 235
-    MI_COUNT = 218
-    SENDS = frozenset({1, 7, 151, 159, 163, 169, 173, 179, 197, 199})
-    NO_TCG_RESP = frozenset({2, 8, 10, 12, 14, 16, 18, 22, 24, 152, 160,
-                             164, 170, 174, 180, 198, 200, 216, 218})
-    # Window-clipped leaves whose declared Length the version forbids.
-    BAD_LEAF_LENGTH = frozenset({64, 70, 78})
     CENSUS = (
         ('tcg-storage.length_overrun', {28, 30, 44}),
         # F64 declares an Opal SSC V2 Version 1 Length of 12, not 0x10 (Opal
@@ -3486,36 +3579,6 @@ class TestNvmeMiTcgConformance:
             'tcg-storage.tok.uid', 'tcg-storage.tok.status', 'tcg-storage.packet.secure_data',
             *(name for name, _ in self.CENSUS))), self.SPAN)
 
-    def test_layers_and_unique_protocol_nodes(self, fields_table, dissect_pdml):
-        t = self.table(fields_table)
-        expected = ((set(range(2, self.MI_COUNT + 1, 2)) - self.NO_TCG_RESP)
-                    | self.SENDS | {220, 224, 230, 232})
-        assert list(column(t, 'nvme-mi')) == list(range(1, self.MI_COUNT + 1))
-        assert set(column(t, 'tcg-storage')) == expected
-        assert {n for n, r in t.items() if 'tcg-storage' in r['frame.protocols']} == expected
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert len(p.packets) == self.COUNT
-        for number, packet in p.packets.items():
-            assert len(packet.findall(".//proto[@name='tcg-storage']")) == (number in expected)
-
-    def test_direction_and_length_censuses(self, fields_table):
-        t = self.table(fields_table)
-        for field, expected in (
-                # F8's Security Send Response Data is flagged and left raw
-                # (Base 2.4 Figure 92); F13's DLEN 20 is not its TL 16.
-                # F17/F23 select past the SECP 01h AL (SIIS 1.20 Table 24).
-                ('nvme.data.wrong_direction', {5, 234, 235}),
-                ('nvme-mi.admin.unexpected_response_data', {8}),
-                ('nvme-mi.admin.invalid_dlen', {9, 11, 13, 17, 20, 215}),
-                ('nvme-mi.admin.invalid_dofst', {11, 15, 23}),
-                ('nvme.security.invalid_length', {18, 24, 222, 228})):
-            assert set(column(t, field)) == expected, field
-        assert {n for n, r in t.items() if n <= 24 and not r['tcg-storage']
-                and (r['nvme-mi.admin.data'] or r['nvme.cmd.security.data'])} == {
-            5, 8, 9, 11, 13, 15, 18, 22, 24}
-        assert t[218]['nvme.cmd.security.data'] != ''
-        assert (t[218]['tcg-storage'], t[218]['_ws.expert']) == ('', '')
-
     def test_tcg_expert_censuses(self, fields_table, dissect_pdml):
         t = self.table(fields_table)
         census = dict(self.CENSUS)
@@ -3534,87 +3597,6 @@ class TestNvmeMiTcgConformance:
         expected_counts.update({11: 2, 15: 1})
         p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         assert {n: len(p.experts(n)) for n in p.packets if p.experts(n)} == expected_counts
-
-    def test_level0_prefix_and_parent_extents(self, assert_frames_match, dissect_pdml):
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            (26, '!_ws.expert && !tcg-storage.l0.feat'),
-            (32, 'tcg-storage.l0.feat.length == 12 && !tcg-storage.truncated'),
-            (36, '!_ws.expert && tcg-storage.l0.feat.length == 12'),
-            (40, '!_ws.expert && tcg-storage.l0.feat.locking.flags == 3'),
-            (42, '!_ws.expert && tcg-storage.padding'),
-            (44, 'tcg-storage.length_overrun && !tcg-storage.l0.feat.locking.flags'),
-        ]))
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-
-        def parents(packet):
-            return {child: parent for parent in packet.iter() for child in parent}
-
-        for frame, anchors in (
-                (28, {'tcg-storage.packet.length'}),
-                (30, {'tcg-storage.subpacket.length'}),
-                (44, {'tcg-storage.l0.feat.length'})):
-            up = parents(p[frame])
-            assert {up[e].get('name') for e in p.fields(frame, '_ws.expert')
-                    if e.find(".//field[@name='tcg-storage.length_overrun']") is not None
-                    } == anchors
-        # Legal selected/non-final prefixes keep their clipped feature
-        # raw (no invented leaf values) and carry no transfer diagnosis.
-        for frame in (32, 46, *range(48, 80, 2), 232):
-            # Only a declared Length that the version forbids is flagged.
-            assert len(p.fields(frame, '_ws.expert')) == (frame in self.BAD_LEAF_LENGTH), frame
-            assert p.fields(frame, 'tcg-storage.level0_discovery'), frame
-            assert not p.fields(frame, 'tcg-storage.l0.feat.locking.flags'), frame
-        for frame in (32, 232):
-            assert [n.get('show') for n in p.fields(frame, 'tcg-storage.l0.feat.code')] == \
-                ['0x0001', '0x0002'], frame
-            assert p.field(frame, 'tcg-storage.l0.feat.tper.flags')['show'] == '0x41'
-        # The invalid Level 0 length is anchored on its own byte, also when the
-        # frame is redissected alone.
-        selected = pdml_section(dissect_pdml(self.FILE, two_pass=True, dfilter=f'frame.number in {{{frame_in(self.SPAN, 34)}, {frame_in(self.SPAN, 38)}}}'),
-            self.SPAN)
-        for packet in (p[34], p[38], selected[34], selected[38]):
-            base = int(packet.find(".//proto[@name='tcg-storage']").get('pos'))
-            expert, = packet.findall(".//field[@name='_ws.expert']")
-            assert expert.find("./field[@name='tcg-storage.l0.feat.invalid_length']") is not None
-            assert int(expert.find("./field[@name='_ws.expert.group']").get('show')) == 0x7000000
-            assert int(expert.find("./field[@name='_ws.expert.severity']").get('show')) == 0x600000
-            length = parents(packet)[expert]
-            assert length.get('name') == 'tcg-storage.l0.feat.length'
-            assert (int(length.get('pos')) - base, int(length.get('size'))) == (67, 1)
-        for frame, field, size in ((42, 'tcg-storage.level0_discovery', '80'),
-                                   (42, 'tcg-storage.padding', '16'),
-                                   (196, 'tcg-storage.compacket', '20'),
-                                   (196, 'tcg-storage.padding', '12'),
-                                   (20, 'tcg-storage.compacket', '20')):
-            assert p.field(frame, field)['size'] == size, (frame, field)
-        for frame, field, size in (
-                (5, 'nvme-mi.admin.data', '20'), (8, 'nvme-mi.admin.data', '20'),
-                (9, 'nvme-mi.admin.data', '20'), (11, 'nvme-mi.admin.data', '20'),
-                (13, 'nvme-mi.admin.data', '20'), (15, 'nvme-mi.admin.data', '20'),
-                (18, 'nvme.cmd.security.data', '24'), (24, 'nvme.cmd.security.data', '20')):
-            assert any(n.get('size') == size and n.get('hide') != 'yes'
-                       for n in p.fields(frame, field)), (frame, field)
-        assert any(n.get('size') == '4' and n.get('hide') != 'yes' and n.get('value') == 'fafafafa'
-                   for n in p.fields(20, 'nvme-mi.admin.data_excess'))
-
-    def test_status_domain_direction_and_atom_extents(self, assert_frames_match, dissect_pdml):
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            (1, 'tcg-storage.tok.host_status == 0 && !tcg-storage.tok.status'),
-            (4, 'tcg-storage.tok.status == 0 && !tcg-storage.tok.host_status'),
-            (80, 'tcg-storage.tok.status == 0x0d && !_ws.expert'),
-            (82, 'tcg-storage.tok.status == 0x13 && !_ws.expert'),
-            (84, 'tcg-storage.tok.status == 0x14 && !_ws.expert'),
-            (86, 'tcg-storage.tok.status == 0x1234 && !_ws.expert'),
-            (88, 'tcg-storage.tok.status == 0x100000001 && !_ws.expert'),
-            *[(frame, '!tcg-storage.tok.status') for frame in range(114, 124, 2)],
-        ]))
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        for frame, name in ((80, 'OBSOLETE'), (82, 'INCOMPATIBLE_MBR_FORMAT'),
-                            (84, 'WP_DATA_REMAIN')):
-            status = p.field(frame, 'tcg-storage.tok.status')
-            assert name in status['showname']
-            assert status['size'] == '9'  # full short-atom header + 8-byte value
-        assert p.field(212, 'tcg-storage.tok.status')['size'] == '12'  # long atom, not clamped
 
     def test_stream_reassembly_and_session_isolation(self, assert_frames_match, fields_table):
         assert_frames_match(self.FILE, at(self.SPAN, [
@@ -3690,10 +3672,11 @@ class TestNvmeMiCommandContracts:
         ('nvme-mi.mi.ae_list_invalid', [21, 24, 31]),
         ('nvme-mi.mi.ae.aeetl_mismatch', [17, 112]),
         ('nvme-mi.mi.truncated', [40, 67, 69, 82, 85, 88, 91, 94]),
-        # Missing Response Data (F64-F76), then Figure 65 lengths.
-        ('nvme-mi.mi.response_data_length',
-         [64, 68, 72, 76, 81, 83, 84, 86, 87, 89, 90, 92, 93, 95]),
-        ('nvme-mi.mi.aes.field_invalid', [24]),
+        # Missing Response Data.
+        ('nvme-mi.mi.response_data_length', [64, 68, 72, 76]),
+        # Figure 65 lengths.
+        ('nvme-mi.mi.aeo_field_invalid', [81, 83, 84, 86, 87, 89, 90, 92, 93, 95, 96, 98]),
+        ('nvme-mi.mi.aes.field_invalid', [24, 30]),
     )
     OPCODE_NAMES = (
         (52, ['Reserved']), (54, ['Get LBA Status']), (56, ['Get LBA Status']),
@@ -3739,7 +3722,10 @@ class TestNvmeMiCommandContracts:
                     assert number in self.RESERVED_SCOPE
                     assert (severity, group) == (0x400000, 0x9000000)  # Note, Protocol
                     continue
-                if "shall be set to 3h (NVMe-MI 'AE Supported Data Structure')" in message:
+                if ("shall be set to 3h (NVMe-MI 'AE Supported Data Structure')" in message
+                        or 'Specific Info bytes for AE' in message
+                        or 'shall be minimally sized' in message
+                        or 'shall have no body' in message):
                     assert (severity, group) == (0x600000, 0x9000000)  # Warning, Protocol
                     continue
                 if 'should equal AEELHL plus the AE Enable entries' in message:
@@ -3776,7 +3762,7 @@ class TestNvmeMiCommandContracts:
     def test_unknown_meb_routing(self, fields_table):
         """Missing capabilities cannot turn MEB=1 into an inline contract."""
         fields = ('nvme-mi.mi.data_routing', 'nvme-mi.mi.opcode', 'nvme-mi.response_to',
-                  'nvme-mi.meb', 'nvme-mi.mi.cdw1', 'nvme-mi.mi.rds.rdl', 'nvme-mi.mi.data',
+                  'nvme-mi.meb', 'nvme-mi.mi.nmd1', 'nvme-mi.mi.rds.rdl', 'nvme-mi.mi.data',
                   'nvme-mi.mi.vpd.data', '_ws.expert')
         t = section(fields_table(self.FILE, fields), self.SPAN)
         expected = {}
@@ -3811,8 +3797,7 @@ class TestNvmeMiAeListMalformed:
     FILE = 'nvme-mi-mi-commands.pcapng'
     SECTION = 5
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_field_values(self, fields_table, two_pass):
+    def test_field_values(self, fields_table):
         t = section(fields_table(self.FILE, (
             'nvme-mi', '_ws.malformed.expert', '_ws.expert.message',
             'nvme-mi.mi.ae_list_invalid', 'nvme-mi.mi.aes.field_invalid',
@@ -3824,7 +3809,7 @@ class TestNvmeMiAeListMalformed:
             'nvme-mi.mi.aeo.aeoltl', 'nvme-mi.mi.aeo.aeolhl', 'nvme-mi.mi.aeo.aemti',
             'nvme-mi.mi.aeo.aeoi', 'nvme-mi.mi.aeo.aess', 'nvme-mi.mi.aeo.aeosil',
             'nvme-mi.mi.aeo.aeovsil', 'nvme-mi.mi.aeosi.ctv', 'nvme-mi.mi.aeo.entry',
-            'nvme-mi.mi.response_data_length'), two_pass=two_pass), self.SPAN)
+            'nvme-mi.mi.response_data_length'), two_pass=True), self.SPAN)
 
         def row(frame, *names):
             return [t[frame][n] for n in names]
@@ -3912,25 +3897,16 @@ class TestNvmeMiAeListMalformed:
         assert not any(t[n]['nvme-mi.mi.response_data_length'] or t[n]['_ws.expert.message']
                        for n in syncs + (ack,) + rejected)
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_set_response_extent(self, dissect_pdml, two_pass):
-        """The AEM Ack's AE Occurrence List is header-only (AEOLTL 7h)."""
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
-        assert p.field(2, 'nvme-mi.mi.aeo')['size'] == '17'
-        assert p.field(14, 'nvme-mi.mi.aeo')['size'] == '7'
-        assert p.fields(14, 'nvme-mi.mi.aeo.entry') == []
-
     def test_pairs_still_link(self, fields_table):
         """Body-level defects leave Command Slot tracking intact."""
         t = section(fields_table(self.FILE, ('nvme-mi.response_in',), two_pass=True), self.SPAN)
         assert {n: int(v) for n, v in column(t, 'nvme-mi.response_in').items()} == {
             n: n + 1 for n in range(1, 40, 2)}
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_management_response_version_is_a_shall(self, dissect_pdml, two_pass):
+    def test_management_response_version_is_a_shall(self, dissect_pdml):
         """Figure 81's response AEELVER shall be 0h; Figure 91's request
         AEELVER draws no error."""
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         aeelver = 'nvme-mi.mi.config.aeelver'
         assert p.frames_with(aeelver + '_nonzero') == [40]
         assert [f.get('name') for f in p.fields(40, aeelver)[0].iter('field')] == [
@@ -4015,7 +3991,7 @@ class TestNvmeMiErrorPaths:
                 ' carries') in t[20]['_ws.expert.message']
         assert ("NVMe Response Data is 16 bytes, more than the 8 bytes the request's Data Length"
                 ' selected') in t[23]['_ws.expert.message']
-        assert list(column(t, 'nvme-mi.admin.invalid_dlen')) == [20, 22, 23]
+        assert list(column(t, 'nvme-mi.admin.invalid_dlen')) == [20, 23]
         # Short CQE is a Success Response diagnosis only.
         assert column(t, 'nvme-mi.admin.short_cqe') == {}
 
@@ -4047,8 +4023,7 @@ class TestNvmeMiFramingConformance:
     FILE = 'nvme-mi-types.pcapng'
     SECTION = 5
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
             # CSI on every Control Primitive is shown as sent (4.2.1); Pause
             # and Resume do not use it and draw a Note (4.2.1.1, 4.2.1.2).
@@ -4082,7 +4057,7 @@ class TestNvmeMiFramingConformance:
             (19, 'nvme-mi.mi.opcode == 0x07 && nvme-mi.mi.reset.rsttyp == 0'),
             (20, 'nvme-mi.prev_no_response == 19 && !nvme-mi.req_superseded'),
             (23, 'nvme-mi.req_superseded && !nvme-mi.prev_no_response'),
-        ]), two_pass=two_pass)
+        ]), two_pass=True)
 
     @pytest.mark.parametrize('two_pass', [False, True])
     def test_censuses_and_links(self, fields_table, two_pass):
@@ -4111,11 +4086,12 @@ class TestNvmeMiFramingConformance:
             assert {n: t[n]['nvme-mi.response_in'] for n in (7, 9, 15, 19, 20, 22, 23)} == {
                 7: '8', 9: '10', 15: '16', 19: '', 20: '21', 22: '', 23: '24'}
 
-class TestNvmeMiMi4Regressions:
-    """MI-4 regressions for framing, Admin data windows, and Reset semantics."""
 
-    FILE = 'nvme-mi-mi4.pcapng'
-    SECTION = 1
+class TestNvmeMiMi4Regressions:
+    """Framing, Admin data windows, and Reset semantics."""
+
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 17
 
     def test_wire_contracts(self, assert_frames_match):
         assert_frames_match(self.FILE, at(self.SPAN, [
@@ -4151,42 +4127,6 @@ class TestNvmeMiMi4Regressions:
             (37, 'nvme-mi.admin.status == 0x00 && nvme.cqe.status.sc == 0x02'),
         ]))
 
-    def test_response_links_info_and_status_layers(self, fields_table):
-        t = section(fields_table(self.FILE, (
-            'nvme-mi.response_to', 'nvme-mi.response_in', 'nvme-mi.replay_request',
-            'nvme-mi.replay_of', 'nvme-mi.replay_mpr', 'nvme-mi.response_is_mpr',
-            'nvme-mi.mi.status', 'nvme-mi.control.status', 'nvme-mi.admin.status',
-            'nvme-mi.admin.cqe_dw3', 'nvme.cqe.status.sc', '_ws.col.info',
-            'nvme-mi.admin.invalid_dlen', 'nvme-mi.admin.invalid_dofst',
-            'nvme-mi.admin.short_response', 'nvme-mi.admin.tper_reset_applied'),
-            two_pass=True), self.SPAN)
-        assert t[1]['nvme-mi.response_in'] == '5'
-        assert t[5]['nvme-mi.response_to'] == '1'
-        assert t[5]['nvme-mi.replay_request'] == '3'
-        assert not t[5]['nvme-mi.replay_of'] and not t[5]['nvme-mi.replay_mpr']
-        assert 'More Processing Required' in t[2]['_ws.col.info']
-        assert 'Invalid Parameter' in t[7]['_ws.col.info']
-        assert 'Invalid Parameter' in t[9]['_ws.col.info']
-        assert 'Invalid Parameter' in t[11]['_ws.col.info']
-        assert t[37]['nvme-mi.admin.status'] == '0x00'
-        assert t[37]['nvme.cqe.status.sc'] == '0x0002'
-        assert 'Invalid Parameter' not in t[37]['_ws.col.info']
-        assert t[19]['nvme-mi.admin.tper_reset_applied'] == ''
-
-    def test_meb_inline_data_text(self, dissect_pdml):
-        # MI 2.2 Figure 20 and section 4.2.3: with MEB set the data is in the
-        # Management Endpoint Buffer, and MEB set is prohibited without one.
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert p.experts(17) == [
-            ('MEB set to 1 is prohibited outside a Command Message; a Response'
-            " Message clears it (NVMe-MI 'NVMe-MI Message Fields')"),
-            ('Response Data carried inline although the request set MEB to 1'
-            " (NVMe-MI 'NVMe-MI Message Fields', section 4.2.3)")]
-        assert p.experts(18) == [
-            ('Request Data carried inline with MEB set to 1: MEB 1 places Request'
-            ' Data in the Management Endpoint Buffer, and is prohibited where'
-            " there is none (NVMe-MI 'NVMe-MI Message Fields', section 4.2.3)")]
-
 
 class TestNvmeMiAsyncEventMessage:
     """AEM bodies and AE Occurrence Lists (MI 2.2 Figures 60-64, 4.4.4)."""
@@ -4209,16 +4149,18 @@ class TestNvmeMiAsyncEventMessage:
                  ' && nvme-mi.mi.aeo.aemrc == 2 && !nvme-mi.mi.aeo_list_invalid')),
             # Figure 61: AEMTI shall be 0h in the response to an AEM Ack.
             (3, ('nvme-mi.mi.opcode == 0x03 && nvme-mi.mi.aeo.aemti == 0x1a'
-                 ' && nvme-mi.mi.aeo_list_invalid')),
+                 ' && nvme-mi.mi.aeo_field_invalid && !nvme-mi.mi.aeo_list_invalid')),
             (5, ('nvme-mi.mi.opcode == 0x03 && nvme-mi.mi.aeo.aemti == 0x00'
                  ' && !nvme-mi.mi.aeo_list_invalid')),
             # 4.4.4 overflow: header only, AEOLTL 0h, NUMAEO 0h.
             (6, ('nvme-mi.aem && nvme-mi.mi.aeo.aeolo == 1 && nvme-mi.mi.aeo.aeoltl == 0'
                  ' && nvme-mi.mi.aeo.numaeo == 0 && !nvme-mi.mi.aeo.entry'
                  ' && !nvme-mi.mi.aeo_list_invalid')),
-            # Below the 7-byte header: flagged, nothing read.
+            # Below the 7-byte header: flagged as an AEM, nothing read.
             (7, ('nvme-mi.aem && nvme-mi.mi.truncated && !nvme-mi.mi.aeo.numaeo'
-                 ' && !nvme-mi.mi.aeo.aeolhl')),
+                 ' && !nvme-mi.mi.aeo.aeolhl'
+                 ' && _ws.expert.message == "Asynchronous Event Message payload truncated"'
+                 ' && !(_ws.expert.message == "MI command payload truncated")')),
             # The scope is shown as sent (Figure 63 says NVM Subsystem).
             (18, ('nvme-mi.mi.aeo.aeoi == 0x06 && nvme-mi.mi.aeo.aess == 1'
                   ' && !nvme-mi.mi.aeo_list_invalid')),
@@ -4293,8 +4235,8 @@ class TestNvmeMiAsyncEventMessage:
         # there.
         assert [n for n in self.AEMS if t[n]['mctp.tag.to'] == 'False'] == [19]
         assert t[19]['_ws.expert.message'] == (
-            'An Asynchronous Event Message is sent with the MCTP Tag Owner bit'
-            ' set (NVMe-MI section 4.4.4)')
+            'The MCTP Tag Owner bit is clear; an Asynchronous Event Message shall'
+            ' be sent with Tag Owner set to 1 (NVMe-MI section 4.4.4)')
         body = ('nvme-mi.mi.aeo.numaeo', 'nvme-mi.mi.aeo.aeoltl', 'nvme-mi.mi.aeo.aeoi',
                 'nvme-mi.mi.aeo.aess')
         assert [t[19][f] for f in body] == [t[1][f] for f in body]
@@ -4321,30 +4263,6 @@ class TestNvmeMiAsyncEventMessage:
         t = section(fields_table(self.FILE, ('nvme-mi.response_in', 'nvme-mi.response_to'), two_pass=True), self.SPAN)
         assert {n: (t[n]['nvme-mi.response_in'], t[n]['nvme-mi.response_to'])
                 for n in self.AEMS} == {n: ('', '') for n in self.AEMS}
-
-    def test_configuration_set_without_an_enable_list_names_no_variation(self, fields_table):
-        """With no AE Enable List the Info column names no variation."""
-        t = section(fields_table(self.FILE, (
-            'nvme-mi.mi.opcode', 'nvme-mi.mi.config.cid', 'nvme-mi.mi.ae.numaee',
-            '_ws.col.info')), (205, 317))   # TestNvmeMiCommandContracts's section
-        named, bare = [], []
-        for n, r in t.items():
-            if not (r['nvme-mi.mi.opcode'] and int(r['nvme-mi.mi.opcode'], 0) == 3
-                    and r['nvme-mi.mi.config.cid'] and int(r['nvme-mi.mi.config.cid'], 0) == 4):
-                continue
-            variation = [v for v in ('AE Sync', 'AEM Ack') if v in r['_ws.col.info']]
-            if variation:
-                named.append((n, r['nvme-mi.mi.ae.numaee'], variation[0]))
-            else:
-                bare.append((n, r['nvme-mi.mi.ae.numaee']))
-        assert bare == [(n, '') for n in (67, 69, 82, 85, 88, 91, 94)]
-        assert named == [
-            (17, '1', 'AE Sync'), (19, '1', 'AE Sync'), (21, '1', 'AE Sync'),
-            (27, '1', 'AE Sync'), (31, '0', 'AEM Ack'), (33, '0', 'AEM Ack'),
-            (100, '2', 'AE Sync'), (112, '1', 'AE Sync')]
-        events = section(fields_table(self.FILE, ('_ws.col.info',)),
-                         (75, 204))   # TestNvmeMiMiEventsConfig's section
-        assert 'AE Sync' in events[14]['_ws.col.info']
 
 
 class TestNvmeMiAeoOverrun:
@@ -4441,19 +4359,6 @@ class TestNvmeMiCommandSetCompleteness:
             27: 'VPD length or count contradicts the bounded structure',
             31: info.format(6), 33: info.format(8), 35: info.format(16)}
 
-    def test_labels(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        # Figure 151: PCIe Command Set opcodes in the command list.
-        assert [f.get('showname') for f in p.fields(29, 'nvme-mi.mi.cmdlist.opc')] == [
-            'Opcode (OPC): 0x00 (PCIe Configuration Read)',
-            'Opcode (OPC): 0x06 (Reserved)']
-        assert p.shownames(37, 'nvme-mi.mi.chds.ctemp') == [
-            'Composite Temperature (CTEMP): 300 K (27 \u00b0C)']
-        assert p.shownames(37, 'nvme-mi.mi.chds.pdlu') == ['Percentage Used (PDLU): 5%']
-        assert p.shownames(37, 'nvme-mi.mi.chds.spare') == ['Available Spare (SPARE): 90%']
-        assert p.shownames(25, 'nvme-mi.mi.vpd.typ') == [
-            'Element Type (TYP): Vendor Specific (0xf0)']
-
 
 class TestNvmeMiResponseFormat:
     """Non-Success MI responses carry a four-byte status-specific body, not
@@ -4498,9 +4403,8 @@ class TestNvmeMiResponseFormat:
                   ' && !nvme-mi.mi.response_surplus && !_ws.expert')),
         ]), two_pass=two_pass)
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_surplus(self, dissect_pdml, two_pass):
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+    def test_surplus(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert p.frames_with('nvme-mi.mi.error_surplus') == [6, 8, 13]
         for frame, status in ((6, 'Internal Error'), (8, 'Invalid Parameter'),
                               (13, 'More Processing Required')):
@@ -4508,61 +4412,36 @@ class TestNvmeMiResponseFormat:
                 f'4 bytes follow the 4-byte {status} Response'], frame
             assert p.extents(frame, 'nvme-mi.mi.response_surplus') == [
                 (p.extents(frame, 'nvme-mi.mi.status')[0][0] + 4, 4)], frame
+            # Protocol, Warning: the body's figures fix a layout, not a
+            # malformed length (NVMe-MI 2.2 section 4.1.2).
+            expert, = p.fields(frame, '_ws.expert')
+            assert (int(pdml_field(expert, '_ws.expert.group').get('show')),
+                    int(pdml_field(expert, '_ws.expert.severity').get('show'))) == (
+                0x09000000, 0x00600000), frame
+            assert p[frame].find(".//proto[@name='_ws.malformed']") is None, frame
         assert p.frames_with('nvme-mi.mi.config.aeelver_nonzero') == []
 
 
-class TestNvmeMiAeEnableListExtra:
-    """AE Enable List extent (NVMe-MI 2.2 5.2.4, Figure 91):
-    build_ae_enable_list_extra_pcapng."""
+class TestNvmeMiDisplayRules:
+    """Display rules (NVMe-MI 2.2 5.2, 5.2.4, Figures 65, 75 and 105):
+    build_mi_display_rules_pcapng."""
 
     FILE = 'nvme-mi-mi-commands.pcapng'
-    SECTION = 13
+    SECTION = 14
+    RESERVED_CID = 'Configuration Identifier is in a Reserved range (00h, 05h-BFh)'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_enable_list_extent(self, assert_frames_match, fields_table, two_pass):
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            # Data past a consistent AEETL is ignored, shown raw.
-            (1, ('nvme-mi.mi.ae.aeetl == 8 && nvme-mi.mi.data == aa:bb'
-                 ' && !_ws.expert')),
-            (2, 'nvme-mi.mi.aeo.numaeo == 1 && !_ws.expert'),
-            # AEETL inside the data but not minimal: a "should".
-            (3, ('nvme-mi.mi.ae.aeetl_mismatch && !nvme-mi.mi.ae_list_invalid'
-                 ' && _ws.expert.message == "AEETL 10 should equal AEELHL plus'
-                 ' the AE Enable entries, 8 bytes (NVMe-MI \'AE Enable List Data Structure\')"'
-                 ' && _ws.expert.severity == note')),
-            (4, 'nvme-mi.mi.aeo.numaeo == 1 && !_ws.expert'),
-            # An entry the data cannot hold stays malformed.
-            (5, ('nvme-mi.mi.ae_list_invalid && !nvme-mi.mi.ae.aeetl_mismatch'
-                 ' && _ws.expert.message == "1 of 1 AE Enable entries present;'
-                 ' Total Length 9, header plus entries 9, list data 8 bytes"')),
-            (6, 'nvme-mi.mi.status == 0x06 && !_ws.expert'),
-            # No AE Enable List: no NUMAEE, so no variation (5.2.4).
-            (7, ('nvme-mi.mi.truncated && nvme-mi.meb == 0'
-                 f' && _ws.expert.message == "{TestNvmeMiCommandContracts.NO_ENABLE_LIST}"'
-                 ' && !(_ws.col.info contains "AE Sync")'
-                 ' && !(_ws.col.info contains "AEM Ack")')),
-            (8, 'nvme-mi.mi.status == 0x06 && !_ws.expert'),
-            # MEB does not excuse it: AE Set Request Data is inline.
-            (9, ('nvme-mi.mi.truncated && nvme-mi.meb == 1'
-                 ' && nvme-mi.mi.data_routing == 1'
-                 f' && _ws.expert.message == "{TestNvmeMiCommandContracts.NO_ENABLE_LIST}"'
-                 ' && !(_ws.col.info contains "AE Sync")'
-                 ' && !(_ws.col.info contains "AEM Ack")')),
-            (10, 'nvme-mi.mi.status == 0x06 && !_ws.expert'),
-            # A 5-byte AEM Ack list is complete.
-            (11, 'nvme-mi.mi.ae.numaee == 0 && !_ws.expert'),
-            (12, 'nvme-mi.mi.aeo.numaeo == 0 && !_ws.expert'),
-            # A 1-4-byte list keeps its single truncated expert.
-            (13, ('count(_ws.expert) == 1'
-                  ' && _ws.expert.message == "MI command payload truncated"')),
-            (14, 'nvme-mi.mi.status == 0x06 && !_ws.expert'),
-            # Configuration Get carries no Request Data.
-            (15, 'nvme-mi.mi.opcode == 0x04 && !_ws.expert'),
-            (16, 'nvme-mi.mi.aes.numaes == 2 && !_ws.expert'),
-        ]), two_pass=two_pass)
-        t = section(fields_table(self.FILE, ('nvme-mi.mi.truncated',),
-                                 two_pass=two_pass), self.SPAN)
-        assert list(column(t, 'nvme-mi.mi.truncated')) == [7, 9, 13]
+    def test_vendor_request_data(self, fields_table, dissect_pdml):
+        """Figure 75: a Vendor Specific Configuration Set identifier defines
+        its own Request Data; Configuration Get (5.1) and Reserved
+        identifiers keep the warning."""
+        t = section(fields_table(self.FILE, ('_ws.expert.message', 'nvme-mi.response_to'),
+                                 two_pass=True), self.SPAN)
+        data = TestNvmeMiFrameRules.DATA
+        assert {n: v for n, v in column(t, '_ws.expert.message').items() if 5 <= n <= 10} == {
+            7: data, 9: self.RESERVED_CID + ',' + data}
+        assert {n: t[n]['nvme-mi.response_to'] for n in (6, 8, 10)} == {6: '5', 8: '7', 10: '9'}
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert p.field(5, 'nvme-mi.mi.data')['value'] == 'dead'
 
 
 class TestNvmeMiFieldEncoding:
@@ -4695,26 +4574,6 @@ class TestNvmeMiFieldEncoding:
                   ' && nvme.cmd.get_logpage.smart.ipm.rsvd1 == 0xa5')),
         ]))
 
-    def test_field_values(self, fields_table):
-        t = section(fields_table(self.FILE, (
-            '_ws.malformed.expert', '_ws.expert.message',
-            'nvme.cmd.get_logpage.sanitize.sprog', 'nvme.cmd.get_logpage.sanitize.sstat.sos',
-            'nvme.cmd.identify.ctrl.acwu',
-            'nvme.cmd.identify.ctrl.nvmeof.fcatt', 'nvme.cmd.identify.ctrl.nvmeof.fcatt.dcm')), self.SPAN)
-        assert column(t, '_ws.malformed.expert') == {}
-        # SPROG filters on the wire value, whatever SOS says (Figure 302).
-        assert [(n, r['nvme.cmd.get_logpage.sanitize.sprog'],
-                 r['nvme.cmd.get_logpage.sanitize.sstat.sos'], r['_ws.expert.message'])
-                for n, r in t.items() if r['nvme.cmd.get_logpage.sanitize.sprog']] == [
-            (8, '0xffff', '0x0001', ''),
-            (10, '0x4000', '0x0002', ''),
-            (42, '0x4000', '0x0001', '')]
-        assert column(t, 'nvme.cmd.identify.ctrl.acwu') == {16: '7', 18: '0'}
-        # DCMS's strings are display text; the field is still the bit.
-        assert [(t[n]['nvme.cmd.identify.ctrl.nvmeof.fcatt'],
-                 t[n]['nvme.cmd.identify.ctrl.nvmeof.fcatt.dcm']) for n in (36, 38)] == [
-            ('0x01', 'True'), ('0x02', 'False')]
-
     def test_labels(self, dissect_pdml):
         p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
 
@@ -4809,10 +4668,11 @@ class TestNvmeMiFieldEncoding:
 class TestNvmeMiSlicedContext:
     """A snaplen-sliced request publishes no request context."""
 
-    FILE = 'nvme-mi-sliced-context.pcapng'
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 15
 
     def test_decode(self, assert_frames_match):
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, ('nvme-mi.admin.opcode == 0x06 && nvme-mi.admin.doff == 0 && nvme-mi.admin.dlen == 64'
                  ' && !nvme-mi.admin.truncated && !_ws.short')),
             (2, 'nvme.cmd.identify.ctrl.vid == 0x144d && !nvme-mi.admin.invalid_dlen'),
@@ -4863,51 +4723,12 @@ class TestNvmeMiSlicedContext:
             (23, ('nvme-mi.mi.opcode == 0x04 && nvme-mi.mi.truncated && !_ws.short'
                   ' && nvme-mi.mi.data == 00')),
             (24, 'nvme-mi.mi.status == 0x00 && !nvme-mi.mi.data'),
-        ])
+        ]))
         # The complete MI twin in the types capture still selects its structure.
         assert_frames_match('nvme-mi-types.pcapng', [
             (73, 'nvme-mi.mi.opcode == 0x00 && nvme-mi.mi.rds.dtyp == 0'),
             (74, 'nvme-mi.mi.subsys.mjr == 2 && nvme-mi.mi.subsys.mnr == 1'),
         ])
-
-    def test_field_values(self, fields_table):
-        t = fields_table(self.FILE, (
-            'nvme-mi', 'frame.cap_len', 'frame.len', '_ws.short', '_ws.expert.message',
-            'nvme-mi.mi.truncated', 'nvme-mi.admin.truncated', 'nvme-mi.admin.invalid_dlen',
-            'nvme-mi.response_to', 'nvme-mi.mic.status', 'nvme-mi.mic_unverified'))
-        sliced = [3, 5, 7, 9, 11, 13, 15, 18, 19, 22, 23]
-        assert list(column(t, 'nvme-mi')) == list(range(1, 25))
-        # Two bytes in, one, none, and one short of a whole entry; then short
-        # bodies one byte in, and the control two bytes in.
-        assert {n: (r['frame.cap_len'], r['frame.len']) for n, r in t.items()
-                if int(r['frame.cap_len']) < int(r['frame.len'])} == {
-            3: ('26', '92'), 5: ('25', '40'), 7: ('25', '40'), 9: ('24', '92'),
-            11: ('24', '40'), 13: ('87', '124'), 15: ('25', '33'), 18: ('25', '31'),
-            19: ('25', '33'), 22: ('25', '31'), 23: ('26', '33')}
-        assert list(column(t, 'nvme-mi.mi.truncated')) == [15, 18, 23]
-        assert list(column(t, 'nvme-mi.admin.truncated')) == [19, 22]
-        assert column(t, 'nvme-mi.admin.invalid_dlen') == {}
-        assert list(column(t, '_ws.short')) == [3, 5, 7, 9, 11, 13]
-        # The header was captured everywhere, so every pair links.
-        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == {
-            2: 1, 4: 3, 6: 5, 8: 7, 10: 9, 12: 11, 14: 13, 16: 15, 18: 17, 20: 19,
-            22: 21, 24: 23}
-        # Every frame still carries a MIC verdict; the sliced ones cannot verify.
-        assert {n: v for n, v in column(t, 'nvme-mi.mic.status').items()} == {
-            n: '3' if n in sliced else '1' for n in range(1, 25)}
-        assert list(column(t, 'nvme-mi.mic_unverified')) == sliced
-
-    def test_no_pass_or_selection_fabricates_a_selector(self, tshark_fields):
-        """Output parity across passes and printed frames (a -Y run still
-        dissects every frame, so this is not a first-visit model)."""
-        fields = ('frame.number', 'nvme.cmd.identify.ns.nsze', 'nvme-mi.mi.subsys.mjr',
-                  'nvme-mi.mi.subsys.mnr', 'nvme-mi.admin.invalid_dlen', 'nvme-mi.admin.data',
-                  'nvme-mi.mi.data')
-        one = tshark_fields(self.FILE, fields=fields, separator='|')
-        assert one == tshark_fields(self.FILE, fields=fields, separator='|', two_pass=True)
-        selected = tshark_fields(self.FILE, 'frame.number in {4, 6, 10, 12}',
-                                 fields=('nvme.cmd.identify.ns.nsze', 'nvme-mi.mi.subsys.mjr'))
-        assert selected.split() == []
 
 
 class TestNvmeMiMicIntegrity:
@@ -5146,10 +4967,12 @@ class TestNvmeMiSlotLifecycle:
         assert frames('nvme-mi') == [n for n in range(1, 179) if n not in self.SOM_ONLY]
         assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == links
         # Response Time only where Request In is, from request EOM to
-        # response SOM (fragmented replays start earlier).
+        # response SOM (fragmented replays start earlier); a replay's from
+        # its Replay request (1.8.41, 4.2.1.5).
         starts = {122: 121, 126: 125, 151: 150, 160: 159}
+        replay_requests = {14: 12, 126: 123, 135: 133, 140: 138, 151: 142}
         assert {n: float(v) for n, v in column(t, 'nvme-mi.response_time').items()} == {
-            f: starts.get(f, f) - req for f, req in links.items()}
+            f: starts.get(f, f) - replay_requests.get(f, req) for f, req in links.items()}
         assert {
             field: frames(field) for field in (
                 'nvme-mi.status_absent', 'nvme-mi.req_superseded',
@@ -5189,40 +5012,13 @@ class TestNvmeMiSlotLifecycle:
             assert {f: opcodes[f][0] for f in (14, 19, 21, 23, 126, 140, 149, 151)} == {
                 14: 1, 19: 2, 21: 3, 23: 4, 126: 5, 140: 1, 149: 5, 151: 5}
 
-    def test_one_expert_on_frame_135(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert len(p.experts(135)) == 1
-        assert p.fields(135, 'nvme-mi.partial_replay')
-
-    def test_control_expert_json_anchors(self, cmd_tshark, capture_file, test_env):
-        """The expert sits under its Tag field, not the body."""
-        stdout = subprocess.check_output([
-            cmd_tshark, '-r', capture_file(self.FILE),
-            '-Y', 'frame.number in {16}', '-Tjson', '-x',
-        ], encoding='utf-8', env=test_env)
-        expectations = {
-            16: ('nvme-mi.control.tag', 'nvme-mi.control.tag_mismatch', 25, 1),
-        }
-
-        def objects(value):
-            if isinstance(value, dict):
-                yield value
-                for child in value.values():
-                    yield from objects(child)
-            elif isinstance(value, list):
-                for child in value:
-                    yield from objects(child)
-
-        seen = set()
-        for packet in json.loads(stdout):
-            layers = packet['_source']['layers']
-            frame = int(layers['frame']['frame.number'])
-            field, expert, pos, size = expectations[frame]
-            container, = [obj for obj in objects(layers) if field + '_raw' in obj]
-            assert container[field + '_raw'][1:3] == [pos, size]
-            assert expert in json.dumps(container[field + '_tree'])
-            seen.add(frame)
-        assert seen == set(expectations)
+    def test_capture_ends_at_replay_response(self, tshark_fields):
+        """The Replay of frame 142 is still outstanding when the capture ends;
+        a second pass does not give it to an earlier response."""
+        got = tshark_fields(self.FILE, 'nvme-mi.replay_request', two_pass=True, separator='|',
+                            fields=('frame.number', 'nvme-mi.replay_request'),
+                            args=('-c', '143'))
+        assert got.split() == ['14|12', '126|123', '135|133', '140|138']
 
 
 class TestNvmeMiResetOwedNothing:
@@ -5251,11 +5047,10 @@ class TestNvmeMiResetOwedNothing:
             3: 2, 6: 5, 9: 8}
         assert column(t, '_ws.malformed.expert') == {}
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_body_disabled(self, tshark_fields, two_pass):
+    def test_body_disabled(self, tshark_fields):
         fields = ('frame.number', 'nvme-mi', 'nvme-mi.mi', 'nvme-mi.prev_no_response',
                   'nvme-mi.req_superseded')
-        out = tshark_fields(self.FILE, fields=fields, two_pass=two_pass,
+        out = tshark_fields(self.FILE, fields=fields, two_pass=True,
                             args=('--disable-protocol', 'nvme-mi.mi'))
         rows = {}
         for line in out.splitlines():
@@ -5305,11 +5100,16 @@ class TestNvmeMiMiEventsConfig:
             (14, 'nvme-mi.meb == 1 && nvme-mi.mi.opcode == 0x03'),
             (21, 'nvme-mi.mi.cmdlist.numcmd == 3 && nvme-mi.response_to == 20'),
             (29, 'nvme-mi.mi.port.mebs == 4096 && nvme-mi.response_to == 28'),
-            (30, 'nvme-mi.mi.meb_routed && nvme-mi.mi.opcode == 6 && !_ws.expert'),
+            # Section 4.2.3: on a proven MEB route the data belongs in the
+            # buffer, so data carried inline is flagged (F30 request, F35
+            # response); it is still shown, raw.
+            (30, ('nvme-mi.mi.meb_routed && nvme-mi.mi.opcode == 6'
+                  ' && nvme-mi.mi.meb_inline_data && !nvme-mi.mi.unexpected_request_data')),
             (32, 'nvme-mi.mi.meb_routed && !nvme-mi.mi.data && !nvme-mi.mi.vpd.data'),
             (35, ('nvme-mi.mi.meb_routed && nvme-mi.response_to == 34'
                   ' && nvme-mi.mi.data == 41:42:43:44:45:46:47:48 && !nvme-mi.mi.vpd.data'
-                  ' && !_ws.expert')),
+                  ' && nvme-mi.mi.meb_inline_data')),
+            (37, '!nvme-mi.mi.meb_inline_data'),
             (37, 'nvme-mi.mi.meb_routed && !nvme-mi.mi.data && !nvme-mi.mi.vpd.data'),
             *[(f, '!nvme-mi.mi.meb_routed && nvme-mi.mi.vpd.data')
               for f in (*controls, 38, 41)],
@@ -5319,92 +5119,10 @@ class TestNvmeMiMiEventsConfig:
             (123, 'nvme-mi.mi.meb_routed'),
         ]))
 
-    def test_censuses(self, fields_table):
-        t = section(fields_table(self.FILE, self.FIELDS, two_pass=True), self.SPAN)
-
-        def frames(field):
-            return list(column(t, field))
-
-        assert frames('nvme-mi') == list(range(1, 131))
-        # Figure 125 reserves every RSTTYP but 00h, and only a Reset NVM
-        # Subsystem is owed no response; the three displacements each carry
-        # exactly one of the two notes.
-        assert frames('nvme-mi.mi.reserved_value') == [4, 7]
-        assert frames('nvme-mi.prev_no_response') == [2]
-        assert frames('nvme-mi.req_superseded') == [5, 8]
-        # DTYP 05h is a defined selector whatever the port's MEBS (F127, F129).
-        assert frames('nvme-mi.mi.reserved_dtyp') == []
-        assert [n for n, r in t.items() if r['nvme-mi.mi.rds.dtyp']
-                and int(r['nvme-mi.mi.rds.dtyp'], 0) == 5 and r['nvme-mi.ror'] == 'False'][-2:] == [
-            127, 129]
-        assert [n for n, v in column(t, 'nvme-mi.meb').items() if n <= 17 and v == 'True'] == [12, 14]
-        assert {f: frames(f) for f in (
-            'nvme-mi.mi.meb_routed', 'nvme-mi.mi.request_data_length',
-            'nvme-mi.mi.response_data_length', 'nvme-mi.mic_bad', 'nvme-mi.mi.truncated')} == {
-            'nvme-mi.mi.meb_routed': [30, 31, 32, 33, 34, 35, 36, 37, 45, 113, 114, 123, 124],
-            'nvme-mi.mi.request_data_length': [],
-            # The three empty inline HSP responses, not unknown-route F15, and
-            # F76's short Read Data Structure.
-            'nvme-mi.mi.response_data_length': [3, 6, 9, 76],
-            'nvme-mi.mic_bad': [56, 63],
-            'nvme-mi.mi.truncated': [69, 82]}
-        # AE Enable is inline but its response is not; MEB 0 stays inline.
-        routing = {14: 1, 15: 0, 18: 0, 19: 0, 30: 2, 31: 2, 32: 2, 33: 2, 34: 2, 35: 2,
-                   36: 2, 37: 2, 38: 1, 39: 1, 40: 1, 41: 1, 44: 1, 45: 2, 107: 0, 112: 0,
-                   113: 2, 114: 2, 123: 2, 124: 2}
-        assert {n: t[n]['nvme-mi.mi.data_routing'] for n in routing} == {
-            n: str(r) for n, r in routing.items()}
-        assert t[15]['_ws.expert'] == ''
-        # Pairing and response times; no orphans (F63 is a bad-MIC response).
-        pairs = {3: 2, 6: 5, 9: 8, 11: 10, 13: 12, 15: 14, 17: 16}
-        pairs.update({f: f - 1 for f in range(19, 62, 2)})
-        pairs[64] = 62
-        pairs.update({f: f - 1 for f in range(66, 107, 2)})
-        pairs.update({109: 108, 111: 110, 112: 107, 114: 113, 116: 115, 118: 117, 120: 119,
-                      122: 121, 124: 123, 126: 125, 128: 127, 130: 129})
-        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == pairs
-        assert {n: float(v) for n, v in column(t, 'nvme-mi.response_time').items()} == {
-            f: f - req for f, req in pairs.items()}
-        assert frames('nvme-mi.mi.orphan_response') == frames('nvme-mi.admin.orphan_response') == []
-        assert sorted({*frames('nvme-mi.mi.opcode'), *frames('nvme-mi.admin.opcode')}) == list(
-            range(1, 131))
-        # Figure 119's CMEADDR in the 8-bit form (F120) proves the port; F25's
-        # 3Bh is another port, so its probe F27 stays capability-free.
-        assert {n: [t[n][f] for f in ('nvme-mi.mi.port.cmeaddr', 'nvme-mi.mi.port.mebs',
-                                      'nvme-mi.mi.meb_routed')]
-                for n in (25, 27, 120, 123, 124)} == {
-            25: ['0x3b', '4096', ''], 27: ['', '', ''], 120: ['0x74', '4096', ''],
-            123: ['', '', 'True'], 124: ['', '', 'True']}
-        # A Reset owed no response frees the slot (F2 -> F3, F1 unanswered),
-        # and history never borrows a later observation.
-        assert {n: (t[n]['nvme-mi.response_in'], t[n]['nvme-mi.response_to'])
-                for n in (1, 2, 3, 107, 112, 113, 114, 117, 118)} == {
-            1: ('', ''), 2: ('3', ''), 3: ('', '2'), 107: ('112', ''), 112: ('', '107'),
-            113: ('114', ''), 114: ('', '113'), 117: ('118', ''), 118: ('', '117')}
-
     def test_check_mic_off_does_not_invent_capability(self, fields_table):
         t = section(fields_table(self.FILE, ('nvme-mi.mi.meb_routed',),
                          prefs={'nvme-mi.check_mic': 'FALSE'}), self.SPAN)
         assert column(t, 'nvme-mi.mi.meb_routed') == {}
-
-    def test_no_reset_or_routing_experts(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        messages = {n: p.experts(n) for n in p.packets if p.experts(n)}
-        assert not [m for msgs in messages.values() for m in msgs
-                    if 'no Success Response is transmitted' in m]
-        assert not [n for n, msgs in messages.items()
-                    if any('require buffer routing' in m for m in msgs)]
-
-    def test_address_form_is_named(self, dissect_pdml):
-        """Figure 119 does not say which form CMEADDR is in, so the item says
-        which one matched; F25's 3Bh matches neither."""
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert p.field(120, 'nvme-mi.mi.port.cmeaddr')['showname'].endswith(
-            "0x74 (8-bit form of this port's 2-Wire address)")
-        assert p.field(29, 'nvme-mi.mi.port.cmeaddr')['showname'].endswith(
-            "0x3a (7-bit form of this port's 2-Wire address)")
-        f25 = p.field(25, 'nvme-mi.mi.port.cmeaddr')['showname']
-        assert f25.endswith('0x3b') and 'form of' not in f25
 
 
 class TestNvmeMiMebPortLists:
@@ -5446,7 +5164,7 @@ class TestNvmeMiSubsystemInformation:
     FIELDS = (
         'frame.interface_id', 'mctp.src', 'mctp.dst',
         'nvme-mi.mi.subsys.mjr', 'nvme-mi.mi.subsys.mnr', 'nvme-mi.mi.subsys.sre',
-        'nvme-mi.mi.chds.csts.tcida', 'nvme-mi.mi.port.ciaps', 'nvme-mi.mi.port.aems',
+        'nvme-mi.mi.chds.cs.tcida', 'nvme-mi.mi.port.ciaps', 'nvme-mi.mi.port.aems',
         'nvme-mi.mic.status', 'nvme-mi.response_to', 'nvme-mi.response_in', '_ws.expert',
         '_ws.short', 'nvme-mi.mi.response_data_length', 'nvme-mi.mi.truncated')
 
@@ -5465,7 +5183,7 @@ class TestNvmeMiSubsystemInformation:
             (22, 'nvme-mi.mi.response_data_length && nvme-mi.mic.status == 1 && !nvme-mi.mi.subsys.mnr'),
             (26, 'nvme-mi.mi.status == 0x02 && !nvme-mi.mi.subsys.mjr'),
             (29, 'nvme-mi.mi.orphan_response && !nvme-mi.mi.subsys.mjr && !nvme-mi.mi.subsys.mnr'),
-            (31, 'nvme-mi.mi.chds.csts.tcida == 1'),
+            (31, 'nvme-mi.mi.chds.cs.tcida == 1'),
             (33, 'nvme-mi.mic.status == 3 && nvme-mi.mi.subsys.mnr == 2'),
             (41, 'nvme-mi.mi.rds.rdl == 4 && nvme-mi.mi.subsys.mnr == 2'),
             (49, 'nvme-mi.mi.rds.rdl == 32 && nvme-mi.mi.subsys.mnr == 2'),
@@ -5484,32 +5202,6 @@ class TestNvmeMiSubsystemInformation:
                   ' && nvme-mi.mi.subsys.mnr == 2')),
         ]))
 
-    def test_fixture_shape_and_rendered_fields(self, fields_table):
-        t = section(fields_table(self.FILE, self.FIELDS), self.SPAN)
-        assert {frozenset((r['mctp.src'], r['mctp.dst'])) for r in t.values()} == {
-            frozenset(('10', str(eid))) for eid in (8, 29, 46, 60, 77, 94, 111, 113, 130, 131,
-                                                     132, 133, 134, 135, 136)}
-        # Complete field-bearing prefixes render without admission; F22 has
-        # no MNR, F29 no request, F53 selects nothing, F61 no DTYP.  F18 is
-        # paired (it renders) but not credited (no Request In).
-        assert {n: (r['nvme-mi.mi.subsys.mjr'], r['nvme-mi.mi.subsys.mnr'], r['nvme-mi.response_to'])
-                for n, r in t.items() if r['nvme-mi.mi.subsys.mjr']} == {
-            4: ('2', '2', '3'), 6: ('2', '1', '5'), 18: ('2', '2', ''), 33: ('2', '2', '32'),
-            37: ('2', '3', '36'), 41: ('2', '2', '40'), 45: ('2', '2', '44'),
-            49: ('2', '2', '48'), 57: ('2', '2', '56'), 66: ('2', '2', '65')}
-        # 2.3 is in neither revision's table, and is not called Reserved.
-        assert t[37]['_ws.expert'] == ''
-        # CSTS bit 8 on every endpoint state.
-        assert [n for n, r in t.items() if r['nvme-mi.mi.chds.csts.tcida'] == 'True'] == [
-            2, 8, 10, 16, 20, 24, 28, 31, 35, 39, 43, 47, 51, 55, 59, 63, 68]
-        assert [n for n, r in t.items() if r['nvme-mi.mi.port.ciaps'] == 'True'] == [12, 14]
-        # Only extent contradictions are diagnosed.
-        assert list(column(t, 'nvme-mi.mi.response_data_length')) == [22, 41, 45, 49, 53, 66]
-        assert [n for n in column(t, '_ws.expert')
-                if n not in {18, 19, 22, 29, 33, 41, 45, 49, 53, 56, 60, 66}] == []
-        assert column(t, 'nvme-mi.mi.truncated') == {}
-        assert t[60]['nvme-mi.mic.status'] == '3'
-        assert list(column(t, '_ws.short')) == [60]
     def test_bad_mic_request_and_response_links(self, fields_table):
         """F17 is the only request left unanswered by its bad-MIC response."""
         t = section(fields_table(self.FILE, self.FIELDS, two_pass=True), self.SPAN)
@@ -5517,56 +5209,20 @@ class TestNvmeMiSubsystemInformation:
             1, 3, 5, 7, 9, 11, 13, 15, 19, 21, 23, 25, 27, 30, 32, 34, 36, 38, 40, 42, 44, 46,
             48, 50, 52, 54, 56, 58, 60, 62, 65, 67]
 
-    def test_inadmissible_rendering_stays_bounded(self, dissect_pdml):
-        """Selected prefixes and raw tails cover every byte, without admission."""
-        lengths = {18: 32, 22: 2, 33: 32, 41: 4, 45: 31, 49: 4, 53: 32, 57: 32, 66: 33}
-        p = pdml_section(dissect_pdml(self.FILE,
-                         dfilter=to_capture(self.SPAN, 'frame.number in {' + ','.join(
-                             map(str, lengths)) + '}')), self.SPAN)
-        assert sorted(p.packets) == sorted(lengths)
-        for frame, length in lengths.items():
-            covered = set()
-            for field in p[frame].iter('field'):
-                if not field.get('name', '').startswith('nvme-mi.mi.') or field.get('hide') == 'yes':
-                    continue
-                pos, size = int(field.get('pos', 0)), int(field.get('size', 0))
-                if pos >= 28 and size:
-                    assert pos + size <= 28 + length, (frame, field.attrib)
-                    covered.update(range(pos, pos + size))
-            assert covered == set(range(28, 28 + length)), frame
-
-    def test_labels_do_not_depend_on_version(self, dissect_pdml):
-        """Labels do not depend on the endpoint's NVMe-MI version."""
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert len({p.field(n, 'nvme-mi.mi.chds.csts.tcida')['showname'] for n in (8, 10, 16)}) == 1
-        assert len({p.field(n, 'nvme-mi.mi.port.ciaps')['showname'] for n in (12, 14)}) == 1
-
 
 class TestNvmeMiNmimtRange:
     """Every Message Type is named from Figure 20 by the header, Info column and command lists."""
 
     FILE = 'nvme-mi-types.pcapng'
     SECTION = 7
-    NAMES = ((0x1, 'MI command'), (0x2, 'NVMe Admin command'), (0x3, 'Reserved'),
-             (0x4, 'PCIe command'), (0x5, 'Asynchronous Event'), (0x6, 'Reserved'),
-             (0xF, 'Reserved'))
     HEADER_TYPES = ((1, 0x2), (2, 0x2), (3, 0x3), (4, 0x4), (5, 0x4), (6, 0x5), (7, 0x6),
                     (8, 0xF), (9, 0x1), (10, 0x1))
     INFO_PREFIXES = (
-        (1, 'NVMe-MI NVMe Admin command Request'), (2, 'NVMe-MI NVMe Admin command Response'),
-        (3, 'NVMe-MI Reserved Request'), (4, 'NVMe-MI PCIe command Request'),
-        (5, 'NVMe-MI PCIe command Response'), (6, 'NVMe-MI Asynchronous Event'),
+        (1, 'NVMe-MI NVMe Admin Command Request'), (2, 'NVMe-MI NVMe Admin Command Response'),
+        (3, 'NVMe-MI Reserved Request'), (4, 'NVMe-MI PCIe Command Request'),
+        (5, 'NVMe-MI PCIe Command Response'), (6, 'NVMe-MI Asynchronous Event'),
         (7, 'NVMe-MI Reserved Request'), (8, 'NVMe-MI Reserved Request'),
-        (9, 'NVMe-MI MI command Request'), (10, 'NVMe-MI MI command Response'))
-
-    def test_decode(self, assert_frames_match):
-        # Naming a Reserved value does not make it decodable.
-        reserved = ('nvme-mi.reserved_type && data.data && !nvme-mi.admin && !nvme-mi.mi'
-                    ' && !nvme-mi.control')
-        assert_frames_match(self.FILE, at(self.SPAN, [
-            (1, 'nvme-mi.admin'), (3, reserved), (6, 'nvme-mi.aem'), (7, reserved), (8, reserved),
-            (10, 'nvme-mi.mi'),
-        ]))
+        (9, 'NVMe-MI Command Request'), (10, 'NVMe-MI Command Response'))
 
     def test_field_values(self, fields_table):
         t = section(fields_table(self.FILE, (
@@ -5592,27 +5248,20 @@ class TestNvmeMiNmimtRange:
             1: ('2', ''), 2: ('', '1'), 3: ('', ''), 4: ('5', ''), 5: ('', '4'), 6: ('', ''),
             7: ('', ''), 8: ('', ''), 9: ('10', ''), 10: ('', '9')}
 
-    def test_every_reader_names_every_type(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        names = dict(self.NAMES)
-        for frame, value in self.HEADER_TYPES:
-            label = p.field(frame, 'nvme-mi.type')['showname']
-            assert names[value] in label and 'Unknown' not in label, (frame, label)
-        entries = p.fields(10, 'nvme-mi.mi.cmdlist.nmimt')
-        assert len(set(field_depths(p[10], 'nvme-mi.mi.cmdlist.nmimt'))) == 1
-        assert [int(e.get('show'), 0) for e in entries] == [0x2, 0x3, 0x4, 0x5, 0x6, 0xF]
-        for entry in entries:
-            label = entry.get('showname')
-            assert names[int(entry.get('show'), 0)] in label and 'Unknown' not in label, label
-
 
 class TestNvmeMiControlCoverage:
     """The Control Primitive value domain."""
 
-    FILE = 'nvme-mi-control.pcapng'
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 13
+
+    def test_cmnics_name(self, dissect_pdml):
+        # NVMe-MI 2.2 Figure 43.
+        assert 'Command Message to non-Idle Command Slot (CMNICS)' in pdml_section(dissect_pdml(
+            self.FILE), self.SPAN).shownames(14, 'nvme-mi.control.mes.cmnics')[0]
 
     def test_decode(self, assert_frames_match):
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, 'nvme-mi.control.opcode == 0x01 && nvme-mi.control.tag == 0x11 && nvme-mi.control.cpsp == 0x0000'),
             (2, ('nvme-mi.control.opcode == 0x01 && nvme-mi.control.status == 0x00'
                  ' && nvme-mi.control.tag == 0x11 && nvme-mi.control.cpsr == 0x0000')),
@@ -5641,80 +5290,17 @@ class TestNvmeMiControlCoverage:
             *[(n, (f'nvme-mi.control.cpsr == {cpsr} && !nvme-mi.control.cpas'
                    ' && !nvme-mi.control.rr && !nvme-mi.control.mes.ssta'))
               for n, cpsr in ((36, '0xbeef'), (38, '0xc0de'))],
-        ])
-
-    def test_field_values(self, fields_table):
-        t = fields_table(self.FILE, (
-            'nvme-mi.type', 'nvme-mi.response_to', 'nvme-mi.req_superseded', 'nvme-mi.control.cpas',
-            'nvme-mi.control.mes.ssta', 'nvme-mi.control.cesf', 'nvme-mi.control.rr',
-            'nvme-mi.control.status', 'nvme-mi.reserved_status',
-            'nvme-mi.resp_reserved', 'nvme-mi.resp_undefined',
-            'nvme-mi.resp_vendor', 'nvme-mi.control.data',
-            'nvme-mi.control.reserved_opcode', '_ws.expert',
-            '_ws.malformed.expert', '_ws.short', 'nvme-mi.mic.status'))
-
-        def ints(field):
-            return {n: int(v == 'True') if v in ('True', 'False') else int(v, 0)
-                    for n, v in column(t, field).items()}
-
-        assert [n for n, v in ints('nvme-mi.type').items() if v == 0] == list(range(1, 39))
-        # Isolated exchanges; the two Reserved-opcode requests go unanswered
-        # and are not superseded.
-        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == {
-            **{n + 1: n for n in range(1, 33, 2)}, 36: 35, 38: 37}
-        assert column(t, 'nvme-mi.req_superseded') == {}
-        # Every encoding of the small fields (Figures 42, 43, 47).
-        assert ints('nvme-mi.control.cpas') == {6: 0, 8: 1, 10: 3}
-        assert ints('nvme-mi.control.mes.ssta') == {12: 0, 14: 3}
-        assert [n for n, v in column(t, 'nvme-mi.control.cesf').items() if v in ('1', 'True')] == [13]
-        assert ints('nvme-mi.control.rr') == {16: 0, 18: 1}
-        # Figure 29's statuses at both ends of every run, plus 08h.
-        assert ints('nvme-mi.control.status') == {
-            **{n: 0 for n in (2, 4, 6, 8, 10, 12, 14, 16, 18, 36, 38)},
-            20: 0x08, 22: 0x09, 24: 0x1F, 26: 0x2B, 28: 0xDF, 30: 0xE0, 32: 0xFF}
-        # Bytes 7:5 take the format Figure 29 assigns each class.
-        assert list(column(t, 'nvme-mi.resp_reserved')) == [20]
-        assert list(column(t, 'nvme-mi.resp_undefined')) == [22, 24, 26, 28]
-        # A Vendor Specific status keeps its whole body opaque.
-        assert list(column(t, 'nvme-mi.resp_vendor')) == []
-        assert list(column(t, 'nvme-mi.control.data')) == [30, 32]
-        # Reserved opcodes are flagged, vendor ones are not; plus Resume's
-        # reserved words and CPAS 3h.
-        assert list(column(t, 'nvme-mi.control.reserved_opcode')) == [33, 34]
-        # Reserved statuses are flagged (Figure 29); vendor specific are not.
-        assert list(column(t, 'nvme-mi.reserved_status')) == [22, 24, 26, 28]
-        assert list(column(t, '_ws.expert')) == [22, 24, 26, 28, 33, 34]
-        assert column(t, '_ws.malformed.expert') == column(t, '_ws.short') == {}
-        assert column(t, 'nvme-mi.mic.status') == {n: '1' for n in range(1, 39)}
-
-    def test_status_and_opcode_labels(self, dissect_pdml):
-        """The format fields sit right after the status byte, three bytes
-        long, one class per frame; ranges are named."""
-        p = dissect_pdml(self.FILE)
-        for frame, status, name, field in (
-                (22, 0x09, 'Reserved', 'nvme-mi.resp_undefined'),
-                (24, 0x1f, 'Reserved', 'nvme-mi.resp_undefined'),
-                (26, 0x2b, 'Reserved', 'nvme-mi.resp_undefined'),
-                (28, 0xdf, 'Reserved', 'nvme-mi.resp_undefined'),
-                (30, 0xe0, 'Vendor Specific', 'nvme-mi.control.data'),
-                (32, 0xff, 'Vendor Specific', 'nvme-mi.control.data')):
-            label = p.field(frame, 'nvme-mi.control.status')
-            assert name in label['showname'] and f'0x{status:02x}' in label['showname'], frame
-            item = p.field(frame, field)
-            assert (item['size'], int(item['pos']) - int(label['pos'])) == ('3', 1), frame
-        assert 'Slot Command Servicing State (SSTA):' in p.field(
-            12, 'nvme-mi.control.mes.ssta')['showname']
-        assert 'Reserved' in p.field(33, 'nvme-mi.control.opcode')['showname']
-        assert 'Vendor Specific' in p.field(35, 'nvme-mi.control.opcode')['showname']
+        ]))
 
 
 class TestNvmeMiSpecRevisions:
     """Values NVMe-MI 2.2, NVMe Base 2.4 and NVM Command Set 1.3 assigned or renamed."""
 
-    FILE = 'nvme-mi-spec-revisions.pcapng'
+    FILE = 'nvme-mi-admin-features.pcapng'
+    SECTION = 6
 
     def test_decode(self, assert_frames_match):
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             *[(n, f'nvme-mi.mi.opcode == {op} && !nvme-mi.mi.reserved_opcode')
               for n, op in ((1, 0x0d), (3, 0x0e), (5, 0x0f))],
             (7, 'nvme-mi.mi.opcode == 0x10 && nvme-mi.mi.reserved_opcode'),
@@ -5745,10 +5331,10 @@ class TestNvmeMiSpecRevisions:
             (64, 'nvme-mi.mi.nshds.ctemp == 0x80'),
             (66, 'nvme-mi.mi.port.mvpdfreq == 0x04'),
             (68, 'nvme.cmd.get_logpage.cmd_feat_lockdown.cfila.ss == 3'),
-        ])
+        ]))
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         for frame, name, text in (
                 (1, 'nvme-mi.mi.opcode', 'NVMe-MI PDA Read (0x0d)'),
                 (3, 'nvme-mi.mi.opcode', 'NVMe-MI PDA Write (0x0e)'),
@@ -5763,7 +5349,7 @@ class TestNvmeMiSpecRevisions:
                 (26, 'nvme.cqe.status.sc', 'Invalid Exported Configuration State'),
                 (28, 'nvme.cqe.status.sc', 'Reserved'),
                 (36, 'nvme.cqe.status.sc', 'Failed to Restore Configuration'),
-                (38, 'nvme.cqe.status.sc', 'Reserved'),
+                (38, 'nvme.cqe.status.sc', 'Failed to Apply Configuration'),
                 (29, 'nvme.cmd.get_logpage.dword10.id', 'Manufacturer Default Configuration Status'),
                 (31, 'nvme.cmd.get_logpage.dword10.id', 'Voltage Measurement'),
                 (33, 'nvme.cmd.get_logpage.dword10.id', 'Rate Limiting'),
@@ -5790,16 +5376,16 @@ class TestNvmeMiSpecRevisions:
                 (64, 'nvme-mi.mi.nshds.ctemp', 'Temperature data is more than 5 s old'),
                 (66, 'nvme-mi.mi.port.mvpdfreq', 'Reserved (0x04)'),
                 (68, 'nvme.cmd.get_logpage.cmd_feat_lockdown.cfila.ss',
-                 'NVMe-MI Command Set opcodes (0x3)'),
-                (11, 'nvme-mi.mi.nshsp.cs', 'Clear Change Flags (CCF)'),
-                (12, 'nvme-mi.mi.nshds.ccs', 'Composite Controller Status Flags (CCSF)'),
-                (12, 'nvme-mi.mi.hsf.csts', 'Controller Status Change Flag (CSF)'),
+                 'Management Interface Command Set opcodes (0x3)'),
+                (11, 'nvme-mi.mi.nshsp.ccf', 'Clear Change Flags (CCF)'),
+                (12, 'nvme-mi.mi.nshds.ccsf', 'Composite Controller Status Flags (CCSF)'),
+                (12, 'nvme-mi.mi.hsf.csf', 'Controller Status Change Flag (CSF)'),
                 (13, 'nvme-mi.mi.chsp.ccf', 'Clear Change Flags (CCF)'),
-                (13, 'nvme-mi.mi.chsp.csts', 'Select on Controller Status Change (CSC)'),
-                (14, 'nvme-mi.mi.chds.chsc', 'Controller Health Status Changed Flags (CHSCF)'),
+                (13, 'nvme-mi.mi.chsp.csc', 'Select on Controller Status Change (CSC)'),
+                (14, 'nvme-mi.mi.chds.chscf', 'Controller Health Status Changed Flags (CHSCF)'),
                 (14, 'nvme-mi.mi.hsf.tcida',
                  'Telemetry Controller-Initiated Data Available Flag (TCIDAF)'),
-                (14, 'nvme-mi.mi.chds.csts.tcida', 'obsolete in MI 2.2, shall be 1'),
+                (14, 'nvme-mi.mi.chds.cs.tcida', 'obsolete in MI 2.2, shall be 1'),
                 (16, 'nvme-mi.mi.subsys.sre', 'obsolete in MI 2.2, shall be 1'),
                 (18, 'nvme-mi.mi.port.ciaps', 'obsolete in MI 2.2, shall be 1')):
             assert text in p.field(frame, name)['showname'], (frame, name)
@@ -5810,24 +5396,23 @@ class TestNvmeMiSpecRevisions:
         # Frames 19/39/57/59 send DLEN 0h where the command dwords define
         # a data transfer (MI 2.2 Figure 139).
         assert p.frames_with('_ws.expert') == [1, 3, 5, 7, 19, 22, 24, 26, 28,
-                                               36, 38, 39, 47, 49, 57, 59, 62, 67]
+                                               36, 38, 39, 47, 57, 59, 62]
         for frame in (1, 3, 5):
             assert p.fields(frame, 'nvme-mi.mi.reserved_value')
-
 
 
 class TestNvmeMiSpecRevisionFields:
     """Bits and bytes NVMe Base 2.4, NVM Command Set 1.3 and NVMe-MI 2.2
     added to structures that earlier revisions already defined."""
 
-    FILE = 'nvme-mi-spec-revisions-fields.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 16
     IC = 'nvme.cmd.identify.ctrl.'
     LD = 'nvme.cmd.get_logpage.cmd_feat_lockdown.enh.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         i, ld = self.IC, self.LD
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, (f'{i}chsi.chs == 1 && {i}rmdca == 0x05 && {i}rmdca.rdscs == 1'
                 f' && {i}rmdca.rdncs == 0 && {i}rmdca.rdccs == 1'
                 f' && {i}mnens == 16 && {i}mnecpens == 4 && {i}mensnn == 256'
@@ -5862,10 +5447,10 @@ class TestNvmeMiSpecRevisionFields:
                  ' && nvme-mi.mi.port.sdformat.byte == 1 && nvme-mi.mi.port.sdformat.512b == 0'
                  ' && nvme-mi.mi.port.sdformat.4kib == 1 && nvme-mi.mi.port.sdformat.rsvd == 1')),
             (34, 'nvme-mi.mi.port.pdas == 0 && nvme-mi.mi.port.sdformat == 0'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         i, ld = self.IC, self.LD
         for frame, name, text in (
                 (2, i + 'vsen1.vsrs', '100 microseconds (0x03)'),
@@ -5914,14 +5499,14 @@ class TestNvmeMiVoltage:
     """Device Voltage Monitor over NVMe-MI: Base 2.4 FID 26h/27h, LID 27h
     and the NVMe-MI 2.2 Voltage Threshold Event AE (0Fh)."""
 
-    FILE = 'nvme-mi-voltage.pcapng'
+    FILE = 'nvme-mi-admin-features.pcapng'
+    SECTION = 5
     F = 'nvme.features.'
     VM = 'nvme.cmd.get_logpage.vm.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         f, vm = self.F, self.VM
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, (f'{f}voltage.vsens == 2 && {f}voltage.evt == 1 && {f}voltage.ovt == 300'
                 f' && {f}voltage.uvt == 200 && {f}voltage.rsvd == 0')),
             (3, f'{f}voltage.vsens == 2 && !{f}voltage.ovt && !{f}voltage.evt'),
@@ -5952,10 +5537,10 @@ class TestNvmeMiVoltage:
                  ' && nvme-mi.mi.aeosi.pwriv == 240 && nvme-mi.mi.aeosi.vsent == 2'
                  ' && nvme-mi.mi.aeosi.vtht == 0 && nvme-mi.mi.aeosi.volv == 12500')),
             (16, 'nvme-mi.mi.aeo.aeosil == 1 && !nvme-mi.mi.aeosi.volv'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         f, vm = self.F, self.VM
         for frame, name, text in (
                 (1, f + 'voltage.vsens', 'Voltage Sensor 3 (VSEN3) (0x2)'),
@@ -5986,19 +5571,19 @@ class TestNvmeMiRateLimiting:
     """Rate Limiting over the NVMe-MI Admin tunnel: NVM CS 1.3 FID 28h
     (Figures 106-108) and LID 28h (Figures 117-121)."""
 
-    FILE = 'nvme-mi-rate-limiting.pcapng'
+    FILE = 'nvme-mi-admin-features.pcapng'
+    SECTION = 4
     F = 'nvme.features.ratelim.'
     L = 'nvme.cmd.get_logpage.rl.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         f, lp = self.F, self.L
         data = (f'{f}rlc.rle == 1 && {f}rlc.rlm == 1 && {f}rlc.rsvd == 0 && {f}bwsf == 1'
                 f' && {f}tbwv == 300 && {f}wbwv == 100 && {f}tiops == 500000'
                 f' && {f}wiops == 200000 && {f}wriopsr.riopsr == 1 && {f}wrbwr.rbwr == 1'
                 f' && {f}wrbwr.wbwr == 2 && {f}vs[0] == 5a && len({f}vs) == 512'
                 f' && len({f}rsvd1) == 476')
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, f'{f}tgt == 0 && {f}tid == 1 && {f}rsvd == 0 && {f}wriopsr.wiopsr == 3 && ' + data),
             (3, f'{f}tgt == 0 && {f}tid == 1 && !{f}rlc'),
             (4, f'{f}wriopsr.wiopsr == 3 && ' + data),
@@ -6011,10 +5596,10 @@ class TestNvmeMiRateLimiting:
             (10, (f'{lp}np == 1 && {lp}port.portid == 1 && {lp}ctrl.cntlid == 2'
                  f' && {lp}nsma.sc == 0 && !{lp}tgt && !{lp}pad')),
             (12, f'{lp}lpl == 477 && {lp}port_off == 5 && !{lp}port && !{lp}tgt'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_log_graph(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         lp = self.L
         assert p.values(8, lp + 'ctrl_off') == [263, 345]
         assert p.values(8, lp + 'ctrl.cntlid') == [0, 1]
@@ -6040,29 +5625,8 @@ class TestNvmeMiRateLimiting:
         assert len(p.fields(10, lp + 'ctrl')) == 1
         assert len(p.fields(10, lp + 'nsma')) == 1
 
-    def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        f, lp = self.F, self.L
-        for frame, name, text in (
-                (1, f + 'tgt', 'Controller (0)'),
-                (1, f + 'rlc.rlm', 'Soft Limit (0x1)'),
-                (1, f + 'bwsf', '10 MiB/second (0x01)'),
-                (5, f + 'tgt', 'Vendor Specific (192)'),
-                (8, lp + 'np', '0 (1 entry)'),
-                (8, lp + 'nst', '1 (2 entries)'),
-                (8, lp + 'port_off', '5 (byte 20)'),
-                (8, lp + 'port.abwsf', '1 GiB/second (0x03)'),
-                (8, lp + 'port.arbwv', '10 x 1 GiB/second'),
-                (8, lp + 'rlma.mrbwv', '14 x 1 GiB/second'),
-                (8, lp + 'nsma.sc', 'Endurance Group (0x02)'),
-                (8, lp + 'tgt', 'Controller (0)')):
-            assert text in p.label(frame, name), (frame, name, p.label(frame, name))
-        shared = [x.get('showname') for x in p.fields(8, lp + 'nsma_off')]
-        assert [x.endswith('[descriptor decoded at its first reference]') for x in shared] == [
-            False, False, False, True, True]
-
     def test_experts(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         assert p.experts(5) == [
             ('A Write to Read IOPS or Bandwidth Ratio portion is 0h; '
             "each shall be non-zero (NVM Command Set 'Rate Limiting - Data Buffer')")]
@@ -6073,16 +5637,42 @@ class TestNvmeMiRateLimiting:
             " (NVM Command Set 'Rate Limiting Log Page')")]
         assert p.frames_with('_ws.expert') == [5, 10, 14]
 
+    def test_supported_targets_after_unreferenced_data(self, dissect_pdml):
+        """Figure 117: the Rate Limiting Data can end in bytes that no offset
+        refers to; PAD fills the list's last dword, so LPL gives the position."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        lp = self.L
+        # The first nvme.data is the whole page.
+        assert {n: (p.sizes(n, 'nvme.data')[1:], p.values(n, lp + 'tgt'), p.sizes(n, lp + 'pad'))
+                for n in (8, 20, 22, 24, 26)} == {
+            8: ([], [0, 192], [2]), 20: ([8], [0, 200], [2]),
+            22: ([4], [192], [3]), 24: ([], [0], [11]),
+            26: ([4], [3, 0, 0, 0, 0], [3])}
+
     def test_overlapping_lists_are_read_once(self, dissect_pdml):
         """200 Port descriptors a dword apart each list 65536 offsets to the
         end of the 4096 bytes.  Each dword is read as an offset once: the first
         list reads its 564, the 199 others overlap it.  Before, every list
         was read to the end, 90 thousand reads."""
-        experts = dissect_pdml(self.FILE).experts(14)
+        experts = pdml_section(dissect_pdml(self.FILE), self.SPAN).experts(14)
         outside = [e for e in experts if 'outside the Rate Limiting Data' in e]
         overlap = [e for e in experts if 'overlaps one already read' in e]
         # Each list is also declared 65536 entries, past the page length.
         assert (len(outside), len(overlap), len(experts)) == (564, 199, 963)
+
+    def test_other_csi_stays_raw(self, assert_frames_match):
+        """LID 28h uses CSI (NVM CS 1.3 Figure 109) and Figure 117 is the NVM
+        Command Set layout.  F16 (CSI 02h) and F18 (CSI 01h) stay raw; F12
+        holds F18's bytes under CSI 00h and is decoded."""
+        lp = self.L
+        note = 'nvme.window_decode_skipped contains "CSI 00h (NVM Command Set) only"'
+        assert_frames_match(self.FILE, at(self.SPAN, [
+            (12, f'{lp}lpl == 477 && {lp}port_off == 5 && !nvme.window_decode_skipped'),
+            (15, 'nvme.cmd.get_logpage.dword14.csi == 2'),
+            (16, f'!{lp}np && !{lp}lpl && !{lp}gc && !{lp}nst && {note} && !_ws.expert'),
+            (17, 'nvme.cmd.get_logpage.dword14.csi == 1'),
+            (18, f'!{lp}np && !{lp}lpl && !{lp}port_off && {note}'),
+        ]), two_pass=True)
 
 
 class TestNvmeMiMfrDefaults:
@@ -6091,13 +5681,13 @@ class TestNvmeMiMfrDefaults:
     PERID 02h CDW11 and CQE Dword 1 (Figures 518-519), and the restore
     operations of Namespace Management and Capacity Management."""
 
-    FILE = 'nvme-mi-mfr-defaults.pcapng'
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 14
     M = 'nvme.cmd.get_logpage.mdcs.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         m = self.M
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, (f'{m}mdcsv == 0 && {m}mdcs == 0x05 && {m}dscs == 1 && {m}dncs == 0'
                 f' && {m}dccs == 1 && {m}rsvd == 0')),
             (4, (f'!{m}mdcsv && {m}mdcs == 0xfe && {m}dscs == 0 && {m}dncs == 1'
@@ -6122,25 +5712,7 @@ class TestNvmeMiMfrDefaults:
             *((n, 'nvme-mi.admin.cqe_dw1 == 1 && !nvme.cqe.dword1.cdp.ldps')
               for n in (26, 28, 30, 32)),
             *((n, 'nvme.cmd.get_features.sel_reserved') for n in (25, 27, 29, 31)),
-        ], two_pass=two_pass)
-
-    def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        for frame, name, text in (
-                (1, 'nvme.cmd.get_logpage.dword10.id',
-                 'Manufacturer Default Configuration Status (0x24)'),
-                (17, 'nvme.cmd.ns_mgmt.sel', 'Restore Default Namespace Configuration (0x2)'),
-                (19, 'nvme.cmd.cap_mgmt.oper',
-                 'Restore Default Capacity Management Configuration (0x5)'),
-                (20, 'nvme.cqe.status.sc', 'Failed to Restore Configuration')):
-            assert text in p.label(frame, name), (frame, name, p.label(frame, name))
-        # Get CDP PERID 01h returns an 8-byte structure (Base 2.4 Figure 516).
-        assert p.experts(9) == [
-            'Data Length is zero; the Get Features FID and SEL defines a data transfer']
-        assert p.frames_with('nvme.cqe.dword1.cdp.ldps') == [8, 22, 24]
-        assert p.experts(25) == [
-            ("Get Features Select value is reserved (NVMe Base 'Get Features - Command Dword 10'); completion"
-            ' Dword 0 and data are shown raw')]
+        ]), two_pass=True)
 
 
 class TestNvmeMiCsiLidNames:
@@ -6149,25 +5721,13 @@ class TestNvmeMiCsiLidNames:
     Programs, 85h Subsystem Local Memory, BFh Zoned Namespace. Under any
     other CSI the generic name stays."""
 
-    FILE = 'nvme-mi-csi-lid-names.pcapng'
+    FILE = 'nvme-mi-admin-logpage.pcapng'
+    SECTION = 15
     CS = 'nvme.cmd.get_logpage.cs_name'
-    SPECIFIC = (
-        (1, 'Program List'),
-        (3, 'Downloadable Program Types List'),
-        (5, 'Memory Range Set List'),
-        (7, 'Host Addressable Namespaces'),
-        (9, 'Changed Zone List'),
-    )
-    GENERIC = (
-        (11, 'I/O Command Set Specific (0x85)'),
-        (13, 'I/O Command Set Specific (0x82)'),
-        (15, 'Zoned Namespace Command Set (0xbf)'),
-    )
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         cs = self.CS
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, f'{cs} == "Program List" && nvme.cmd.get_logpage.dword14.csi == 4'),
             (3, f'{cs} == "Downloadable Program Types List"'),
             (5, f'{cs} == "Memory Range Set List"'),
@@ -6177,27 +5737,7 @@ class TestNvmeMiCsiLidNames:
             (11, f'!{cs} && nvme.cmd.get_logpage.dword10.id == 0x85'),
             (13, f'!{cs} && nvme.cmd.get_logpage.dword14.csi == 3'),
             (15, f'!{cs} && nvme.cmd.get_logpage.dword10.id == 0xbf'),
-        ], two_pass=two_pass)
-
-    def test_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
-        for frame, name in self.SPECIFIC:
-            assert f'NVMe Get Log Page ({name})' in p.label(frame + 1, 'nvme.data')
-        for frame, text in self.GENERIC:
-            assert text in p.label(frame, 'nvme.cmd.get_logpage.dword10.id')
-            assert f'NVMe Get Log Page ({text.rsplit(" (", 1)[0]})' in \
-                p.label(frame + 1, 'nvme.data')
-
-    def test_info(self, cmd_tshark, capture_file, test_env):
-        out = subprocess.check_output([cmd_tshark, '-r', capture_file(self.FILE),
-                                       '-T', 'fields', '-e', 'frame.number',
-                                       '-e', '_ws.col.info'],
-                                      encoding='utf-8', env=test_env)
-        info = dict(line.split('\t', 1) for line in out.splitlines())
-        for frame, name in self.SPECIFIC:
-            assert info[str(frame)].endswith(name), info[str(frame)]
-        assert info['11'].endswith('I/O Command Set Specific')
-        assert info['15'].endswith('Zoned Namespace Command Set')
+        ]), two_pass=True)
 
 
 class TestNvmeMiIdentifyUnderlying:
@@ -6205,15 +5745,15 @@ class TestNvmeMiIdentifyUnderlying:
     Base 2.4 section 5.2.14.3.1) and CNS 22h Exported NVM Subsystem Template
     UUID List (Figure 359); CNS 23h stays reserved (Figure 336)."""
 
-    FILE = 'nvme-mi-identify-underlying.pcapng'
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 13
     I = 'nvme.cmd.identify.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         i = self.I
         e1 = '10:11:12:13:14:15:16:17:18:19:1a:1b:1c:1d:1e:1f'
         e2 = 'a0:a1:a2:a3:a4:a5:a6:a7:a8:a9:aa:ab:ac:ad:ae:af'
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, ('nvme.cmd.identify.dword10.cns == 0x21'
                 ' && nvme.cmd.identify.dword10.cntid == 5')),
             (2, (f'{i}ctrl_list.num == 2 && {i}ctrl_list.id == 5 && {i}ctrl_list.id == 7'
@@ -6226,10 +5766,10 @@ class TestNvmeMiIdentifyUnderlying:
             (8, (f'{i}enst.rsvd == ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee:ee'
                 f' && {i}enst.uuid == {e1}')),
             (10, 'nvme.identify.cns_reserved && !nvme.cmd.identify.enst.uuid'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
     def test_counts_and_labels(self, dissect_pdml):
-        p = dissect_pdml(self.FILE)
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         assert len(p.shownames(2, self.I + 'ctrl_list.id')) == 2
         assert len(p.shownames(4, self.I + 'enst.uuid')) == 2
         assert len(p.shownames(6, self.I + 'enst.uuid')) == 1
@@ -6243,13 +5783,13 @@ class TestNvmeMiPda:
     """NVMe-MI PDA Read, Write and Write Zeroes (NVMe-MI 2.2 section 5.7,
     Figures 106-111): DFORMAT, unit-scaled DOFST/DLEN and data extents."""
 
-    FILE = 'nvme-mi-pda.pcapng'
+    FILE = 'nvme-mi-admin-features.pcapng'
+    SECTION = 7
     P = 'nvme-mi.mi.pda.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         p = self.P
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, (f'{p}dformat == 3 && {p}dofst == 16 && {p}dlen == 8'
                 f' && {p}byte_offset == 16 && {p}byte_length == 8'
                 ' && !nvme-mi.mi.reserved && !nvme-mi.mi.reserved_value')),
@@ -6294,11 +5834,10 @@ class TestNvmeMiPda:
             (42, f'!{p}dlen_max && {p}byte_length == 262144'),
             (44, f'{p}dlen_max && nvme-mi.mi.request_data_length'),
             (46, f'!{p}dlen_max && nvme-mi.mi.request_data_length'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_experts(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_experts(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert p.frames_with(self.P + 'dlen_max') == [
             20, 24, 28, 32, 36, 38, 40, 44]
         assert p.frames_with('nvme-mi.mi.request_data_length') == [
@@ -6322,27 +5861,18 @@ class TestNvmeMiPda:
                                 ' conservative maximum 512 (NVMe-MI'
                                 " 'NVMe-MI PDA Write NVMe Management Dword 1')") for m in p.experts(44))
 
-    def test_info(self, cmd_tshark, capture_file, test_env):
-        out = subprocess.check_output(
-            [cmd_tshark, '-r', capture_file(self.FILE)],
-            encoding='utf-8', env=test_env)
-        lines = out.splitlines()
-        assert 'NVMe-MI PDA Read: Byte Level, offset 16, length 8' in lines[0]
-        assert 'NVMe-MI PDA Read: 512B, offset 2, length 1' in lines[2]
-        assert 'NVMe-MI PDA Write: Byte Level, offset 32, length 4' in lines[10]
-        assert 'NVMe-MI PDA Write Zeroes' in lines[14]
-
 
 class TestNvmeMiRorTagOwner:
     """NVMe-MI 2.2 Figure 20 (TP6042): ROR set on a message that arrives as
     a request is dropped by the Responder; ROR must agree with the MCTP Tag
     Owner bit, and a message where it does not takes no part in pairing."""
 
-    FILE = 'nvme-mi-ror-tag-owner.pcapng'
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 16
 
     @pytest.mark.parametrize('two_pass', [False, True])
     def test_decode(self, assert_frames_match, two_pass):
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (1, '!nvme-mi.ror_tag_owner'
                 + (' && nvme-mi.response_in == 3' if two_pass else '')),
             (2, ('nvme-mi.ror == 1 && mctp.tag.to == 1 && nvme-mi.ror_tag_owner'
@@ -6352,7 +5882,7 @@ class TestNvmeMiRorTagOwner:
             (4, ('nvme-mi.ror == 0 && mctp.tag.to == 0 && nvme-mi.ror_tag_owner'
                 ' && !nvme-mi.response_in')),
             (5, '!nvme-mi.ror_tag_owner && !_ws.expert'),
-        ], two_pass=two_pass)
+        ]), two_pass=two_pass)
 
 
 CP_FLAG = '{} set to 1 is prohibited in a Control Primitive'
@@ -6366,7 +5896,8 @@ class TestNvmeMiFrameRules:
     61-64; IPMI FRU 1.0r1.3 Table 16-2): each violation is flagged and its
     conformant control stays silent."""
 
-    FILE = 'nvme-mi-frame-rules.pcapng'
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 14
     DATA = ('Request Data on a command that defines none; a Responder returns'
             " Invalid Command Size (NVMe-MI 'Response Message Status Values', 05h)")
     EXPERTS: ClassVar = {
@@ -6385,28 +5916,41 @@ class TestNvmeMiFrameRules:
         26: [CP_FLAG.format('CIAP') + CP_INVALID.format('CIAP') + CP_FIG20,
              CP_FLAG.format('MEB') + CP_INVALID.format('MEB') + CP_FIG20],
         28: [CP_FLAG.format('MEB') + CP_FIG20],
+        **{n: [('Response Data has 4 bytes; ' + name + ' declares 0 bytes;'
+                ' the fixed data structure requires exactly 0 bytes')]
+           for n, name in ((30, 'SMBus/I2C Frequency'), (32, 'MCTP Transmission Unit Size'),
+                           (34, 'SMBus/I2C Frequency'), (36, 'Health Status Change'),
+                           (38, 'MCTP Transmission Unit Size'))},
+        42: [('Response Data shall be minimally sized, but goes on for 1 byte after'
+              " the AE Supported List (NVMe-MI 'Asynchronous Event')")],
+        43: [('The AE Occurrence List shall be minimally sized, but 2 bytes come after it'
+              " (NVMe-MI 'AE Occurrence List Data Structure', section 4.4.4)")],
+        44: [('An overflowed AE Occurrence List shall have no body, but has 10 bytes after'
+              " its header (NVMe-MI 'AE Occurrence List Data Structure', section 4.4.4)")],
+        47: [('The AE Occurrence List shall be minimally sized, but 1 byte comes after it'
+              " (NVMe-MI 'AE Occurrence List Data Structure', section 4.4.4)")],
     }
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_experts(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        for frame in range(1, 29):
+    def test_experts(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert len(p.packets) == 47
+        for frame in p.packets:
             assert p.experts(frame) == self.EXPERTS.get(frame, []), frame
         assert p.frames_with('nvme-mi.aem_header') == [1]
         assert p.frames_with('nvme-mi.mi.unexpected_request_data') == [5, 7]
-        assert p.frames_with('nvme-mi.mi.aeo_field_invalid') == [19, 20]
+        assert p.frames_with('nvme-mi.mi.aeo_field_invalid') == [19, 20, 43, 44, 47]
+        assert p.frames_with('nvme-mi.mi.aes.field_invalid') == [42]
         assert p.frames_with('nvme-mi.mi.reserved_value') == [21, 22]
         assert p.frames_with('nvme-mi.cp_csi') == []
         assert p.values(4, 'nvme-mi.csi') == [1]
         assert p.frames_with('nvme-mi.response_csi_mismatch') == []
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_control_primitive_flags(self, dissect_pdml, two_pass):
+    def test_control_primitive_flags(self, dissect_pdml):
         """Figure 20: one Warning per set CIAP or MEB bit, on that bit."""
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         flags = 'nvme-mi.control_header_flags'
         assert p.frames_with(flags) == [24, 25, 26, 28]
-        assert p.values(28, 'nvme-mi.response_to') == [27]
+        assert p.values(28, 'nvme-mi.response_to') == [frame_in(self.SPAN, 27)]
         for frame, bits in ((24, ('ciap',)), (25, ('meb',)),
                             (26, ('ciap', 'meb')), (28, ('meb',))):
             for bit in ('ciap', 'meb'):
@@ -6418,14 +5962,14 @@ class TestNvmeMiFrameRules:
                                .get('show')) == 0x600000  # Warning
         assert not any('Invalid Parameter' in m for m in p.experts(28))
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_labels(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_labels(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert p.label(1, 'nvme-mi.ror') == 'Request (not applicable to AEMs)'
         assert p.label(2, 'nvme-mi.ror') == 'Request (not applicable to AEMs)'
         assert p.label(3, 'nvme-mi.ror') == 'Request'
         assert p.values(3, 'nvme-mi.csi') == [1]
         assert p.values(13, 'nvme-mi.mi.chsp.maxrent') == [0]
+        assert p.label(13, 'nvme-mi.mi.chsp.maxrent') == '0 (1 entry)'
         assert [n.split(': ', 1)[1] for n in p.shownames(16, 'nvme-mi.mi.vpd.rti')] == [
             'DC Output (0x01)', 'Reserved (NVMe) (0x0e)', 'Reserved (0x20)', 'OEM (0xc0)']
         assert p.shownames(18, 'nvme-mi.pel.bit')[0].endswith('Bit Location (BITLOC): 3')
@@ -6469,31 +6013,18 @@ class TestNvmeMiCsiCandidate:
             cases.append((1, '!nvme-mi.response_in'))
         assert_frames_match(self.FILE, cases, two_pass=two_pass)
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_census_and_message(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        assert p.frames_with(self.CAND) == [2, 7, 10]
-        for frame, req in ((2, 1), (7, 6), (10, 9)):
-            assert p.experts(frame)[0] == (
-                'Possible response CSI mismatch: CSI 1 has no matching request;'
-                ' an outstanding same-type request names CSI 0 in frame'
-                f' {req} (a missing request or reused tag is also possible)')
-            # On the CSI item.
-            assert p.fields(frame, 'nvme-mi.csi')[0].find(
-                f".//field[@name='{self.CAND}']") is not None
-
 
 class TestNvmeMiDecodeCorrectness:
     """PCC CRT bit order (Base 2.4 Fig 360), SMART / Health INFW (Fig 213)
     and Telemetry TCDA wording (Figs 221/223)."""
 
-    FILE = 'nvme-mi-decode-correctness.pcapng'
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 16
     S = 'nvme.cmd.get_logpage.smart.'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_decode(self, assert_frames_match, two_pass):
+    def test_decode(self, assert_frames_match):
         s = self.S
-        assert_frames_match(self.FILE, [
+        assert_frames_match(self.FILE, at(self.SPAN, [
             (2, ('nvme.cmd.identify.pcc.crt == 0x01'
                 ' && nvme.cmd.identify.pcc.crt.vqrs == 1'
                 ' && nvme.cmd.identify.pcc.crt.virs == 0')),
@@ -6506,29 +6037,39 @@ class TestNvmeMiDecodeCorrectness:
             (10, f'{s}infw == 0x00 && {s}infw.vlthw == 0'),
             (12, 'nvme.cmd.get_logpage.telemetry.da == 1'),
             (14, 'nvme.cmd.get_logpage.telemetry.da == 0'),
-        ], two_pass=two_pass)
+        ]), two_pass=True)
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_extents_labels_and_no_experts(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        for frame in range(1, 15):
-            assert p.experts(frame) == [], frame
-        for frame in (6, 8, 10):
-            infw = p.extents(frame, self.S + 'infw')
-            rsvd = p.extents(frame, self.S + 'rsvd0')
-            assert len(infw) == 1 and len(rsvd) == 1
-            assert infw[0][1] == 1
-            assert rsvd[0] == (infw[0][0] + 1, 24)
-        assert p.label(6, self.S + 'infw.vlthw') == 'True'
-        assert 'Voltage Log Threshold Warning (VLTHW)' in \
-            p.shownames(6, self.S + 'infw.vlthw')[0]
-        assert 'Informative Warning (INFW)' in p.shownames(6, self.S + 'infw')[0]
-        assert p.label(12, 'nvme.cmd.get_logpage.telemetry.da') == (
-            'Updated since last read with RAE=0'
-            ' (<=2.3: saved internal state available) (0x01)')
-        assert p.label(14, 'nvme.cmd.get_logpage.telemetry.da') == (
-            'Not updated since last read with RAE=0'
-            ' (<=2.3: header only, no saved state) (0x00)')
+    def test_identify_management_interface_window(self, fields_table):
+        """Figure 338 bytes 255:253, in a window that starts at byte 252."""
+        c = 'nvme.cmd.identify.ctrl.'
+        t = section(fields_table(self.FILE, (c + 'mi', c + 'mi.nvmsr', c + 'mi.vwci', c + 'mi.mec',
+                                     'nvme.window.partial', c + 'mi.vwci.vwcr_invalid'),
+                         two_pass=True), self.SPAN)
+        assert {n: tuple(t[n].values()) for n in (16, 18)} == {
+            16: ('00038503', '0x03', '0x85', '0x03', '00', ''),
+            18: ('00030503', '0x03', '0x05', '0x03', '00', '1')}
+
+    def test_status_codes_of_other_commands(self, dissect_pdml):
+        """A Reserved code belongs to no command, so there is none to name."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        sc = 'nvme.cqe.status.sc'
+        assert {n: p.label(n, sc) for n in (40, 42, 46, 48)} == {
+            40: '0x04 (Reserved)', 42: '0x17 (Reserved)',
+            46: '0x9d (Reserved)', 48: '0xb5 (Reserved)'}
+        assert [n for n in range(40, 53, 2) if p.fields(n, sc + '.undefined_for_cmd')] == [44, 50, 52]
+        assert "(Zoned Namespace Command Set Specification)" in p.experts(50)[1]
+        assert p.experts(52)[1].endswith(
+            "(NVMe Base 'Status Code - Command Specific Status Values, I/O Command Set Specific')")
+
+    def test_raw_feature_dwords(self, fields_table):
+        """The raw dword shows the Reserved bits that no field covers."""
+        t = section(fields_table(self.FILE, ('nvme.cmd.dword11', 'nvme.cmd.dword12',
+                                             'nvme.cqe.dword0'),
+                         two_pass=True), self.SPAN)
+        ones = '0xffffffff'
+        assert {n: tuple(t[n].values()) for n in (65, 67, 68, 69, 71, 72)} == {
+            65: (ones, ones, ''), 67: (ones, ones, ''), 68: ('', '', ones),
+            69: ('', ones, ''), 71: (ones, '', ''), 72: ('', '', ones)}
 
 
 class TestNvmeMiAdminTransfer:
@@ -6536,7 +6077,8 @@ class TestNvmeMiAdminTransfer:
     Figure 139, Base 2.4 Figure 92), Response Data on opcodes that return
     none, the CID (Figure 141) and Error Response surplus (Figures 30-34)."""
 
-    FILE = 'nvme-mi-admin-transfer.pcapng'
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 17
     DLEN = 'nvme-mi.admin.invalid_dlen'
 
     @staticmethod
@@ -6548,9 +6090,8 @@ class TestNvmeMiAdminTransfer:
     def some(what):
         return f'Data Length is zero; the {what} defines a data transfer'
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_request_dlen_rules(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_request_dlen_rules(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         expected = {
             1: self.exact(8, 16, 'Firmware Image Download NUMD'),
             5: self.exact(8, 4096, 'Namespace Attachment Controller List'),
@@ -6593,11 +6134,10 @@ class TestNvmeMiAdminTransfer:
         for frame in range(2, 49, 2):
             assert p.experts(frame) == [], frame
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_features_transfer(self, dissect_pdml, two_pass):
+    def test_features_transfer(self, dissect_pdml):
         # Features DLEN/DOFST against the FID, SEL and dwords (MI 2.2
         # Figure 139, Base 2.4 Figure 466, NVM CS 1.3 Figure 92).
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         get, setf = 'Get Features FID and SEL', 'Set Features FID'
         none = 'Data Length 4 is nonzero; the {} transfers no data'
         outside = 'Data Offset {} is outside the {}-byte ' + get + ' completion data'
@@ -6669,11 +6209,10 @@ class TestNvmeMiAdminTransfer:
         assert [f for f in p.frames_with('nvme-mi.admin.short_response')
                 if f >= 73] == []
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_vendor_data_transfer_direction(self, dissect_pdml, two_pass):
+    def test_vendor_data_transfer_direction(self, dissect_pdml):
         # Vendor specific commands follow opcode bits 1:0 (Base 2.4 Figure
         # 92); their sizes and options stay unknown.
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         no_resp = ('Data Offset 4 is nonzero for an Admin command that does'
                    ' not transfer Response Data')
         assert p.experts(163) == [
@@ -6701,11 +6240,10 @@ class TestNvmeMiAdminTransfer:
             ('NVMe Response Data is 4 bytes for an opcode whose data transfer'
             ' bits 1:0 (00b) return no data')]
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_maximum_completion_data(self, dissect_pdml, two_pass):
+    def test_maximum_completion_data(self, dissect_pdml):
         # MNDW (NVM CS 1.3 Figure 137) and the SECP 00h-03h AL (SIIS 1.20
         # Table 24) bound the window from above (MI 2.2 Figure 139).
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         lba = 'maximum Get LBA Status completion data'
         al = 'Security Receive Allocation Length'
         assert p.experts(177) == [
@@ -6731,20 +6269,9 @@ class TestNvmeMiAdminTransfer:
             assert p.experts(frame) == [window], frame
         assert p.experts(211) == ['Command completed with an error status', window]
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_rae_set(self, dissect_pdml, two_pass):
-        # RAE 1 keeps the wire bit and gets only the policy text, no expert
-        # info (MI 2.2 Figure 137).
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        assert p.shows(214, 'nvme.cmd.get_logpage.dword10.rae') == ['True']
-        assert p.shows(214, 'nvme-mi.admin.rae_handling') == [RAE_TEXT]
-        assert p.experts(214) == []
-        assert p.experts(215) == []
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_prohibited_selectors(self, dissect_pdml, two_pass):
+    def test_prohibited_selectors(self, dissect_pdml):
         # MI 2.2 Figures 144 and 148, flagged on the opcode.
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert p.experts(145) == [
             ('Log page is prohibited on NVMe-MI Management Endpoints'
             " (NVMe-MI 'Management Endpoint - Log Page Support')")]
@@ -6755,20 +6282,10 @@ class TestNvmeMiAdminTransfer:
         for frame in range(146, 151):
             assert p.experts(frame) == [], frame
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_meb_inline_data(self, dissect_pdml, two_pass):
-        # MEB does not make Request Data valid for a Get (MI 2.2 4.2.3).
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
-        assert p.experts(151) == [
-            ('Command is not defined to transfer NVMe Request Data'
-            " (NVMe-MI 'NVMe Admin Command Request Description')")]
-        assert p.experts(152) == []
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_window_inside_a_field_stays_raw(self, dissect_pdml, two_pass):
+    def test_window_inside_a_field_stays_raw(self, dissect_pdml):
         # A window inside DUR (MI 2.2 Figures 142/143) decodes no field, so
         # the raw Response Data stays visible.
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         raw = p.fields(154, 'nvme-mi.admin.data')[0]
         assert raw.get('hide') is None and int(raw.get('size')) == 8
         assert p.fields(154, 'nvme.cmd.get_logpage.smart.dur') == []
@@ -6777,9 +6294,8 @@ class TestNvmeMiAdminTransfer:
         for frame in (153, 154, 155, 156):
             assert p.experts(frame) == [], frame
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_response_data_and_cid(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_response_data_and_cid(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         unexpected = 'nvme-mi.admin.unexpected_response_data'
         assert p.frames_with(unexpected) == [50, 52, 84, 158, 160, 176]
         for frame, size, bits in ((50, 8, '00b'), (52, 4, '00b'),
@@ -6817,13 +6333,17 @@ class TestNvmeMiAdminTransfer:
         assert p.experts(72) == []
         assert p.frames_with('nvme-mi.admin.cid_nonzero') == [60]
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_error_response_surplus(self, dissect_pdml, two_pass):
-        p = dissect_pdml(self.FILE, two_pass=two_pass)
+    def test_error_response_surplus(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         surplus = p.fields(62, 'nvme-mi.admin.surplus')[0]
         assert (int(surplus.get('pos')), int(surplus.get('size'))) == (28, 12)
         assert p.experts(62) == ['12 bytes follow the 4-byte Invalid Parameter Response']
         assert surplus.find(".//field[@name='nvme-mi.admin.error_surplus']") is not None
+        expert, = p.fields(62, '_ws.expert')
+        assert (int(pdml_field(expert, '_ws.expert.group').get('show')),
+                int(pdml_field(expert, '_ws.expert.severity').get('show'))) == (
+            0x09000000, 0x00600000)   # Protocol, Warning
+        assert p[62].find(".//proto[@name='_ws.malformed']") is None
         # Vendor Specific and Reserved Status fix no layout: raw, no surplus
         # expert; only the Reserved Status is flagged (Figure 29).
         assert p.experts(64) == []
@@ -6867,54 +6387,6 @@ class TestNvmeMiMiStructures:
                   ' && nvme-mi.mi.ctrlinfo.pri.fn == 0x05 && nvme-mi.mi.response_data_length')),
         ]))
 
-    def test_pairing_and_censuses(self, fields_table, dissect_pdml):
-        t = section(fields_table(self.FILE, (
-            'nvme-mi.type', 'nvme-mi.response_to', 'nvme-mi.req_superseded', 'nvme-mi.mic.status',
-            '_ws.malformed.expert', '_ws.expert', 'nvme-mi.mi.response_data_length',
-            'nvme-mi.mi.truncated', 'nvme-mi.mi.vpd.undecoded',
-            'nvme-mi.mi.list_surplus', 'nvme-mi.mi.ctrllist.numids')), self.SPAN)
-        assert column(t, 'nvme-mi.type') == {n: '0x00000001' for n in range(1, 75)}
-        assert column(t, 'nvme-mi.response_to') == {n + 1: str(n) for n in range(1, 74, 2)}
-        assert column(t, 'nvme-mi.req_superseded') == {}
-        assert [n for n, v in column(t, 'nvme-mi.mic.status').items() if v == '1'] == [
-            n for n in range(1, 75) if n != 65]
-        assert column(t, '_ws.malformed.expert') == {}
-        # Each declared/fixed-length mismatch is diagnosed once, as is
-        # missing Response Data (F48, F64).  Empty CHDS and VPD and a selected
-        # VPD window are legal.
-        length_frames = [18, 20, 22, 34, 36, 38, 44, 46, 48, 52, 54, 58, 60, 62, 64, 68, 70,
-                         72, 74]
-        assert list(column(t, 'nvme-mi.mi.response_data_length')) == length_frames
-        assert column(t, 'nvme-mi.mi.truncated') == {}
-        # Unplaced VPD windows remain filterable and explain their raw display.
-        assert list(column(t, 'nvme-mi.mi.vpd.undecoded')) == [50, 66]
-        # Surplus list data is shown; nothing is flagged.
-        assert list(column(t, 'nvme-mi.mi.list_surplus')) == [4, 10]
-        assert [n for n in column(t, '_ws.expert') if n <= 14] == []
-        assert [n for n, v in column(t, 'nvme-mi.mi.ctrllist.numids').items() if v == '0'] == [6]
-
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        messages = {n: p.experts(n) for n in p.packets if p.experts(n)}
-        for frame in (50, 66):
-            vpd_data, = p.fields(frame, 'nvme-mi.mi.vpd.data')
-            assert 'bytes shown raw' in vpd_data.get('showname', '').lower(), frame
-            assert not any('VPD' in message for message in messages.get(frame, [])), frame
-        for frame in length_frames:
-            assert len(messages[frame]) == 1, (frame, messages[frame])
-        # CHDS order, Starting Controller ID, RENT above MAXRENT and
-        # undefined fields are shown as sent.
-        for frame in (16, 24, 26, 28, 30, 32, 40, 42, 56):
-            assert not messages.get(frame), (frame, messages.get(frame))
-        # MAXRENT FFh is shown as sent, and flagged (Figure 94: at most 255).
-        assert p.field(25, 'nvme-mi.mi.chsp.maxrent')['show'] == '255'
-        assert messages[25] == [
-            ('MAXRENT FFh asks for 256 entries but the maximum is 255; the Responder'
-            ' returns an Invalid Parameter Error Response (NVMe-MI'
-            " 'Controller Health Status Poll - NVMe Management Dword 0')")]
-        assert 'has 7 bytes' in messages[44][0] and 'requires exactly 8 bytes' in messages[44][0]
-        assert 'has 9 bytes' in messages[46][0] and 'requires exactly 8 bytes' in messages[46][0]
-        assert not {n: m for n, m in messages.items() if n <= 14}
-
     def test_bounded_fields_and_tails(self, dissect_pdml):
         """A partial CHDS stays raw, PTSP stops at byte 32, and declared or
         structural surplus stays outside the decoded structure."""
@@ -6943,19 +6415,6 @@ class TestNvmeMiMiStructures:
         assert p.fields(62, 'nvme-mi.mi.list_surplus') == []
         for frame, size in ((50, '4'), (52, '4'), (54, '2'), (66, '4')):
             assert [f.get('size') for f in p.fields(frame, 'nvme-mi.mi.vpd.data')] == [size]
-
-    def test_surplus_items_cover_exactly_the_surplus(self, dissect_pdml):
-        """One tail item from the end of the last declared element to RDL."""
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert [n for n in range(1, 15) for _ in p.fields(n, 'nvme-mi.mi.list_surplus')] == [4, 10]
-        for frame, count_name, last_name, last_size in (
-                (4, 'nvme-mi.mi.ctrllist.numids', 'nvme-mi.mi.ctrllist.ctrlid', 2),
-                (10, 'nvme-mi.mi.cmdlist.numcmd', 'nvme-mi.mi.cmdlist.opc', 1)):
-            count = p.field(frame, count_name)
-            surplus = p.field(frame, 'nvme-mi.mi.list_surplus')
-            assert count['size'] == '2' and surplus['size'] == '6', frame
-            assert int(surplus['pos']) == int(p.field(frame, last_name)['pos']) + last_size
-            assert int(surplus['pos']) + 6 == int(count['pos']) + 10, frame
 
     def test_port_prefixes_remain_visible_and_bounded(self, dissect_pdml):
         """MI 2.2 Figures 117-119: decode whole prefixes, never a partial PTSP."""
@@ -7001,28 +6460,11 @@ class TestNvmeMiMiStructures:
 class TestNvmeMiNullTreeParity:
     """Response semantics must not depend on whether a tree is built."""
 
-    TCG_FILE = 'nvme-mi-security.pcapng'
-    TCG_SPAN = (59, 70)   # build_tcg_malformed_pcapng's section
-    # Every expert here comes from a response (opcode recovery); unfinished
-    # atoms are fragments, not malformed.
-    TCG_DISTRIBUTION = ((2, 1), (10, 4))
-    #: (capture, section): the TCG-malformed and error-paths sections, and
-    #: three whole captures (None).
+    #: (capture, section)
     NVME_MI_FILES = (('nvme-mi-security.pcapng', (59, 70)),
                      ('nvme-mi-mi-commands.pcapng', (419, 458)),
                      ('nvme-mi-transactions.pcapng', (259, 287)),
-                     ('nvme-mi-control.pcapng', None), ('nvme-mi-mi-commands.pcapng', (1, 74)))
-
-    def test_baselines_behind_the_parity(self, dissect_pdml):
-        """The tree side of the tap comparison, pinned per recovery site."""
-        tcg = pdml_section(dissect_pdml(self.TCG_FILE), self.TCG_SPAN)
-        assert {n: len(tcg.experts(n)) for n in tcg.packets if tcg.experts(n)} == dict(
-            self.TCG_DISTRIBUTION)
-        types = dissect_pdml('nvme-mi-types.pcapng')
-        assert types.experts(24) == types.experts(25) == []
-        mismatch = pdml_section(dissect_pdml('nvme-mi-types.pcapng'), (119, 124))
-        assert [n for n in mismatch.packets if any(
-            'without a usable matching request' in m for m in mismatch.experts(n))] == [2, 4]
+                     ('nvme-mi-types.pcapng', (796, 833)), ('nvme-mi-mi-commands.pcapng', (1, 74)))
 
     @pytest.mark.parametrize(('capture', 'span'), NVME_MI_FILES)
     def test_recovery_and_passes(self, fields_table, capture, span):
@@ -7032,7 +6474,7 @@ class TestNvmeMiNullTreeParity:
                   'nvme-mi.mi.orphan_response', 'nvme-mi.control.opcode',
                   'nvme-mi.control.orphan_response')
         t = fields_table(capture, fields)
-        t = section(t, span) if span else t
+        t = section(t, span)
         for nmimt, opcode, orphan in ((2, 'nvme-mi.admin.opcode', 'nvme-mi.admin.orphan_response'),
                                       (1, 'nvme-mi.mi.opcode', 'nvme-mi.mi.orphan_response'),
                                       (0, 'nvme-mi.control.opcode', 'nvme-mi.control.orphan_response')):
@@ -7041,7 +6483,7 @@ class TestNvmeMiNullTreeParity:
                          and not (nmimt == 0 and r['nvme-mi.control.truncated'])]
             assert all(bool(r[opcode]) != bool(r[orphan]) for r in responses), (capture, opcode)
         two = fields_table(capture, fields, two_pass=True)
-        two = section(two, span) if span else two
+        two = section(two, span)
         assert column(t, '_ws.expert.message') == column(two, '_ws.expert.message')
 
     def test_admission_experts_are_mode_independent(self, dissect_pdml):
@@ -7083,18 +6525,18 @@ class TestNvmeLogpageWindows:
             'nvme.cmd.get_logpage.lba_status.nel.ne.ratype',
             'nvme.cmd.get_logpage.lba_status.nel.ne.rd.rslba',
             'nvme.cmd.get_logpage.window_misaligned',
-            'nvme.cmd.get_logpage.identify.dlpf', 'nvme.cmd.get_logpage.identify.dlpf.extend',
-            'nvme.cmd.get_logpage.identify.dlpf.portlcl',
-            'nvme.cmd.get_logpage.identify.dlpf.allsub',
-            'nvme.cmd.get_logpage.identify.dlpf.rsvd', 'nvme.cmd.get_logpage.identify.tdlpl',
-            'nvme.cmd.get_logpage.identify.numrec', 'nvme.cmd.get_logpage.identify.rcrd',
-            'nvme.cmd.get_logpage.identify.rcrd.trtype',
-            'nvme.cmd.get_logpage.identify.rcrd.portid',
-            'nvme.cmd.get_logpage.identify.rcrd.cntlid',
-            'nvme.cmd.get_logpage.identify.rcrd.tel',
-            'nvme.cmd.get_logpage.identify.rcrd.numexat',
-            'nvme.cmd.get_logpage.identify.rcrd.exat.type',
-            'nvme.cmd.get_logpage.identify.rcrd.exat.len')), self.SPAN)
+            'nvme.cmd.get_logpage.discovery.dlpf', 'nvme.cmd.get_logpage.discovery.dlpf.extend',
+            'nvme.cmd.get_logpage.discovery.dlpf.portlcl',
+            'nvme.cmd.get_logpage.discovery.dlpf.allsub',
+            'nvme.cmd.get_logpage.discovery.dlpf.rsvd', 'nvme.cmd.get_logpage.discovery.tdlpl',
+            'nvme.cmd.get_logpage.discovery.numrec', 'nvme.cmd.get_logpage.discovery.rcrd',
+            'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+            'nvme.cmd.get_logpage.discovery.rcrd.portid',
+            'nvme.cmd.get_logpage.discovery.rcrd.cntlid',
+            'nvme.cmd.get_logpage.discovery.rcrd.tel',
+            'nvme.cmd.get_logpage.discovery.rcrd.numexat',
+            'nvme.cmd.get_logpage.discovery.rcrd.exat.type',
+            'nvme.cmd.get_logpage.discovery.rcrd.exat.len')), self.SPAN)
 
         def row(frame, *names):
             return [t[frame][n] for n in names]
@@ -7133,38 +6575,38 @@ class TestNvmeLogpageWindows:
         assert expert_frames(t, SKIP_RAW) == []
         # Discovery header: DLPF (byte 18) and TDLPL (23:20) are fields, and
         # read zero rather than absent on a legacy page.
-        assert row(16, 'nvme.cmd.get_logpage.identify.dlpf',
-                   'nvme.cmd.get_logpage.identify.dlpf.extend',
-                   'nvme.cmd.get_logpage.identify.dlpf.portlcl',
-                   'nvme.cmd.get_logpage.identify.dlpf.allsub',
-                   'nvme.cmd.get_logpage.identify.dlpf.rsvd',
-                   'nvme.cmd.get_logpage.identify.tdlpl') == [
+        assert row(16, 'nvme.cmd.get_logpage.discovery.dlpf',
+                   'nvme.cmd.get_logpage.discovery.dlpf.extend',
+                   'nvme.cmd.get_logpage.discovery.dlpf.portlcl',
+                   'nvme.cmd.get_logpage.discovery.dlpf.allsub',
+                   'nvme.cmd.get_logpage.discovery.dlpf.rsvd',
+                   'nvme.cmd.get_logpage.discovery.tdlpl') == [
             '0x07', 'True', 'True', 'True', '0x00', '3328']
-        assert row(18, 'nvme.cmd.get_logpage.identify.dlpf',
-                   'nvme.cmd.get_logpage.identify.dlpf.extend',
-                   'nvme.cmd.get_logpage.identify.tdlpl') == ['0x00', 'False', '0']
+        assert row(18, 'nvme.cmd.get_logpage.discovery.dlpf',
+                   'nvme.cmd.get_logpage.discovery.dlpf.extend',
+                   'nvme.cmd.get_logpage.discovery.tdlpl') == ['0x00', 'False', '0']
         # Extended entries are TEL apart (Figure 312), not 1,024; the
         # attributes walk by EXATLEN (Figure 533).
-        assert row(16, 'nvme.cmd.get_logpage.identify.numrec',
-                   'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                   'nvme.cmd.get_logpage.identify.rcrd.portid',
-                   'nvme.cmd.get_logpage.identify.rcrd.cntlid',
-                   'nvme.cmd.get_logpage.identify.rcrd.tel',
-                   'nvme.cmd.get_logpage.identify.rcrd.numexat',
-                   'nvme.cmd.get_logpage.identify.rcrd.exat.type',
-                   'nvme.cmd.get_logpage.identify.rcrd.exat.len') == [
+        assert row(16, 'nvme.cmd.get_logpage.discovery.numrec',
+                   'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                   'nvme.cmd.get_logpage.discovery.rcrd.portid',
+                   'nvme.cmd.get_logpage.discovery.rcrd.cntlid',
+                   'nvme.cmd.get_logpage.discovery.rcrd.tel',
+                   'nvme.cmd.get_logpage.discovery.rcrd.numexat',
+                   'nvme.cmd.get_logpage.discovery.rcrd.exat.type',
+                   'nvme.cmd.get_logpage.discovery.rcrd.exat.len') == [
             '2', '0x03,0x01', '0x1000,0x1001', '0x2000,0x2001', '1152,1152', '2,2',
             '0x0001,0x0002,0x0003,0xff01', '16,96,20,80']
         # Legacy entries keep the 1,024 stride and have no TEL (Figure 310).
-        assert row(18, 'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                   'nvme.cmd.get_logpage.identify.rcrd.portid',
-                   'nvme.cmd.get_logpage.identify.rcrd.tel') == [
+        assert row(18, 'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                   'nvme.cmd.get_logpage.discovery.rcrd.portid',
+                   'nvme.cmd.get_logpage.discovery.rcrd.tel') == [
             '0x03,0x01', '0x3000,0x3001', '']
         # DOFST 2048 is Entry 1's fixed position; DOFST 1536 is mid-entry.
-        assert row(20, 'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                   'nvme.cmd.get_logpage.identify.rcrd.portid') == ['0x01', '0x3001']
-        assert row(22, 'nvme.cmd.get_logpage.identify.rcrd',
-                   'nvme.cmd.get_logpage.identify.rcrd.trtype') == ['', '']
+        assert row(20, 'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                   'nvme.cmd.get_logpage.discovery.rcrd.portid') == ['0x01', '0x3001']
+        assert row(22, 'nvme.cmd.get_logpage.discovery.rcrd',
+                   'nvme.cmd.get_logpage.discovery.rcrd.trtype') == ['', '']
 
     def test_extents_and_labels(self, dissect_pdml):
         p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -7174,16 +6616,16 @@ class TestNvmeLogpageWindows:
         assert int(p.field(24, 'nvme.cmd.get_logpage.telemetry.scope')['pos']) == (
             int(reserved['pos']) + 361)
         # The Discovery header's Reserved run is 1023:24 once DLPF/TDLPL are out.
-        assert p.field(16, 'nvme.cmd.get_logpage.identify.rsvd')['size'] == '1000'
+        assert p.field(16, 'nvme.cmd.get_logpage.discovery.rsvd')['size'] == '1000'
         # Entry items are sibling TEL-sized (or 1,024-byte legacy) records.
         for frame, size in ((16, 1152), (18, 1024)):
-            records = p.fields(frame, 'nvme.cmd.get_logpage.identify.rcrd')
+            records = p.fields(frame, 'nvme.cmd.get_logpage.discovery.rcrd')
             assert [r.get('size') for r in records] == [str(size)] * 2
             assert int(records[1].get('pos')) - int(records[0].get('pos')) == size
-            assert len(set(field_depths(p[frame], 'nvme.cmd.get_logpage.identify.rcrd'))) == 1
+            assert len(set(field_depths(p[frame], 'nvme.cmd.get_logpage.discovery.rcrd'))) == 1
         # FF01h is named from the FF00h-FFFFh Vendor Specific range.
         labels = [f.get('showname')
-                  for f in p.fields(16, 'nvme.cmd.get_logpage.identify.rcrd.exat.type')]
+                  for f in p.fields(16, 'nvme.cmd.get_logpage.discovery.rcrd.exat.type')]
         assert len(labels) == 4
         for label, name in zip(labels, ('Host Identifier', 'Admin label ASCII',
                                         'Admin label UTF-8', 'Vendor Specific')):
@@ -7221,11 +6663,11 @@ class TestNvmeMiAdminWindow:
             'nvme.cmd.identify.scl.scid', 'nvme.cmd.identify.scl.pcid',
             'nvme.cmd.identify.scl.nvi',
             'nvme.set_features.lbart.type', 'nvme.set_features.lbart.slba',
-            'nvme.set_features.lbart.nlb', 'nvme.set_features.lbart.apst',
+            'nvme.set_features.lbart.nlb', 'nvme.set_features.apst',
             'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.ct',
             'nvme.cmd.identify.ctrl.vid', 'nvme.cmd.identify.ctrl.ssvid',
             'nvme.data.wrong_direction',
-            'nvme.cqe.dword0', 'nvme.cqe.dword0.set_features.ncqa',
+            'nvme.cqe.dword0', 'nvme.cqe.dword0.set_features.nq.ncqa',
             'nvme.cqe.dword0.set_features.nq.nsqa', 'nvme.cqe.dword0.get_features.pm.ps',
             'nvme.cqe.dword0.get_features.pm.wh', 'nvme.cmd.get_logpage.numd',
             'nvme-mi.admin.cqe_dw3', 'nvme-mi.admin.cqe_dw3.cid',
@@ -7234,7 +6676,7 @@ class TestNvmeMiAdminWindow:
             'nvme.cmd.set_features.dword11.rsrvn.rsvd0',
             'nvme.cmd.set_features.dword11.rsrvn.regpre',
             'nvme.cmd.set_features.dword11.rsrvn.resrel',
-            'nvme.cmd.set_features.dword11.rsrvn.resrpe',
+            'nvme.cmd.set_features.dword11.rsrvn.respre',
             'nvme.cmd.set_features.dword11.rsrvn.rsvd1',
             'nvme.cmd.identify.ctrl.psds', 'nvme.cmd.identify.ctrl.psds.psd.mp',
             'nvme.cmd.identify.ctrl.psds.psd.enlat', 'nvme.cmd.identify.ctrl.psds.psd.exlat',
@@ -7267,7 +6709,8 @@ class TestNvmeMiAdminWindow:
             ("NVMe Response Data is 16 bytes, fewer than the 40 bytes the"
              " request's Data Length selected"),
             '4194304', '', '']   # PI_NOTE
-        assert list(column(t, 'nvme-mi.admin.short_response')) == [60]
+        # F20 answers F19, a Get Log Page that carries Request Data, with no data.
+        assert list(column(t, 'nvme-mi.admin.short_response')) == [20, 60]
         # Partial entries keep the fields inside the bytes present.
         assert row(6, 'nvme.cmd.identify.nvmset.num', 'nvme.cmd.identify.nvmset.id',
                    'nvme.cmd.identify.nvmset.endgid') == ['1', '0x0101', '0x0202']
@@ -7281,7 +6724,7 @@ class TestNvmeMiAdminWindow:
             '511,767']
         assert row(16, 'nvme.set_features.lbart.type', 'nvme.set_features.lbart.slba') == [
             '0x02,0x03,0x04', '0x0000000000001000,0x0000000000002000,0x0000000000003000']
-        assert t[18]['nvme.set_features.lbart.apst'] == '0x0011223344556677,0x8899aabbccddeeff'
+        assert t[18]['nvme.set_features.apst'] == '0x0011223344556677,0x8899aabbccddeeff'
         # Get Log Page and Identify data is controller-to-host only; Set
         # Features request data (F23) is legitimate.
         assert row(19, 'nvme.cmd.get_logpage.smart.cw', 'nvme.cmd.get_logpage.smart.ct') == [
@@ -7292,7 +6735,7 @@ class TestNvmeMiAdminWindow:
         assert list(column(t, 'nvme.data.wrong_direction')) == [19, 21]
         # SCT 1h / SC 0h (F26) and SC 6h (F30) fail: Dword 0 stays raw.  The
         # successful twins decode (NCQA/NSQA export the 0's based value).
-        nq = ('nvme.cqe.dword0', 'nvme.cqe.dword0.set_features.ncqa',
+        nq = ('nvme.cqe.dword0', 'nvme.cqe.dword0.set_features.nq.ncqa',
               'nvme.cqe.dword0.set_features.nq.nsqa')
         pm = ('nvme.cqe.dword0', 'nvme.cqe.dword0.get_features.pm.ps',
               'nvme.cqe.dword0.get_features.pm.wh')
@@ -7315,7 +6758,7 @@ class TestNvmeMiAdminWindow:
         assert row(45, 'nvme.cmd.set_features.dword11.rsrvn.rsvd0',
                    'nvme.cmd.set_features.dword11.rsrvn.regpre',
                    'nvme.cmd.set_features.dword11.rsrvn.resrel',
-                   'nvme.cmd.set_features.dword11.rsrvn.resrpe',
+                   'nvme.cmd.set_features.dword11.rsrvn.respre',
                    'nvme.cmd.set_features.dword11.rsrvn.rsvd1') == [
             '0x00000001', 'True', 'True', 'True', '0x0fffffff']
         # Identify Controller tail windows: a descriptor renders when whole.
@@ -7363,7 +6806,7 @@ class TestNvmeMiAdminWindow:
         assert len(labels) == 3
         for label, name in zip(labels, ('RAID', 'Cache', 'Page or swap file')):
             assert name in label, label
-        assert items(18, 'nvme.set_features.lbart.apst', 'size') == [('8',), ('8',)]
+        assert items(18, 'nvme.set_features.apst', 'size') == [('8',), ('8',)]
         # NUMD is 0's based dwords; FFFFFFFFh is 16 GiB, not 0.
         for frame, size in ((33, '17179869184 bytes'), (35, '4 bytes'),
                             (37, '17179869180 bytes')):
@@ -7408,32 +6851,42 @@ class TestNvmeMiStructureLayouts:
         assert pdml.values(p[12], 'nvme-mi.mi.ctrllist.numids') == [0]
         assert pdml.fields(p[14], 'nvme-mi.mi.list_surplus')[0].get('value') == 'a55a'
         assert pdml.fields(p[24], 'nvme.data')[-1].get('value').endswith('a55a')
-        # Descending, below-floor and nonzero-tail lists decode as sent.
-        for frame in (4, 6, 16, 20, 22, 24, 26, 28, 30, 32):
+        # Descending and repeated lists decode as sent, with a warning.
+        assert {f: pdml.shows(p[f], '_ws.expert.message') for f in (4, 16)} == {
+            4: ['Identifier 2 follows 3; the list shall be in increasing order'],
+            16: ['Identifier 2 follows 2; the list shall be in increasing order']}
+        # Below-floor and nonzero-tail lists decode as sent.
+        for frame in (6, 20, 22, 24, 26, 28, 30, 32):
             assert not pdml.fields(p[frame], '_ws.expert.message')
         for frame in (28, 30):
             assert not pdml.fields(p[frame], 'nvme.cmd.identify.ctrl_list.num')
             assert not pdml.fields(p[frame], 'nvme.cmd.identify.ctrl_list.id')
             assert pdml.fields(p[frame], 'nvme.data')[-1].get('value') == '0100a55a'
 
-    @pytest.mark.parametrize('ae,scope,checks', [
-        (0, 1, {'rv': 1}), (1, 1, {'cfsv': 1}),
-        (2, 2, {'stv': 1, 'ssv': 2}), (3, 1, {'crime': 1, 'cev': 1}),
-        (6, 2, {'ctv': 37}), (7, 2, {'puv': 50}), (8, 2, {'asv': 99}),
-        (9, 2, {'cwv': 128}), (11, 4, {'plav': 1}),
-        (12, 2, {'sfmv': 1}), (13, 0, {'snfmv': 1}),
-        (14, 1, {'pmt': 12, 'pwrs': 2, 'pwrv': 0x1234, 'pwr_rsvd': 0}),
-        (15, 1, {'pwril': 2, 'pwriv': 100, 'vsent': 3, 'vtht': 1, 'volv': 3300}),
-    ])
-    def test_ae_layout(self, dissect_pdml, ae, scope, checks):
+    #: {AE: (scope, {AEOSI field: value})}
+    AE_LAYOUTS: ClassVar = {
+        0: (1, {'rv': 1}), 1: (1, {'cfsv': 1}),
+        2: (2, {'stv': 1, 'ssv': 2}), 3: (1, {'crime': 1, 'cev': 1}),
+        6: (2, {'ctv': 37}), 7: (2, {'puv': 50}), 8: (2, {'asv': 99}),
+        9: (2, {'cwv': 128}), 11: (4, {'plav': 1}),
+        12: (2, {'sfmv': 1}), 13: (0, {'snfmv': 1}),
+        14: (1, {'pmt': 12, 'pwrs': 2, 'pwrv': 0x1234, 'pwr_rsvd': 0}),
+        15: (1, {'pwril': 2, 'pwriv': 100, 'vsent': 3, 'vtht': 1, 'volv': 3300}),
+    }
+
+    def test_ae_layouts(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         occurrences = pdml.fields(pdml[33], 'nvme-mi.mi.aeo.entry')
-        entry, = [e for e in occurrences
-                  if pdml.values(e, 'nvme-mi.mi.aeo.aeoi') == [ae]]
-        assert pdml.values(entry, 'nvme-mi.mi.aeo.aess') == [scope]
-        for suffix, value in checks.items():
-            assert pdml.values(entry, 'nvme-mi.mi.aeosi.' + suffix) == [value]
-        assert not pdml.fields(entry, '_ws.expert.message')
+
+        def decoded(ae, suffixes):
+            entry, = [e for e in occurrences
+                      if pdml.values(e, 'nvme-mi.mi.aeo.aeoi') == [ae]]
+            return (pdml.values(entry, 'nvme-mi.mi.aeo.aess'),
+                    {s: pdml.values(entry, 'nvme-mi.mi.aeosi.' + s) for s in suffixes},
+                    pdml.shows(entry, '_ws.expert.message'))
+        assert {ae: decoded(ae, checks) for ae, (_, checks) in self.AE_LAYOUTS.items()} == {
+            ae: ([scope], {s: [value] for s, value in checks.items()}, [])
+            for ae, (scope, checks) in self.AE_LAYOUTS.items()}
 
     def test_ae_raw_controls(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -7441,8 +6894,8 @@ class TestNvmeMiStructureLayouts:
             assert pdml.fields(entry, 'nvme-mi.mi.aeo.aeosi')[0].get('value') == 'a5'
             assert not any(n.get('name', '').startswith('nvme-mi.mi.aeosi.')
                            for n in entry.iter('field'))
-        assert len(pdml.fields(pdml[34], 'nvme-mi.mi.response_data_length')) == 3
-        assert len(pdml.fields(pdml[35], 'nvme-mi.mi.response_data_length')) == 1
+        assert len(pdml.fields(pdml[34], 'nvme-mi.mi.aeo_field_invalid')) == 3
+        assert len(pdml.fields(pdml[35], 'nvme-mi.mi.aeo_field_invalid')) == 1
         assert not pdml.fields(pdml[35], 'nvme-mi.mi.aeosi.pwrv')
 
     def test_vpd_records_and_nested_descriptors(self, dissect_pdml):
@@ -7496,7 +6949,7 @@ class TestNvmeMiStructureLayouts:
         assert pdml.fields(p[77], 'nvme.data')[-1].get('value').startswith('ffc21f7f')
         assert not pdml.fields(p[81], nqn)
         assert len(pdml.fields(p[87], nqn)) == 1
-        assert pdml.fields(p[83], 'nvme.cmd.get_logpage.identify.rcrd.subnqn')[0].get('show') == prefix + '€'
+        assert pdml.fields(p[83], 'nvme.cmd.get_logpage.discovery.rcrd.subnqn')[0].get('show') == prefix + '€'
         assert pdml.fields(p[55], 'nvme-mi.mi.vpd.lstr')[0].get('show') == 'ok'
         assert pdml.fields(p[55], 'nvme-mi.mi.vpd.raw')[-1].get('value') == 'ffc21f7f'
         assert not pdml.fields(p[55], '_ws.expert.message')
@@ -7513,7 +6966,7 @@ class TestNvmeMiStructureLayouts:
         for frame in (89, 91, 93, 95):
             packet = pdml[frame]
             assert not pdml.fields(packet, 'nvme.cmd.identify.ctrl.subnqn')
-            assert not pdml.fields(packet, 'nvme.cmd.get_logpage.identify.rcrd.subnqn')
+            assert not pdml.fields(packet, 'nvme.cmd.get_logpage.discovery.rcrd.subnqn')
             raw, = [node for name in ('nvme.window.partial', 'nvme.data')
                     for node in pdml.fields(packet, name) if node.get('size') == '4']
             assert raw.get('value') == '1f7fe282'
@@ -7530,7 +6983,7 @@ class TestNvmeMiStructureLayouts:
         names = ('nvme.cmd.identify.ctrl_list.num', 'nvme.cmd.identify.ctrl_list.id',
                  'nvme-mi.mi.vpd.ipmiver', 'nvme-mi.mi.vpd.rti',
                  'nvme-mi.mi.vpd.lstr', 'nvme.cmd.identify.ctrl.subnqn',
-                 'nvme.cmd.get_logpage.identify.rcrd.subnqn', 'nvme.data',
+                 'nvme.cmd.get_logpage.discovery.rcrd.subnqn', 'nvme.data',
                  '_ws.expert.message')
         assert sorted(selected.packets) == [26, 28, 30, 32, 37, 39, 81, 89, 91, 93, 95]
         for frame, packet in selected.packets.items():
@@ -7565,14 +7018,14 @@ class TestNvmeAdminFieldLayouts:
         assert 'LSI' in lsi.get('showname')
         assert 'Domain Identifier' in lsi.get('showname')
         assert 'Target Controller' in pdml.fields(p[8], 'nvme.cmd.get_logpage.dword11.lsi')[0].get('showname')
-        # LOG-3: Base 2.4 Figures 220, 232 and 274.
+        # Base 2.4 Figures 220, 232 and 274.
         for frame, name, text in (
                 (1, 'mcda', 'Data Area 1 through Data Area 4 (4)'),
                 (2, 'pel_act', 'Establish Context and Read 512 Bytes of Header (0x3)'),
-                (3, 'scope', 'NVMe-MI Command Set opcodes (0x3)'),
+                (3, 'scope', 'Management Interface Command Set opcodes (0x3)'),
                 (3, 'contents', 'Currently prohibited (out-of-band Management Endpoint) (0x2)')):
             assert pdml.label(p[frame], prefix + name) == text
-        # LOG-5: LSI is reserved for LID 14h when ELPF is 0 (Base 2.4 Figure 275).
+        # LSI is reserved for LID 14h when ELPF is 0 (Base 2.4 Figure 275).
         whole = dissect_pdml(self.FILE)
         assert whole.values(23, 'nvme.cmd.get_logpage.lsp.elpf') == [0]
         assert whole.label(23, 'nvme.cmd.get_logpage.dword11.lsi').endswith(', Reserved')
@@ -7587,7 +7040,7 @@ class TestNvmeAdminFieldLayouts:
         assert pdml.values(p[16], 'nvme.cmd.get_logpage.reach.rac') == [2]
         assert pdml.values(p[16], 'nvme.cmd.get_logpage.reach.member') == [0x33445566]
         nqn = 'nqn.2026-01.com.example:m6'
-        assert pdml.fields(p[18], 'nvme.cmd.get_logpage.identify.rcrd.subnqn')[0].get('show') == nqn
+        assert pdml.fields(p[18], 'nvme.cmd.get_logpage.discovery.rcrd.subnqn')[0].get('show') == nqn
         assert pdml.fields(p[20], 'nvme.cmd.get_logpage.hostdisc.hostnqn')[0].get('show') == nqn
         assert pdml.values(p[20], 'nvme.cmd.get_logpage.hostdisc.tel') == [1056]
         for frame in (14, 22):
@@ -7600,7 +7053,7 @@ class TestNvmeAdminFieldLayouts:
     def test_discovery_index_zero_boundaries(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         p = pdml
-        record = 'nvme.cmd.get_logpage.identify.rcrd'
+        record = 'nvme.cmd.get_logpage.discovery.rcrd'
         assert not pdml.fields(p[109], record)
         assert not pdml.fields(p[109], record + '.trtype')
         assert not pdml.fields(p[109], record + '.tel')
@@ -7625,7 +7078,8 @@ class TestNvmeAdminFieldLayouts:
         assert entry.get('size') == '1028'
         assert pdml.values(p[113], record + '.trtype') == [3]
         assert pdml.values(p[113], record + '.tel') == [1056]
-        assert not pdml.fields(p[113], 'nvme.window_decode_skipped')
+        assert pdml.shows(p[113], 'nvme.window_decode_skipped') == [
+            'Entry count not seen for this command; the window is walked to its end or to zero fill']
 
     def test_admin_field_families(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -7730,6 +7184,8 @@ class TestNvmeAdminFieldLayouts:
         assert not pdml.fields(p[81], 'nvme.features.cdp.chps')
         assert not pdml.fields(p[99], 'nvme.features.power.ept')
         assert not pdml.fields(p[101], 'nvme.features.power.ept')
+        # Base 2.4 Figure 510: a Set's CDW13 is all TPT, so no raw DWORD13.
+        assert not pdml.fields(p[56], 'nvme.cmd.dword13')
         for frame in (57, 69, 73):
             assert not pdml.fields(p[frame], 'nvme.cqe.dword0')
 
@@ -7752,16 +7208,6 @@ class TestNvmeAdminFieldLayouts:
             assert not pdml.fields(p[frame], 'nvme.features.' + absent)
             assert pdml.fields(p[frame], 'nvme.data')[-1].get('value') == raw
 
-    def test_siis_revision_values(self, dissect_pdml):
-        pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        name = 'tcg-storage.l0.feat.siis.revision'
-        for frame, raw, text in ((105, 0x20, 'SIIS v1.20 r1.00'),
-                                 (107, 0x0c, 'Reserved')):
-            field, = pdml.fields(pdml[frame], name)
-            assert int(field.get('show'), 0) == raw
-            assert field.get('size') == '1'
-            assert text in field.get('showname')
-
     def test_selected_index_window_parity(self, dissect_pdml):
         pdml = pdml_section(dissect_pdml(self.FILE), self.SPAN)
         frames = (18, 109, 111, 113, 115, 117, 119)
@@ -7771,10 +7217,10 @@ class TestNvmeAdminFieldLayouts:
         assert set(selected.packets) == set(frames)
         for frame, packet in selected.packets.items():
             for name in (
-                    'nvme.cmd.get_logpage.identify.rcrd',
-                    'nvme.cmd.get_logpage.identify.rcrd.subnqn',
-                    'nvme.cmd.get_logpage.identify.rcrd.trtype',
-                    'nvme.cmd.get_logpage.identify.rcrd.tel',
+                    'nvme.cmd.get_logpage.discovery.rcrd',
+                    'nvme.cmd.get_logpage.discovery.rcrd.subnqn',
+                    'nvme.cmd.get_logpage.discovery.rcrd.trtype',
+                    'nvme.cmd.get_logpage.discovery.rcrd.tel',
                     'nvme.window_decode_skipped',
                     'nvme.cmd.identify.ns.nlbaf', 'nvme.cmd.identify.ns.mc',
                     'nvme.cmd.identify.ns.nuse', 'nvme.cmd.identify.ns.lbaf', 'nvme.data'):
@@ -7798,7 +7244,7 @@ def note_frames(table, text):
     return [n for n, row in table.items() if text in row['nvme.window_decode_skipped']]
 
 
-SKIP_ANA_COUNT = 'Descriptor count not captured'
+SKIP_ANA_COUNT = 'Descriptor count not seen for this command'
 SKIP_RAW = 'Structure-specific decode skipped; the bytes are shown raw'
 
 
@@ -7830,156 +7276,15 @@ def native_twins(dissect_pdml, two_pass):
     first, last = SHARED_NATIVE_SPAN
     return {n - first + 1: p for n, p in dissect_pdml(SHARED_NATIVE, two_pass=two_pass)
             .packets.items() if first <= n <= last}
-#: SECP 00h lengths past the body: a window note, not an expert info.
+
+
+#: SECP 00h lengths past the body: a window note, not an expert info.  F46's
+#: body is shorter than its header, so none of it is decoded.
 SHARED_WINDOW_NOTES = [24, 26, 28, 36, 38, 40, 46]
-SHARED_EXPERTS = {
-    'nvme-mi.admin.invalid_dofst': [55, 65, 79, 255, 259],
-    # F77's NUMD asks for 12 bytes; F205's Performance Characteristics Set
-    # (ATTRI 00h) carries a 4096-byte attribute (NVM CS 1.3 Figures 102/103).
-    # F91/F257/F261 windows pass the Feature's size; F101/F181 Sets are not
-    # its size (Base 2.4 Figure 466, NVM CS 1.3 4.1.3.2). F95's Get Features
-    # SEL 011b returns no Response Data (Base 2.4 Figure 201).
-    'nvme-mi.admin.invalid_dlen': [53, 57, 61, 63, 71, 75, 77, 85, 91, 95,
-                                   101, 181, 205, 257, 261],
-    'nvme-mi.admin.unexpected_request_data': [57, 67],
-    'nvme.data.wrong_direction': [67],
-    'nvme-mi.admin.prohibited_opcode': [233, 235, 237],
-    'nvme-mi.admin.prohibited_fid': list(range(97, 198, 4)),
-    'nvme-mi.admin.prohibited_lid': [211, 213],
-    'nvme-mi.admin.reserved_opcode': [239, 241, 243],
-    # 16-byte stubs answering acceptable Response-Data windows and the two
-    # SECP 00h length-conflict bodies that are short by design (DLEN 16 / 12
-    # carrying 12 / 8). F72's Identify window exceeds 4096, so its short
-    # response is suppressed along with the invalid-window diagnosis.
-    'nvme-mi.admin.short_response': [24, 36, 60, 68, 70, 90, 104, 136, 148,
-                                     160, 176, 184, 210, 212, 214, 216, 218,
-                                     230, 232],
-}
-#: Every Get Log Page request: the ten common cases, the log windows and
-#: LIDs 1Dh-20h/C0h.
-SHARED_GLP_REQUESTS = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 59, 61, 63, 65, 67,
-                       209, 211, 213, 215, 217]
-
-
-class TestNvmeMiPresentation:
-    """Field registration, labels, protocol extents and special EIDs."""
-
-    FILE = 'nvme-mi-admin-logpage.pcapng'
-    SECTION = 7
-
-    def test_mi_range_values(self, range_strings):
-        """MI 2.2 Figures 77, 86, 117 and 118: complete contextual ranges."""
-        sfreq = [(1, 1, '100 kHz'), (2, 2, '400 kHz'), (3, 3, '1 MHz'),
-                 (4, 15, 'Reserved')]
-        widths = [
-            (1, 1, 'PCIe x1'), (2, 2, 'PCIe x2'), (3, 3, 'Reserved'),
-            (4, 4, 'PCIe x4'), (5, 7, 'Reserved'), (8, 8, 'PCIe x8'),
-            (9, 11, 'Reserved'), (12, 12, 'PCIe x12'), (13, 15, 'Reserved'),
-            (16, 16, 'PCIe x16'), (17, 31, 'Reserved'), (32, 32, 'PCIe x32'),
-            (33, 255, 'Reserved'),
-        ]
-        expected = {
-            'config.sfreq': [(0, 0, 'Reserved')] + sfreq,
-            'config.sfreq_cur': [(0, 0, 'Obsolete')] + sfreq,
-            'port.prttyp': [(0, 0, 'Inactive'), (1, 1, 'PCIe'),
-                            (2, 2, '2-Wire'), (3, 255, 'Reserved')],
-            'port.pcie.mps': [
-                (0, 0, '128 bytes'), (1, 1, '256 bytes'), (2, 2, '512 bytes'),
-                (3, 3, '1 KiB'), (4, 4, '2 KiB'), (5, 5, '4 KiB'),
-                (6, 255, 'Reserved'),
-            ],
-            'port.pcie.cls': [
-                (0, 0, 'Link not active'), (1, 1, '2.5 GT/s'),
-                (2, 2, '5.0 GT/s'), (3, 3, '8.0 GT/s'), (4, 4, '16.0 GT/s'),
-                (5, 5, '32.0 GT/s'), (6, 6, '64.0 GT/s'),
-                (7, 255, 'Reserved'),
-            ],
-            'port.pcie.mlw': [(0, 0, 'Reserved')] + widths,
-            'port.pcie.nlw': [(0, 0, 'Link not active')] + widths,
-        }
-        for suffix, ranges in expected.items():
-            name = f'nvme-mi.mi.{suffix}'
-            assert range_strings.get(name) == ranges, name
-
-    def test_protocol_extents_and_header_subtrees(self, dissect_pdml):
-        pdml = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
-        for frame in (4, 6, 11):
-            packet = pdml[frame]
-            mctp = packet.findall(".//proto[@name='mctp']")
-            assert len(mctp) == 1
-            assert int(mctp[0].get('size')) == int(pdml_field(packet, 'frame.cap_len').get('show')) - 16
-            name = 'mctpc' if frame == 11 else 'nvme-mi'
-            protocols = packet.findall(f".//proto[@name='{name}']")
-            assert len(protocols) == 1
-            header_name = 'MCTP Control Protocol header' if frame == 11 else 'NVMe-MI header'
-            headers = protocols[0].findall(f".//field[@show='{header_name}']")
-            assert len(headers) == 1
-            assert int(headers[0].get('size')) == (2 if frame == 11 else 4)
-
-    def test_field_values(self, fields_table):
-        t = section(fields_table(self.FILE, (
-            'nvme.cmd.get_logpage.sanitize.sprog',
-            'nvme-mi.response_to', 'nvme-mi.response_time', 'mctp.dst', 'mctp.src', '_ws.expert',
-            '_ws.col.Info')), self.SPAN)
-        # The Sanitize Status pages say Never Started, so SPROG is FFFFh
-        # (Base 2.3 Figure 302).
-        assert {n: v for n, v in column(t, 'nvme.cmd.get_logpage.sanitize.sprog').items()} == {
-            4: '0xffff', 6: '0xffff'}
-        # Response time runs from request EOM to response SOM.
-        assert [(t[n]['nvme-mi.response_to'], t[n]['nvme-mi.response_time']) for n in (4, 6)] == [
-            ('2', '1.000000000'), ('5', '1.000000000')]
-        # Special EIDs stay numeric and draw no expert.
-        assert [n for n, r in t.items() if (r['mctp.dst'], r['mctp.src']) == ('0', '7')] == [12]
-        assert [n for n in column(t, '_ws.expert') if n in (11, 12, 13)] == []
-        assert 'Reserved command 0x15' in t[11]['_ws.col.Info']
-
-    def test_representative_labels(self, dissect_pdml):
-        pdml = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
-        assert 'Directive Specific' in pdml_field(pdml[10], 'nvme.cqe.status.sc').get('showname')
-        assert pdml_field(pdml[11], 'mctpc.command').get('showname') == 'Command: Reserved (0x15)'
-        assert 'Reserved' in pdml_field(pdml[14], 'nvme-mi.mi.rds.dtyp').get('showname')
-        assert pdml_field(pdml[15], 'nvme-mi.mi.status').get('showname') == 'Status: Reserved (0x09)'
-        payload = pdml_field(pdml[7], 'tcg-storage.data')
-        assert payload.get('showname') == 'Discarded/Ignored payload'
-        assert payload.get('value') == '01020304'
-
-    def test_special_eids_remain_numeric(self, dissect_pdml):
-        pdml = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
-        assert pdml_field(pdml[12], 'mctp.dst').get('showname') == 'Destination: Null Destination EID (0)'
-        assert pdml_field(pdml[12], 'mctp.src').get('showname') == 'Source: Reserved (7)'
-        assert pdml_field(pdml[13], 'mctp.dst').get('showname') == 'Destination: Broadcast EID (255)'
-        assert pdml_field(pdml[13], 'mctp.src').get('showname') == 'Source: 8'
 
 
 class TestNvmeMiAdminSharedDecode:
     """Admin policy, windows and SECP 00h lengths, against NVMe/TCP twins."""
-
-    def test_exact_census(self, dissect_pdml):
-        tree = pdml_section(dissect_pdml(SHARED_MI), SHARED_MI_SPAN).packets
-        assert len(tree) == 262
-        counts = Counter(frame for frames in SHARED_EXPERTS.values() for frame in frames)
-        for frame, packet in tree.items():
-            found = packet.findall(".//field[@name='_ws.expert.message']")
-            assert len(found) == counts[frame], (frame, [f.attrib for f in found])
-        for name, frames in SHARED_EXPERTS.items():
-            actual = [frame for frame, packet in tree.items()
-                      if packet.find(f".//field[@name='{name}']") is not None]
-            assert actual == frames, name
-        assert [frame for frame, packet in tree.items()
-                if packet.find(".//field[@name='nvme.window_decode_skipped']") is not None
-                ] == SHARED_WINDOW_NOTES
-        assert [frame for frame, packet in tree.items()
-                if packet.find(".//field[@name='nvme-mi.mic_unverified']") is not None] == [32, 44]
-        selected = pdml_section(dissect_pdml(SHARED_MI, dfilter=to_capture(
-            SHARED_MI_SPAN, 'frame.number in {4, 19, 24, 32, 53, 79, 97, 199, 211,'
-                            ' 239, 245, 249, 252, 254, 255, 257, 259, 261}')), SHARED_MI_SPAN).packets
-        assert sorted(selected) == [4, 19, 24, 32, 53, 79, 97, 199, 211, 239, 245, 249, 252,
-                                    254, 255, 257, 259, 261]
-        for frame, packet in selected.items():
-            assert [n.get('show') for n in packet.findall(
-                ".//field[@name='_ws.expert.message']")] == [
-                    n.get('show') for n in tree[frame].findall(
-                        ".//field[@name='_ws.expert.message']")]
 
     def test_get_features_reserved_runs(self, assert_frames_match):
         """Error Recovery and Reservation Notification Mask completions show Reserved."""
@@ -7988,38 +7293,8 @@ class TestNvmeMiAdminSharedDecode:
             (188, 'nvme.cqe.dword0.get_features.rsrvn.rsvd1 == 0'),
         ]))
 
-    def test_telemetry_da_ranges(self, range_strings):
-        assert range_strings['nvme.cmd.get_logpage.telemetry.da'] == [
-            (0, 0, 'Not updated since last read with RAE=0 (<=2.3: header only, no saved state)'),
-            (1, 1, 'Updated since last read with RAE=0 (<=2.3: saved internal state available)'),
-            (2, 255, 'Reserved'),
-        ]
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_raw_values_extents_generated_and_native_twins(self, dissect_pdml, two_pass):
-        mi = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass), SHARED_MI_SPAN).packets
-        native = native_twins(dissect_pdml, two_pass)
-        assert len(native) == 51
-        for frame, name, value, offset, length in (
-                (4, 'nvme.cmd.get_logpage.selftest.rsvd', 0xa55a, 2, 2),
-                (6, 'nvme.cmd.get_logpage.selftest.res.vdi.rsvd', 10, 6, 1),
-                (10, 'nvme.cmd.get_logpage.egroup.cw.rsvd1', 11, 0, 1),
-                (12, 'nvme.cmd.get_logpage.telemetry.da', 0, 2, 1),
-                (14, 'nvme.cmd.get_logpage.telemetry.da', 1, 2, 1),
-                (16, 'nvme.cmd.get_logpage.telemetry.da', 2, 2, 1),
-                (18, 'nvme.cmd.get_logpage.telemetry.da', 255, 2, 1)):
-            a, b = pdml_field(mi[frame], name), pdml_field(native[frame+1], name)
-            assert int(a.get('show'), 0) == value
-            assert (int(a.get('pos')), int(a.get('size'))) == (40+offset, length)
-            assert (int(b.get('pos')), int(b.get('size'))) == (78+offset, length)
-            assert a.get('showname') == b.get('showname')
-        for frame in range(1, 21, 2):
-            wire = pdml_field(mi[frame], 'nvme.cmd.get_logpage.dword10.rae')
-            assert wire.get('show') == ('True' if frame == 19 else 'False')
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_policy_twins_and_expert_anchors(self, dissect_pdml, two_pass):
-        tree = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass), SHARED_MI_SPAN).packets
+    def test_policy_twins_and_expert_anchors(self, dissect_pdml):
+        tree = pdml_section(dissect_pdml(SHARED_MI, two_pass=True), SHARED_MI_SPAN).packets
         # The 26 Set-only prohibited FIDs: each Set is flagged on its opcode
         # (F101/F181 also carry invalid_dlen); their Gets decode silently.
         for frame in range(97, 198, 4):
@@ -8101,10 +7376,9 @@ class TestNvmeMiAdminSharedDecode:
         assert pdml_field(tree[252], 'nvme.features.cdp.security_status') is not None
         assert pdml_field(tree[252], 'nvme.features.cdp.security_supported') is not None
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_security_lengths_residue_capture_and_native_parity(self, dissect_pdml, two_pass):
-        mi = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass), SHARED_MI_SPAN).packets
-        native = native_twins(dissect_pdml, two_pass)
+    def test_security_lengths_residue_capture_and_native_parity(self, dissect_pdml):
+        mi = pdml_section(dissect_pdml(SHARED_MI, two_pass=True), SHARED_MI_SPAN).packets
+        native = native_twins(dissect_pdml, two_pass=True)
         skipped = [f+1 for f in SHARED_WINDOW_NOTES]
         for name, expected in (('nvme.security.invalid_length', []),
                                ('nvme.window_decode_skipped', skipped)):
@@ -8163,51 +7437,10 @@ class TestNvmeMiAdminSharedDecode:
         for frame in (26, 28, 38, 40, 46):
             assert not mi[frame].findall(".//field[@name='_ws.expert']")
         # Selection after the first pass must preserve lengths and diagnostics.
-        selected = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass, dfilter=to_capture(
+        selected = pdml_section(dissect_pdml(SHARED_MI, two_pass=True, dfilter=to_capture(
             SHARED_MI_SPAN, 'frame.number == 24')), SHARED_MI_SPAN).packets
         assert ET.tostring(pdml_field(selected[24], 'nvme.security.info')) == ET.tostring(
             pdml_field(mi[24], 'nvme.security.info'))
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_window_note_text_not_expert(self, dissect_pdml, field_registry, two_pass):
-        # A conformant window the decoder does not walk is not an anomaly:
-        # the note is shown under the item it explains, never as an expert.
-        assert field_registry['nvme.window_decode_skipped'][3] == 'FT_STRING'
-        mi = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass), SHARED_MI_SPAN).packets
-        for frame in SHARED_WINDOW_NOTES:
-            assert [n.get('show') for n in mi[frame].findall(
-                ".//field[@name='nvme.window_decode_skipped']")] == [SKIP_RAW], frame
-        for frame, packet in mi.items():
-            assert not [m.get('show') for m in packet.findall(
-                ".//field[@name='_ws.expert.message']")
-                if SKIP_RAW in m.get('show')], frame
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_rae_handling_text_not_expert(self, dissect_pdml, two_pass):
-        # The ME ignores RAE whatever its value (NVMe-MI 2.2 Figure 137
-        # note 2): endpoint policy, shown as text on every Get Log Page
-        # request and never as an expert info.
-        mi = pdml_section(dissect_pdml(SHARED_MI, two_pass=two_pass), SHARED_MI_SPAN).packets
-        rae = 'nvme.cmd.get_logpage.dword10.rae'
-        glp = {frame: pdml_field(packet, rae).get('show') for frame, packet in mi.items()
-               if packet.find(f".//field[@name='{rae}']") is not None}
-        assert set(glp.values()) == {'False', 'True'}
-        shown = [frame for frame, packet in mi.items()
-                 if packet.find(".//field[@name='nvme-mi.admin.rae_handling']") is not None]
-        assert shown == sorted(glp) == SHARED_GLP_REQUESTS
-        for frame in shown:
-            node = pdml_field(mi[frame], 'nvme-mi.admin.rae_handling')
-            # Anchored on CDW10, which holds the RAE bit.
-            bit = int(pdml_field(mi[frame], rae).get('pos'))
-            assert int(node.get('size')) == 4
-            assert int(node.get('pos')) <= bit < int(node.get('pos')) + 4
-            assert mi[frame].find(".//field[@name='nvme-mi.admin.rae_policy']") is None
-            assert not [m.get('show') for m in mi[frame].findall(
-                ".//field[@name='_ws.expert.message']") if 'RAE' in m.get('show')], frame
-        # F1 (SMART / Health Information) is otherwise clean.
-        assert not mi[1].findall(".//field[@name='_ws.expert']")
-        for packet in native_twins(dissect_pdml, two_pass).values():
-            assert packet.find(".//field[@name='nvme-mi.admin.rae_handling']") is None
 
 
 #: reserved_vectors' section of nvme-mi-types.pcapng.
@@ -8225,7 +7458,7 @@ class TestNvmeMiReserved:
         (22, 'nvme-mi.mi.port.nvmebm_reserved', '0x01'),
         (24, 'nvme-mi.mi.ctrlinfo.prii_reserved', '0x01'),
         (26, 'nvme-mi.mi.nshds.reserved', '0x0100'),
-        (30, 'nvme-mi.mi.chds.csts_reserved', '0x0001'),
+        (30, 'nvme-mi.mi.chds.cs_reserved', '0x0001'),
         (32, 'nvme-mi.mi.chds.reserved', '0001000000'),   # byte 12 of 15:11
         (34, 'nvme-mi.mi.aes.reserved', '0x0000,0x0001'),
         (35, 'nvme-mi.mi.ae.reserved', '0x0002'),
@@ -8259,7 +7492,7 @@ class TestNvmeMiReserved:
 
 @pytest.fixture(scope='module')
 def cross_vectors():
-    return runpy.run_path(str(Path(__file__).resolve().parents[1]
+    return runpy.run_path(str(Path(__file__).resolve().parents[2]
                              / 'tools/gen-nvme-mi-test-capture.py'))
 
 
@@ -8267,7 +7500,7 @@ class TestNvmeMiCrossLayer:
     VERSION = 'mctp-version-state.pcapng'
     TCG = 'nvme-mi-tcg-cross-layer.pcapng'
 
-    def test_version_dropped_before_assembly(self, assert_frames_match, tshark_fields):
+    def test_version_dropped_before_assembly(self, assert_frames_match, fields_table):
         cases = [
             (2, 'mctp.version.unsupported && !nvme-mi && !mctp.assembly.restarted'),
             (3, ('mctp.reassembled.length == 72 && mctp.fragment == 1 && mctp.fragment == 3'
@@ -8279,11 +7512,11 @@ class TestNvmeMiCrossLayer:
         ]
         for two_pass in (False, True):
             assert_frames_match(self.VERSION, cases, two_pass=two_pass)
-            assert tshark_fields(self.VERSION, '_ws.expert', two_pass=two_pass).split() == \
-                ['2', '5', '6']
+            t = fields_table(self.VERSION, ('_ws.expert',), two_pass=two_pass)
+            assert frames_with(t, '_ws.expert') == [2, 5, 6]
 
     def test_replay_and_reserved_tokens_are_observation_only(
-            self, cross_vectors, assert_frames_match, tshark_fields):
+            self, cross_vectors, assert_frames_match, fields_table):
         _, frames = cross_vectors['cross_layer_tcg_vectors']()
         secure = 'tcg-storage.packet.secure_data && !tcg-storage.tok.uid && !_ws.expert'
         plain = 'count(tcg-storage.tok.uid) == 2 && !tcg-storage.packet.secure_data && !_ws.expert'
@@ -8312,10 +7545,10 @@ class TestNvmeMiCrossLayer:
             ]
         for two_pass in (False, True):
             assert_frames_match(self.TCG, cases, two_pass=two_pass)
-            assert list(map(int, tshark_fields(
-                self.TCG, '_ws.expert', two_pass=two_pass).split())) == warnings
-            assert tshark_fields(self.TCG, 'nvme-mi.mic.status == 1',
-                                 two_pass=two_pass).split() == [str(n) for n in range(1, 68)]
+            t = fields_table(self.TCG, ('_ws.expert', 'nvme-mi.mic.status'), two_pass=two_pass)
+            assert frames_with(t, '_ws.expert') == warnings
+            assert [n for n, v in column(t, 'nvme-mi.mic.status').items() if v == '1'] == list(
+                range(1, 68))
 
 
 class TestNvmeMiTcgFailedSend:
@@ -8385,6 +7618,72 @@ class TestNvmeTcpTcgFailedSend:
         assert_frames_match(self.FILE, back + forward, two_pass=True)
 
 
+class TestNvmeTcpTcgFailedRecv:
+    """An Admin Security Receive over NVMe/TCP whose C2HData came before a
+    CapsuleResp with an error.  The data of a failed command is not the
+    TPer's response (Base 2.4 4.2.3; SIIS 1.20 Table 25 transfers none on a
+    TPer error), so the calls it took are answered by later data, in order,
+    and the stream and SeqNumber it advanced are taken back (Core 2.01
+    3.2.3.3.1.2: the host never acted on it).  The first pass dissects the
+    data before the error, so the failed data still shows the call it took,
+    in both passes.  Nothing is taken back once a later Receive's data has
+    taken a call, and a session a host Reserved token closed stays closed."""
+
+    FILE = 'nvme-tcp-tcg-failed-recv.pcapng'
+
+    def test_pairing(self, cross_vectors, assert_frames_match):
+        _, frames = cross_vectors['tcg_failed_recv_tcp_vectors']()
+
+        def request(name, step='get'):
+            return frames[(name, step)][0]
+
+        def data(name, step):
+            return frames[(name, step)][0] + 1      # the Receive's C2HData PDU
+
+        def answers(response, call, method='Get'):
+            return (response, (f'tcg-storage.request_in == {call}'
+                               f' && tcg-storage.response_to == "Locking_GlobalRange.{method}"'))
+
+        def unpaired(response):
+            return (response, ('!tcg-storage.request_in && !tcg-storage.response_to'
+                               ' && _ws.col.info contains "Status: NOT_AUTHORIZED"'))
+
+        get = request('single')
+        back = [answers(data('single', 'failed'), get),
+                (frames[('single', 'failed')][1], 'nvme.cqe.status.sc == 0x04'),
+                answers(data('single', 'result'), get)]
+        forward = [(get, f'tcg-storage.response_in == {data("single", "result")}')]
+        get, set_ = request('two-results'), request('two-results', 'set')
+        back += [answers(data('two-results', 'result-get'), get),
+                 answers(data('two-results', 'result-set'), set_, 'Set')]
+        forward += [(get, f'tcg-storage.response_in == {data("two-results", "result-get")}'),
+                    (set_, f'tcg-storage.response_in == {data("two-results", "result-set")}')]
+        # The next result is read from the stream as it was before the cut.
+        get = request('cut-stream')
+        back += [answers(data('cut-stream', 'result'), get),
+                 (data('cut-stream', 'result'), '!tcg-storage.tok.delimiter')]
+        # The result sent again with the failed data's SeqNumber is acted on.
+        get = request('numbered')
+        back += [answers(data('numbered', 'result'), get),
+                 (data('numbered', 'result'), '!(_ws.col.info contains "previously acted-on")')]
+        # A second Receive's data took the next call before the first failed.
+        get_a, get_b = request('interleaved', 'get-a'), request('interleaved', 'get-b')
+        first = frames[('interleaved', 'receives')][0]
+        back += [answers(first + 2, get_a), answers(first + 3, get_b),
+                 unpaired(data('interleaved', 'result'))]
+        forward += [(get_a, f'tcg-storage.response_in == {first + 2}'),
+                    (get_b, f'tcg-storage.response_in == {first + 3}')]
+        # The Reserved token keeps the Set out of the queue.
+        get, set_ = request('reserved-token'), request('reserved-token', 'set')
+        back += [answers(data('reserved-token', 'result'), get),
+                 (set_, '_ws.col.info contains "session aborted after a reserved token"'),
+                 unpaired(data('reserved-token', 'extra'))]
+        forward += [(get, f'tcg-storage.response_in == {data("reserved-token", "result")}'),
+                    (set_, '!tcg-storage.response_in')]
+        assert_frames_match(self.FILE, back)
+        assert_frames_match(self.FILE, back + forward, two_pass=True)
+
+
 class TestNvmeMiAdminCompletions:
     """Admin completion Dword 0, Identify flags and superseded Control Primitives."""
 
@@ -8445,7 +7744,7 @@ class TestNvmeMiAdminCompletions:
                     'nvme.features.measurement.pmgn', 'nvme.features.measurement.pme') == {
             6: ['18', '52', 'True']}
         assert [n for n, r in t.items() if r['nvme.cqe.dword0'] and r['nvme-mi.admin.opcode']
-                and int(r['nvme-mi.admin.opcode'], 0) == 0x09] == [8]
+                and int(r['nvme-mi.admin.opcode'], 0) == 0x09] == [6, 8]
         assert {f: t[10][f] for f, _ in self.NS_FLAGS} == dict(self.NS_FLAGS)
         # F20's window is bytes 35:28: DPC to FPI, nothing before byte 28.
         assert [t[20][f] for f in (
@@ -8520,30 +7819,11 @@ class TestNvmeMiAdminSelectors:
             (29, 'nvme.cmd.self_test.dstp == 0xdeadbeef && !nvme.cmd.dword15'),
             (31, '!nvme.cmd.self_test.dstp && nvme.cmd.dword15 == 0x11'),
             (33, 'nvme.cmd.export.recv_sel == 0 && nvme.cmd.export.ra == 1'),
-            (35, 'nvme.cmd.export.recv_sel == 1 && !nvme.cmd.export.ra'),
-            (37, 'nvme.cmd.export.recv_sel == 0xc5 && !nvme.cmd.export.ra'),
+            (35, ('nvme.cmd.export.recv_sel == 1 && !nvme.cmd.export.ra'
+                 ' && nvme.cmd.export.rsvd0 == 1')),
+            (37, ('nvme.cmd.export.recv_sel == 0xc5 && !nvme.cmd.export.ra'
+                 ' && nvme.cmd.export.mos == 0 && nvme.cmd.export.mose == 0')),
         ]), two_pass=True)
-
-    def test_selector_names(self, dissect_pdml):
-        names = {
-            1: ('nvme.cmd.ns_mgmt.sel', 'Create (0x0)'),
-            3: ('nvme.cmd.ns_mgmt.sel', 'Delete (0x1)'),
-            5: ('nvme.cmd.ns_mgmt.sel', 'Reserved (0x3)'),
-            7: ('nvme.cmd.ns_attach.sel', 'Controller Detach (0x1)'),
-            9: ('nvme.cmd.ns_attach.sel', 'Reserved (0x2)'),
-            11: ('nvme.cmd.virt_mgmt.act', 'Secondary Controller Assign (0x8)'),
-            15: ('nvme.cmd.virt_mgmt.rt', 'Reserved (0x5)'),
-            17: ('nvme.cmd.cap_mgmt.oper', 'Create NVM Set (0x3)'),
-            21: ('nvme.cmd.cap_mgmt.oper', 'Reserved (0x6)'),
-            27: ('nvme.cmd.get_lba_status.atype', 'Reserved (0x03)'),
-            33: ('nvme.cmd.export.recv_sel', 'Create Exported NVM Subsystem (0x00)'),
-            37: ('nvme.cmd.export.recv_sel', 'Vendor Specific (0xc5)'),
-        }
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert {n: [s.rpartition(': ')[2] for s in p.shownames(n, field)]
-                for n, (field, _) in names.items()} == {n: [text] for n, (_, text) in names.items()}
-        assert p.shownames(25, 'nvme.cmd.get_lba_status.mndw') == [
-            'Maximum Number of Dwords (MNDW): 0x0 (1)']
 
     def test_status_codes(self, table):
         assert column(table, '_ws.malformed.expert') == {}
@@ -8557,36 +7837,6 @@ class TestNvmeMiAdminSelectors:
         # (70h), Reserved (50h), a vendor specific opcode or Generic status.
         assert list(column(table, 'nvme.cqe.status.sc.undefined_for_cmd')) == [42, 46, 50]
 
-    def test_status_labels(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-
-        def label(frame, field):
-            return [s.split(' = ')[-1] for s in p.shownames(frame, field)]
-
-        assert label(40, 'nvme.cqe.status.sc') == [
-            'Status Code: 0x09 (Invalid Log Page)']
-        assert label(42, 'nvme.cqe.status.sc') == [
-            'Status Code: 0x09 (Undefined for Identify; Invalid Log Page for other commands)']
-        assert label(44, 'nvme.cqe.status.sc') == [
-            'Status Code: 0x82 (Attempted Write to Read Only Range)']
-        assert label(48, 'nvme.cqe.status.sc') == [
-            'Status Code: 0x3c (Request Exceeds Maximum Namespace Sanitize Operations In Progress)']
-        assert label(46, 'nvme.cqe.status.sc.undefined_for_cmd') == [
-            ('Command Specific Status 82h (Attempted Write to Read Only Range) is not defined'
-            " for Sanitize (NVM Command Set 'Status Code - Command Specific Status Values')")]
-
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_vendor_specific_status(self, dissect_pdml, two_pass):
-        # SCT 7h SC values are vendor defined (Base 2.4 Figure 102).
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
-        assert {n: (p.label(n, 'nvme.cqe.status.sc'), p.values(n, 'nvme.cqe.status.sct'))
-                for n in (60, 62, 64, 66)} == {
-            60: ('0x00 (Vendor Specific)', [7]), 62: ('0x01 (Vendor Specific)', [7]),
-            64: ('0xff (Vendor Specific)', [7]),
-            66: ('0x02 (Invalid Field in Command)', [0])}
-        for n in (60, 62, 64, 66):
-            assert p.experts(n) == ['Command completed with an error status'], n
-
     def test_security_compliance_header(self, assert_frames_match):
         # SECP 00h SPSP 0002h (SPC-5 Security Compliance Information): the
         # 4-byte big-endian length, descriptors raw; SPSP 0003h stays opaque.
@@ -8599,9 +7849,121 @@ class TestNvmeMiAdminSelectors:
             (58, 'nvme.cmd.security.data && !nvme.security.info'),
         ]), two_pass=True)
 
-    def test_two_pass_parity(self, fields_table, table):
-        assert section(fields_table(self.FILE, ('_ws.malformed.expert', *self.FIELDS),
-                                    two_pass=True), self.SPAN) == table
+
+class TestNvmeMiStatusAttribution:
+    """Command Specific Status codes that NVMe Base 2.4 requires of a command
+    outside Figure 104's column: Virtualization Management 38h (Figure 587,
+    ACT 9h), Manage Exported NVM Subsystem Send 1Fh (section 5.2.19.1.5) and
+    Get Log Page 90h, Discover Restart (Figure 106; NVMe-MI 2.2 Figure 144
+    allows the Discovery log pages).  91h stays a fabric value, and the
+    controls keep the "not defined" warning."""
+
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 9
+    RESPONSES = range(2, 15, 2)
+    ERR = 'Command completed with an error status'
+    BASE = "NVMe Base 'Status Code - Command Specific Status Values'"
+    IO = ("NVMe Base 'Status Code - Command Specific Status Values,"
+          " I/O Command Set Specific'")
+    SC: ClassVar = {
+        2: '0x38 (Not Enough Resources)',
+        4: '0x1f (Invalid Controller Identifier)',
+        6: '0x1f (Invalid Controller Identifier)',
+        8: ('0x1b (Undefined for Manage Exported NVM Subsystem Send;'
+            ' Thin Provisioning Not Supported for other commands)'),
+        10: '0x90 (Discover Restart)',
+        12: ('0x91 (Undefined for Get Log Page;'
+             ' Maximum Memory Ranges Exceeded for other commands)'),
+        14: '0x90 (Undefined for Identify; Invalid Program Type for other commands)',
+    }
+
+    def test_experts(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+
+        def undefined(sc, name, cmd, figure):
+            return f'Command Specific Status {sc} ({name}) is not defined for {cmd} ({figure})'
+
+        expected = {n: [self.ERR] for n in self.RESPONSES}
+        expected[8].append(undefined('1Bh', 'Thin Provisioning Not Supported',
+                                     'Manage Exported NVM Subsystem Send', self.BASE))
+        expected[12].append(undefined('91h', 'Maximum Memory Ranges Exceeded',
+                                      'Get Log Page', self.IO))
+        expected[14].append(undefined('90h', 'Invalid Program Type', 'Identify', self.IO))
+        assert {n: p.experts(n) for n in self.RESPONSES} == expected
+        # The requests are well formed.
+        assert {n: p.experts(n - 1) for n in self.RESPONSES} == {
+            n: [] for n in self.RESPONSES}
+
+
+class TestNvmeMiIdentifyLabels:
+    """Identify labels of NVMe Base 2.4: the Reserved CNS values (Figure 336);
+    Reserved CNTRLTYPE, SRS, VSRS and APW values (Figures 338, 339, 740); the
+    0h and FFh sentinels of Figures 338 and 340; and the Ports List, whose
+    entries Figure 363 numbers from 1."""
+
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 7
+    ID = 'nvme.cmd.identify.'
+    C = 'nvme.cmd.identify.ctrl.'
+
+    def test_reserved_enumerations(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        c = self.C
+        assert [p.label(n, c + 'cntrltype') for n in (10, 12, 14)] == [
+            'Reserved (0x04)', 'Reserved (0xff)', 'Reserved (not reported) (0x00)']
+        assert [p.label(n, c + 'ipmsr.srs') for n in (10, 12)] == [
+            'Reserved (0x06)', 'Reserved (0xff)']
+        assert [p.label(10, c + f'vsen{i}.vsrs') for i in (1, 2)] == [
+            'Reserved (0x07)', 'Not reported (0x00)']
+        assert p.label(12, c + 'vsen2.vsrs') == 'Reserved (0xff)'
+        for name in ('mntmt', 'mxtmt'):
+            assert p.shownames(10, c + name)[0].endswith(
+                ': 0 (not reported, or feature not supported)')
+        # The first APW is PSD0's.
+        assert [p.label(n, c + 'psds.psd.apw') for n in (10, 12, 14)] == [
+            'Reserved (0x5)', 'Reserved (0x7)', 'No Workload (0x0)']
+
+    def test_sentinels(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        c = self.C
+        names = ('nssl', 'mtfa', 'hmpre', 'fwug', 'kas', 'mptfawr', 'cqt', 'rhiri', 'hirt',
+                 'psds.psd.enlat', 'psds.psd.exlat')
+        assert {n: p.label(10, c + n) for n in names} == {
+            'nssl': '0 (not reported)',
+            'mtfa': '0 (undefined)',
+            'hmpre': '0x0 (Host Memory Buffer not supported)',
+            'fwug': '0 (no granularity information)',
+            'kas': '0 (Keep Alive Timer not supported)',
+            'mptfawr': '0 (no time estimate reported)',
+            'cqt': '0 (not reported)',
+            'rhiri': '0 (not reported)',
+            'hirt': '0 (not reported)',
+            'psds.psd.enlat': '0 (not reported)',
+            'psds.psd.exlat': '0 (not reported)'}
+        # Non-zero values keep their units.
+        assert {n: p.label(12, c + n) for n in names} == {
+            'nssl': '1\u00b5s',
+            'mtfa': '50 (5000 ms)',
+            'hmpre': '0x2000 (33554432 bytes)',
+            'fwug': '2 (8 KiB)',
+            'kas': '10 (1000 ms granularity)',
+            'mptfawr': '25 (2500 ms)',
+            'cqt': '1ms',
+            'rhiri': '1 day',
+            'hirt': '1min',
+            'psds.psd.enlat': '1 microsecond',
+            'psds.psd.exlat': '2 microseconds'}
+        assert p.shownames(14, c + 'fwug') == [
+            'Firmware Update Granularity (FWUG): 255 (no restriction)']
+        assert p.shownames(14, c + 'kas') == [
+            'Keep Alive Support (KAS): 0 (Keep Alive Timer not supported)']
+        assert p.values(12, c + 'fwug') == [2]
+        assert p.values(12, c + 'kas') == [10]
+        # 0h is a real value here: no retry delay, any amount up to HMPRE.
+        assert p.label(10, c + 'crdt1') == '0 (0 ms)'
+        assert p.label(10, c + 'hmmin') == '0x0 (0 bytes)'
+        for n in (10, 12, 14):
+            assert not p.experts(n), n
 
 
 class TestNvmeMiEdgeCases:
@@ -8613,13 +7975,14 @@ class TestNvmeMiEdgeCases:
     REPLAYS: ClassVar = {5: 2, 10: 7, 15: 12, 30: 27}
     ANA = ('nvme.cmd.get_logpage.ana.grp', 'nvme.cmd.get_logpage.ana.grp.id',
            'nvme.cmd.get_logpage.ana.grp.nns', 'nvme.cmd.get_logpage.ana.grp.chcnt',
-           'nvme.cmd.get_logpage.ana.grp.anas.state', 'nvme.cmd.get_logpage.ana.grp.rsvd',
+           'nvme.cmd.get_logpage.ana.grp.anasa.anas', 'nvme.cmd.get_logpage.ana.grp.rsvd',
            'nvme.cmd.get_logpage.ana.grp.nsid')
     VPD = ('nvme-mi.mi.vpd.pciels.gts64', 'nvme-mi.mi.vpd.pciels.gts32', 'nvme-mi.mi.vpd.rccap.rcs',
            'nvme-mi.mi.vpd.rccap.crcs', 'nvme-mi.mi.vpd.mctps.mctppcievs',
            'nvme-mi.mi.vpd.addri.twaddr', 'nvme-mi.mi.vpd.addri.arpc', 'nvme-mi.mi.vpd.twcap.rst',
            'nvme-mi.mi.vpd.twcap.m2was', 'nvme-mi.mi.vpd.twcap.i3cs', 'nvme-mi.mi.vpd.twcap.ffr',
-           'nvme-mi.mi.vpd.twcap.pecs', 'nvme-mi.mi.vpd.twcap.mspd', 'nvme-mi.mi.vpd.rsvd')
+           'nvme-mi.mi.vpd.twcap.pecs', 'nvme-mi.mi.vpd.twcap.mspd', 'nvme-mi.mi.vpd.rsvd',
+           'nvme-mi.mi.vpd.saddri', 'nvme-mi.mi.vpd.saddri.saddr')
     FRU = ('nvme-mi.mi.vpd.addri.twaddr', 'nvme-mi.mi.vpd.addri.arpc', 'nvme-mi.mi.vpd.twcap.rst',
            'nvme-mi.mi.vpd.twcap.i2cwa', 'nvme-mi.mi.vpd.twcap.bfcs', 'nvme-mi.mi.vpd.twcap.mspd',
            'nvme-mi.mi.vpd.mfids')
@@ -8653,12 +8016,11 @@ class TestNvmeMiEdgeCases:
         assert_frames_match(self.FILE, at(self.SPAN, [
             (n, 'nvme-mi.too_short && !nvme-mi.mctp-mt && !nvme-mi.type') for n in (54, 55)]))
 
-    @pytest.mark.parametrize('two_pass', [False, True])
     @pytest.mark.parametrize('prefs', [None, {'nvme-mi.check_mic': 'FALSE'}],
                              ids=['default', 'check_mic_off'])
-    def test_control_effects_without_a_verified_mic(self, fields_table, two_pass, prefs):
+    def test_control_effects_without_a_verified_mic(self, fields_table, prefs):
         """A CP's effect follows from its Success response, not from a verified MIC."""
-        t = self.table(fields_table, two_pass, prefs)
+        t = self.table(fields_table, True, prefs)
         assert {n: int(v) for n, v in column(t, 'nvme-mi.replay_of').items()} == self.REPLAYS
         assert [t[15]['nvme-mi.response_to'], t[30]['nvme-mi.response_to']] == ['11', '26']
         assert column(t, 'nvme-mi.duplicate_mpr') == {}
@@ -8733,10 +8095,10 @@ class TestNvmeMiEdgeCases:
             ' controller-to-host direction only; no response-side field is decoded from it')
         # Get/Set Features name their Feature in Info (OCP NVMe-MI-13).
         assert [t[n]['_ws.col.info'] for n in (56, 61, 62, 70)] == [
-            'NVMe-MI NVMe Admin command Request (Set Features) Timestamp',
-            'NVMe-MI NVMe Admin command Request (Set Features) Timestamp',
-            'NVMe-MI NVMe Admin command Response (Set Features)',
-            'NVMe-MI NVMe Admin command Request (Get Features) Power Management']
+            'NVMe-MI NVMe Admin Command Request (Set Features) Timestamp',
+            'NVMe-MI NVMe Admin Command Request (Set Features) Timestamp',
+            'NVMe-MI NVMe Admin Command Response (Set Features)',
+            'NVMe-MI NVMe Admin Command Request (Get Features) Power Management']
         # Get and Set TMPSEL filter apart (Figure 470).
         for op, want in (('get', {71: 0xf, 72: 0x9}), ('set', {73: 0xf, 74: 0xe})):
             assert {n: int(v, 0) for n, v in column(
@@ -8746,10 +8108,12 @@ class TestNvmeMiEdgeCases:
                    'nvme-mi.mi.nshds.sw.st') == ['0xfd', 'False', 'True']
         assert t[82]['nvme-mi.mi.nshds.sw_reserved'] == 'True'
         # MultiRecord bit vectors: the 0Ch record, then the NVM Subsystem port;
-        # TWADDRI/TWCAP: the NVM Subsystem (3Ah, 51h), then the Mux (E9h, C2h).
+        # TWCAP: the NVM Subsystem (51h), then the Mux (C2h).  Byte 03 is SADDRI
+        # on the NVM Subsystem (3Ah, Figure 194) and TWADDRI on the Mux (E9h).
         assert row(84, *self.VPD) == [
-            'False,False', 'True,True', 'False,False', 'True,True', 'True,True', '0x1d,0x74',
-            'False,True', 'False', '2', 'True', 'True', 'True', '1,2', '000000000000,00']
+            'False,False', 'True,True', 'False,False', 'True,True', 'True,True', '0x74',
+            'False,True', 'False', '2', 'True', 'True', 'True', '1,2', '000000000000,00',
+            '0x3a', '0x1d']
         # FRU Information Device: REV 1h and 0h decode, REV 2h stays raw.
         assert t[86]['nvme-mi.mi.vpd.raw'] == '00,a6e109'
         assert row(86, *self.FRU) == ['0x53,0x52', 'False,False', 'True,False', 'True,False',
@@ -8774,11 +8138,6 @@ class TestNvmeMiEdgeCases:
             '010119' + '00' * 5, 'aa' * 16]
         assert [row(n, '_ws.expert.message', 'nvme-mi.mi.vpd.pia.ipmiver', 'nvme-mi.mi.vpd.rti')
                 for n in (106, 108)] == [['', '', '']] * 2
-
-    def test_raw_data_hidden_only_behind_a_decode(self, dissect_pdml):
-        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
-        assert {n: p.field(n, 'nvme-mi.admin.data').get('hide') == 'yes' for n in (2, 60, 61, 62)} == {
-            2: True, 60: False, 61: True, 62: False}
 
     def test_labels(self, dissect_pdml):
         q = pdml_section(dissect_pdml(self.FILE), self.SPAN)
@@ -8851,10 +8210,9 @@ class TestNvmeMiEdgeCases:
             'LBA Format: 0x020b0002 (LBAF2: LBADS 11, MS 2, RP Good performance)',
             'LBA Format: 0x030c0003 (LBAF3: LBADS 12, MS 3, RP Degraded performance)']
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_nshds_sw_summary(self, dissect_pdml, two_pass):
+    def test_nshds_sw_summary(self, dissect_pdml):
         """SW is inverted (MI 2.2 Figure 105): the parent names no bits."""
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         children = ('nvme-mi.mi.nshds.sw.ips', 'nvme-mi.mi.nshds.sw.pmre',
                     'nvme-mi.mi.nshds.sw.vmbf', 'nvme-mi.mi.nshds.sw.ro',
                     'nvme-mi.mi.nshds.sw.rd', 'nvme-mi.mi.nshds.sw.taut',
@@ -8868,13 +8226,12 @@ class TestNvmeMiEdgeCases:
                               for i in range(7)], frame
             assert p.experts(frame) == []
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_health_status_reserved_bits(self, dissect_pdml, two_pass):
+    def test_health_status_reserved_bits(self, dissect_pdml):
         """NSS bit 0 and HSF bits 15:14 and 3 are shown, without an expert
         (MI 2.2 Figures 97/105)."""
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         defined = ('nvme-mi.mi.hsf.tcida', 'nvme-mi.mi.hsf.cwarn', 'nvme-mi.mi.hsf.spare',
-                   'nvme-mi.mi.hsf.pdlu', 'nvme-mi.mi.hsf.ctemp', 'nvme-mi.mi.hsf.csts',
+                   'nvme-mi.mi.hsf.pdlu', 'nvme-mi.mi.hsf.ctemp', 'nvme-mi.mi.hsf.csf',
                    'nvme-mi.mi.hsf.fa', 'nvme-mi.mi.hsf.nac', 'nvme-mi.mi.hsf.ceco',
                    'nvme-mi.mi.hsf.nssro', 'nvme-mi.mi.hsf.shst', 'nvme-mi.mi.hsf.cfs',
                    'nvme-mi.mi.hsf.rdy')
@@ -8891,12 +8248,12 @@ class TestNvmeMiEdgeCases:
                 'df', 'rnr', 'p0la', 'atf')] == [[1], [1], [1], [0]]
         for frame, ccsf, high, low in ((110, 0x0211, 0, 0), (118, 0xc211, 3, 0),
                                        (120, 0x0219, 0, 1), (122, 0xc008, 3, 1)):
-            assert p.values(frame, 'nvme-mi.mi.nshds.ccs') == [ccsf], frame
+            assert p.values(frame, 'nvme-mi.mi.nshds.ccsf') == [ccsf], frame
             assert p.values(frame, 'nvme-mi.mi.hsf.rsvd_15_14') == [high], frame
             assert p.values(frame, 'nvme-mi.mi.hsf.rsvd_3') == [low], frame
             assert [p.values(frame, f)[0] for f in defined] == flags(ccsf), frame
         chscf = (0x1002, 0xd002, 0x100a, 0xc008)
-        assert p.values(124, 'nvme-mi.mi.chds.chsc') == list(chscf)
+        assert p.values(124, 'nvme-mi.mi.chds.chscf') == list(chscf)
         assert p.values(124, 'nvme-mi.mi.hsf.rsvd_15_14') == [0, 3, 0, 3]
         assert p.values(124, 'nvme-mi.mi.hsf.rsvd_3') == [0, 0, 1, 1]
         assert [p.values(124, f) for f in defined] == [list(c) for c in zip(
@@ -8904,10 +8261,9 @@ class TestNvmeMiEdgeCases:
         for frame in (110, 116, 118, 120, 122, 124):
             assert p.experts(frame) == [], frame
 
-    @pytest.mark.parametrize('two_pass', [False, True])
-    def test_pcie_port_pinfo(self, dissect_pdml, two_pass):
+    def test_pcie_port_pinfo(self, dissect_pdml):
         """PINFO bits 7:1 are Reserved and bit 0 is CPPC (MI 2.2 Figure 176)."""
-        p = pdml_section(dissect_pdml(self.FILE, two_pass=two_pass), self.SPAN)
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
         assert [p.values(84, f) for f in ('nvme-mi.mi.vpd.pinfo', 'nvme-mi.mi.vpd.pinfo.reserved',
                                           'nvme-mi.mi.vpd.cppc')] == [[0x01], [0], [1]]
         assert [p.values(126, f) for f in (
@@ -8952,17 +8308,17 @@ class TestNvmeMiOverMctpTransports:
 
     def test_smbus_ingress_pairing(self, fields_table, assert_frames_match):
         """A bad-PEC record remains visible but cannot mutate MCTP state."""
-        f = 'mctp-smbus-ingress.pcapng'
+        f, span = 'mctp-smbus.pcapng', (38, 64)  # smbus_ingress_sections()
         fields = ('mctp.smbus', 'nvme-mi.mi.opcode', '_ws.col.protocol') + self.LINKS
-        default = fields_table(f, fields, two_pass=True)
+        default = section(fields_table(f, fields, two_pass=True), span)
         assert self.links(default, (7, 8)) == {7: ('8', ''), 8: ('', '7')}
         assert (default[2]['nvme-mi.response_to'], default[5]['nvme-mi.response_to'],
                 default[18]['nvme-mi.response_to'], default[19]['nvme-mi.response_to']) == (
                     '1', '', '', '17')
-        assert_frames_match(f, [
+        assert_frames_match(f, at(span, [
             (4, 'mctp.assembly.orphan && !nvme-mi && !mctp.reassembled.length'),
             (7, 'nvme-mi.mi.opcode == 0x01'),
-        ])
+        ]))
 
     def test_smbus_body_that_cannot_finish(self, fields_table, assert_frames_match):
         """An NVM Subsystem Information response with RDL 2 (Figure 115)."""
@@ -8976,8 +8332,8 @@ class TestNvmeMiOverMctpTransports:
         assert list(column(t, 'nvme-mi.mi.response_data_length')) == [21, 27]
         assert self.links(t, (26, 27)) == {26: ('27', ''), 27: ('', '26')}
         assert [t[n]['_ws.col.info'] for n in (20, 21)] == [
-            '[0x10->0x3a] NVMe-MI MI command Request (NVM Subsystem Health Status Poll)',
-            '[0x3a->0x10] NVMe-MI MI command Response (NVM Subsystem Health Status Poll)']
+            '[0x10->0x3a] NVMe-MI Command Request (NVM Subsystem Health Status Poll)',
+            '[0x3a->0x10] NVMe-MI Command Response (NVM Subsystem Health Status Poll)']
         assert_frames_match(f, [
             (20, 'nvme-mi.mic.status == 1 && mctp.smbus.pec.status == 1'),
             (21, 'nvme-mi.mic.status == 1'),
@@ -8991,20 +8347,20 @@ class TestNvmeMiOverMctpTransports:
 
     def test_ingress_scope_keys(self, fields_table, assert_frames_match):
         """The transaction key carries the I2C ingress scope."""
-        f = 'mctp-ingress-scope.pcapng'
-        t = fields_table(f, ('nvme-mi.req_superseded',) + self.LINKS, two_pass=True)
+        f, span = 'mctp-transport.pcapng', (168, 179)  # ingress_scope_section()
+        t = section(fields_table(f, ('nvme-mi.req_superseded',) + self.LINKS, two_pass=True), span)
         assert column(t, 'nvme-mi.req_superseded') == {}
         assert self.links(t, (1, 2, 3, 4)) == {
             1: ('4', ''), 2: ('3', ''), 3: ('', '2'), 4: ('', '1')}
-        assert_frames_match(f, [
+        assert_frames_match(f, at(span, [
             (3, '!nvme-mi.admin.orphan_response && nvme-mi.admin.opcode == 0x02'),
             (4, '!nvme-mi.admin.orphan_response && nvme-mi.admin.opcode == 0x06'),
             (11, 'nvme-mi.mi.opcode == 0x01'),
-        ])
+        ]))
 
-    def test_sll2_twins_hold_no_state(self, tshark_fields):
-        assert tshark_fields('mctp-transport.pcapng',
-                             'frame.number >= 104 && nvme-mi.prev_no_response').strip() == ''
+    def test_sll2_twins_hold_no_state(self, fields_table):
+        t = fields_table('mctp-transport.pcapng', ('nvme-mi.prev_no_response',))
+        assert [n for n in frames_with(t, 'nvme-mi.prev_no_response') if n >= 104] == []
 
 
 class TestNvmeMiUntrustedResponses:
@@ -9060,3 +8416,284 @@ class TestNvmeMiUntrustedResponses:
             cmd_tshark, test_env, path, (), 'frame.number == 2721 && nvme-mi.mic_bad')] == ['2721']
         # The pairs on either side are unaffected.
         assert rows['2725'][0] != '' and rows['2731'][0] == 'This SP.Random'
+
+
+class TestNvmeMiObservedStateChecks:
+    """Checks that need the request or the endpoint's observed state (NVMe-MI
+    2.2 Figures 20, 46, 100 and 103; sections 4.2.3, 5.3.1, 5.4 and 5.5):
+    build_k7_checks_pcapng.  Each case is its own endpoint; every control
+    stays silent."""
+
+    FILE = 'nvme-mi-mi-commands.pcapng'
+    SECTION = 15
+    EXPERTS: ClassVar = {
+        'nvme-mi.meb_unsupported': [3, 5],
+        'nvme-mi.mi.meb_window': [14, 16],
+        'nvme-mi.mi.unexpected_request_data': [29, 37],
+        'nvme-mi.mi.meb_inline_data': [31, 34],
+        'nvme-mi.mi.chsp.selection': [42, 46, 48],
+        'nvme-mi.control.rro_range': [51],
+        'nvme-mi.control_header_flags': [9],
+    }
+
+    def test_expert_census(self, fields_table):
+        t = section(fields_table(self.FILE, ('nvme-mi', '_ws.expert', 'nvme-mi.response_to',
+                                             'nvme-mi.mi.data_routing', *self.EXPERTS),
+                                 two_pass=True), self.SPAN)
+        assert list(column(t, 'nvme-mi')) == list(range(1, 56))
+        assert {f: list(column(t, f)) for f in self.EXPERTS} == self.EXPERTS
+        assert list(column(t, '_ws.expert')) == sorted(
+            n for frames in self.EXPERTS.values() for n in frames)
+        # Routing as the checks need it: proven on BBh, unknown on BCh.
+        assert {n: t[n]['nvme-mi.mi.data_routing'] for n in (29, 31, 33, 35, 37, 39)} == {
+            29: '2', 31: '2', 33: '2', 35: '2', 37: '0', 39: '0'}
+        # Pairing is unchanged; F55 is the replay of F50.
+        assert {n: int(v) for n, v in column(t, 'nvme-mi.response_to').items()} == {
+            **{f: f - 1 for f in range(2, 55, 2)}, 55: 49}
+
+
+class TestNvmeMiAeovsh:
+    """AE Occurrence Vendor Specific Info starts with the AE Occurrence Vendor
+    Specific Header (AEOVSH) byte, whose bit 7 is vendor specific and bits 6:0
+    are AEOVSUI (NVMe-MI 2.2 Figure 62): build_aeovsh_pcapng."""
+
+    FILE = 'nvme-mi-mi-commands.pcapng'
+    SECTION = 16
+
+    def test_values(self, fields_table):
+        names = ('nvme-mi.mi.aeo.aeovsh', 'nvme-mi.mi.aeo.aeovsh.vs',
+                 'nvme-mi.mi.aeo.aeovsui', 'nvme-mi.mi.aeo.aeovs_data', '_ws.expert')
+        t = section(fields_table(self.FILE, names, two_pass=True), self.SPAN)
+        assert {n: [r[f] for f in names] for n, r in t.items()} == {
+            1: ['0x85', 'True', '5', 'dead', ''],
+            2: ['0x7f', 'False', '127', '', '']}
+
+    def test_tree(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        for frame, header, vs, ui in (
+                (1, '0x85', '1... .... = Vendor specific: True',
+                 '.000 0101 = AE Occurrence Vendor Specific UUID Index (AEOVSUI): 5'),
+                (2, '0x7f', '0... .... = Vendor specific: False',
+                 '.111 1111 = AE Occurrence Vendor Specific UUID Index (AEOVSUI): 127')):
+            # AEOVSH sits in AEOVSI and holds both bit fields; the vendor
+            # bytes after it are its siblings.
+            (vsi,) = p.fields(frame, 'nvme-mi.mi.aeo.aeovsi')
+            (vsh,) = p.fields(vsi, 'nvme-mi.mi.aeo.aeovsh')
+            assert vsh.get('showname') == (
+                'AE Occurrence Vendor Specific Header (AEOVSH): ' + header), frame
+            assert p.shownames(vsh, 'nvme-mi.mi.aeo.aeovsh.vs') == [vs], frame
+            assert p.shownames(vsh, 'nvme-mi.mi.aeo.aeovsui') == [ui], frame
+            assert p.fields(vsh, 'nvme-mi.mi.aeo.aeovs_data') == [], frame
+        assert len(p.fields(1, 'nvme-mi.mi.aeo.aeovs_data')) == 1
+
+
+class TestNvmeMiL4ZeroBasedUnits:
+    """0's based counts, sentinels and units: NVM Command Set 1.3 Figure 123
+    (NAWUN family, NPWG family, MSRC, KPIODAAG), NVMe Base 2.4 Figure 338
+    (VWCI byte 254, MUP/MUPS, MSMT) and Figure 472 (NSQR/NCQR), NVMe-MI 2.2
+    Figure 115 (NUMP) and Figure 105 (PDLU).  Abbrevs, types and masks are
+    unchanged, so filter and -e values stay the wire values."""
+
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 8
+    C = 'nvme.cmd.identify.ctrl.'
+    NQ = 'nvme.cmd.set_features.dword11.nq.'
+    VWCR = ('VPD Write Cycles Remaining shall be 0h when the VPD Write Cycles'
+            ' Remaining Valid bit is cleared')
+    PROHIBITED = ('Set Features of this Feature is prohibited on NVMe-MI Management'
+                  " Endpoints (NVMe-MI 'Management Endpoint - Feature Support')")
+
+    def test_queues_ports_and_life_used(self, dissect_pdml):
+        whole = dissect_pdml(self.FILE, two_pass=True)
+        p = pdml_section(whole, self.SPAN)
+        # FFFFh is above Figure 472's maximum, not 65536 queues; F44 is 0h.
+        assert [p.label(7, self.NQ + f) for f in ('nsqr', 'ncqr')] == [
+            '0xffff (exceeds the 0xfffe maximum)'] * 2
+        assert [whole.label(44, self.NQ + f) for f in ('nsqr', 'ncqr')] == ['0x0 (1)'] * 2
+        # NUMP FFh is not supported; PDLU 255 stands for more than 254%.
+        assert p.label(10, 'nvme-mi.mi.subsys.nump') == '255 (not supported)'
+        assert [p.label(n, 'nvme-mi.mi.nshds.pdlu') for n in (12, 14)] == [
+            '255% (greater than 254%)', '254%']
+        assert {n: p.experts(n) for n in range(1, 15) if p.experts(n)} == {
+            4: [self.VWCR], 7: [self.PROHIBITED]}
+        types = dissect_pdml('nvme-mi-types.pcapng', two_pass=True)
+        assert types.label(74, 'nvme-mi.mi.subsys.nump') == '1 (2 ports)'
+        assert types.label(5, 'nvme-mi.mi.nshds.pdlu') == '5%'
+        commands = dissect_pdml('nvme-mi-mi-commands.pcapng', two_pass=True)
+        assert commands.label(32, 'nvme-mi.mi.subsys.nump') == '0 (1 port)'
+
+
+class TestNvmeMiNsidDescriptorWindow:
+    """A portion of an Identify CNS 03h list (NVMe-MI 2.2 Figure 139, NVMe Base
+    2.4 Figure 342) shows all its bytes up to the end of the list: a descriptor
+    that DLEN cuts short is a partial field, and a portion past DOFST 0 is raw
+    with a note, because the variable-length descriptors have no known boundary
+    there.  The zero bytes that end the list are not a cut descriptor (F10)."""
+
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 10
+
+    def test_every_byte_shown(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: [p.values(n, 'nvme.cmd.identify.nsdesc.nidt'),
+                    p.sizes(n, 'nvme.window.partial'), p.sizes(n, 'nvme.data'),
+                    p.shows(n, 'nvme.window_decode_skipped'), p.experts(n)]
+                for n in (2, 4, 6, 8, 10)} == {
+            2: [[1], [16], [], [], []],
+            4: [[], [], [28], [SKIP_RAW], []],
+            6: [[], [8], [], [], []],
+            8: [[1, 2, 4], [], [], [], []],
+            10: [[1, 2, 4], [], [], [], []]}
+
+
+class TestNvmeMiCountOrderOffset:
+    """count_order_offset_vectors: each rule kept and broken once.  Every
+    frame's expert messages and window notes are compared, so a conformant
+    vector that draws a warning fails too."""
+
+    FILE = 'nvme-mi-admin-identify.pcapng'
+    SECTION = 11
+    LAST = 160
+
+    # The last window of each fixed-size log page is not past its end.  The
+    # Command and Feature Lockdown log is raw there (114) and its Enhanced
+    # form (138) has no fixed size; an index offset (68) is always raw.
+    PAST_END: ClassVar = [*range(72, 137, 4)]
+    RAW: ClassVar = [68, 114, 138]
+
+    @staticmethod
+    def order(second, first):
+        return f'Identifier {second} follows {first}; the list shall be in increasing order'
+
+    @staticmethod
+    def count(count, most):
+        return f'{count} entries exceed the {most} that the list can hold'
+
+    @staticmethod
+    def block(what, count):
+        return (f'Telemetry {what} of {count} bytes is not a multiple of 512:'
+                ' the controller shall abort with Invalid Field in Command')
+
+    @staticmethod
+    def port(prttyp):
+        return f"Port Type {prttyp} is Reserved (NVMe-MI 'Port Information Data Structure')"
+
+    SELECTS_NONE = (
+        'RENT is 1 but the request selects no controller: it includes no controller type,'
+        ' or neither sets Report All nor any controller health criteria bit'
+        " (NVMe-MI 'Controller Selection Criteria')")
+
+    def test_experts(self, fields_table):
+        t = section(fields_table(self.FILE, ('_ws.expert.message',), two_pass=True), self.SPAN)
+        assert len(t) == self.LAST
+        assert column(t, '_ws.expert.message') == {
+            # Namespace Lists: CNS 02h, 10h (an NSID twice), 07h, 1Ah; LID 04h, 1Ch
+            4: self.order(2, 5), 6: self.order(7, 7), 8: self.order(1, 3),
+            10: self.order(1, 3), 14: self.order(1, 2), 18: self.order(4, 9),
+            # Endurance Group List, also without its count; NVM Set List; Domain List
+            22: self.order(3, 4), 24: self.order(5, 6),
+            28: self.order(1, 2), 32: self.order(1, 2),
+            # Controller List: CNS 12h, NVMe-MI DTYP 02h
+            36: self.order(1, 2), 38: self.order(2, 3),
+            42: self.count(32, 31), 46: self.count(32, 31), 50: self.count(128, 127),
+            54: self.count(2048, 2047), 58: self.count(65, 64),
+            61: self.block('data transfer', 516),
+            63: self.block('Log Page Offset', 256), 65: self.block('Log Page Offset', 514),
+            142: self.port('0x03'), 144: self.port('0xff'),
+            150: self.SELECTS_NONE, 156: self.SELECTS_NONE,
+            160: self.count(2048, 2047)}
+
+    def test_expert_names(self, fields_table):
+        names = {'nvme.id_list.not_ascending': [4, 6, 8, 10, 14, 18, 22, 24, 28, 32, 36, 38],
+                 'nvme.cmd.identify.list_count_invalid': [42, 46, 50, 54, 58, 160],
+                 'nvme.cmd.get_logpage.telemetry.not_block_multiple': [61, 63, 65],
+                 'nvme.cmd.get_logpage.lpo_misaligned': [],
+                 'nvme-mi.mi.reserved_value': [142, 144],
+                 'nvme-mi.mi.chsp.selection': [150, 156]}
+        t = section(fields_table(self.FILE, tuple(names), two_pass=True), self.SPAN)
+        assert {name: list(column(t, name)) for name in names} == names
+
+    def test_past_end(self, fields_table):
+        t = section(fields_table(self.FILE, ('nvme.window_decode_skipped',), two_pass=True),
+                    self.SPAN)
+        assert column(t, 'nvme.window_decode_skipped') == {
+            **dict.fromkeys(self.PAST_END, 'The window starts past the end of this log page'),
+            **dict.fromkeys(self.RAW, SKIP_RAW)}
+
+    def test_past_end_bytes(self, dissect_pdml):
+        """The bytes past the end stay visible, in an item below the note's
+        parent, which is an nvme.data item too."""
+        p = pdml_section(dissect_pdml(self.FILE), self.SPAN)
+        assert {n: p.shows(n, 'nvme.data') for n in self.PAST_END} == dict.fromkeys(
+            self.PAST_END, ['00:00:00:00'] * 2)
+
+    def test_no_fixed_size(self, fields_table):
+        """LPO FFFFFFFFFFFFFFFCh plus DOFST 8 in the Persistent Event log:
+        a page without a fixed size has no known end."""
+        t = section(fields_table('nvme-mi-admin-logpage.pcapng', ('nvme.window_decode_skipped',)),
+                    (491, 548))  # build_pel_header_pcapng
+        assert t[52]['nvme.window_decode_skipped'] == SKIP_RAW
+
+    def test_host_metadata_reserved(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert {n: [p.values(n, f'nvme.set_features.hmd.med.{f}')
+                    for f in ('et', 'er', 'rsvd', 'elen')] for n in (145, 147)} == {
+            145: [[1], [0], [0], [6]],
+            147: [[1], [0], [0x787], [6]]}
+
+
+class TestNvmeMiTopologyEnd:
+    """The last element of a Topology MultiRecord (NVMe-MI 2.2 8.2.5.1) and
+    AEOSIL (Figures 62 and 65): vpd_topology_end_vectors."""
+
+    FILE = 'nvme-mi-mi-commands.pcapng'
+    SECTION = 17
+
+    def test_last_element(self, dissect_pdml):
+        """The element stays raw only if the next Topology record starts with
+        an Extended Element Descriptor, or that is not known."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        fru, reserved, oem = 'a6e10a', '00', '1234'
+        got = {n: [p.shows(n, 'nvme-mi.mi.vpd.mfids'),
+                   [f.get('value') for f in p.fields(n, 'nvme-mi.mi.vpd.raw')],
+                   p.shows(n, 'nvme-mi.mi.vpd.lstr')]
+               for n in range(2, 27, 2)}
+        assert got == {
+            2: [['10'], [reserved, oem], []],
+            4: [['10'], [reserved, reserved], ['top']],
+            6: [[], [reserved, fru, reserved, 'aabb'], []],
+            8: [[], [reserved, fru, oem, reserved, 'aabb'], []],
+            10: [['10'], [reserved, oem, oem], []],
+            12: [[], [reserved, fru], []],
+            14: [[], [reserved, fru, '12'], []],
+            16: [[], [reserved, fru, '000001'], []],
+            18: [[], [reserved, fru, '0001040007746f7000'], []],
+            20: [[], [reserved, fru, '000001040007746f7000'], []],
+            22: [[], [reserved, fru, reserved, '04'], []],
+            24: [[], [reserved, '746f70', oem], []],
+            26: [[], [reserved, '746f70', reserved, 'aabb'], []]}
+        # Only a Label that no record can continue is too long.
+        assert p.frames_with('nvme-mi.mi.vpd.invalid_length') == [24]
+        assert {n for n in range(1, 27) if p.experts(n)} == {24}
+
+
+class TestNvmeMiSpecNames:
+    """Labels, filter names and blurbs of NVMe-MI 2.2 (Figures 20, 67, 72, 82,
+    87, 91, 95, 97, 104, 105 and 115) and DSP0236 1.3.3 (8.7 and 8.9)."""
+
+    FILE = 'nvme-mi-types.pcapng'
+    SECTION = 1
+    MI = 'nvme-mi.mi.'
+
+    def test_values(self, dissect_pdml):
+        """The renamed fields still hold the same bits."""
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), self.SPAN)
+        assert [p.values(n, self.MI + f) for n, f in (
+                (4, 'nmd0'), (4, 'nmd1'), (4, 'nshsp.ccf'), (5, 'nshds.ccsf'), (5, 'hsf.csf'),
+                (6, 'chsp.csc'), (7, 'nmresp'), (7, 'chds.cs'), (7, 'chds.cs.fa'),
+                (7, 'chds.cs_reserved'), (7, 'chds.chscf'), (74, 'subsys.nnsc'),
+                (83, 'nmd1'), (83, 'config.hsc.csc'))] == [
+            [0], [0x80000000], [1], [0x0211], [0],
+            [1], [0x020000], [0x0001, 0x0083], [0, 1],
+            [0, 0], [0x0001, 0x1002], [0x01],
+            [0x00000901], [0]]

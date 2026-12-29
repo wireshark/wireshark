@@ -363,9 +363,37 @@ process_packet(capture_file *cf, epan_dissect_t *edt, int64_t offset,
     return passed;
 }
 
+static void
+revisit_cb(epan_dissect_t *edt _U_, proto_tree *tree _U_, column_info *cinfo _U_,
+           const GSList *data_src _U_, void *data _U_)
+{
+}
+
+/* Dissect the count frames before the last one again, newest first, as
+ * selecting them during a live capture does. */
+static void
+revisit_frames(capture_file *cf, uint32_t count)
+{
+    wtap_rec     rec;
+    int          err;
+    char        *err_info = NULL;
+
+    wtap_rec_init(&rec, DEFAULT_INIT_BUFFER_SIZE_2048);
+    for (uint32_t back = 1; back <= count && back < cf->count; back++) {
+        uint32_t framenum = cf->count - back;
+
+        if (sharkd_dissect_request(framenum, (framenum != 1) ? 1 : 0, framenum - 1,
+                                   &rec, NULL, SHARKD_DISSECT_FLAG_PROTO_TREE,
+                                   revisit_cb, NULL, &err, &err_info) == DISSECT_REQUEST_READ_ERROR) {
+            report_cfile_read_failure(cf->filename, err, err_info);
+            break;
+        }
+    }
+    wtap_rec_cleanup(&rec);
+}
 
 static int
-load_cap_file(capture_file *cf, int max_packet_count, int64_t max_byte_count)
+load_cap_file(capture_file *cf, int max_packet_count, int64_t max_byte_count, uint32_t revisit_count)
 {
     int          err;
     char        *err_info = NULL;
@@ -403,6 +431,7 @@ load_cap_file(capture_file *cf, int max_packet_count, int64_t max_byte_count)
 
         while (wtap_read(cf->provider.wth, &rec, &err, &err_info, &data_offset)) {
             if (process_packet(cf, edt, data_offset, &rec)) {
+                revisit_frames(cf, revisit_count);
                 /* Stop reading if we have the maximum number of packets;
                  * When the -c option has not been used, max_packet_count
                  * starts at 0, which practically means, never stop reading.
@@ -536,13 +565,13 @@ sharkd_cf_open(const char *fname, unsigned int type, bool is_tempfile, int *err)
 int
 sharkd_load_cap_file(void)
 {
-    return load_cap_file(&cfile, 0, 0);
+    return load_cap_file(&cfile, 0, 0, 0);
 }
 
 int
-sharkd_load_cap_file_with_limits(int max_packet_count, int64_t max_byte_count)
+sharkd_load_cap_file_with_limits(int max_packet_count, int64_t max_byte_count, uint32_t revisit_count)
 {
-    return load_cap_file(&cfile, max_packet_count, max_byte_count);
+    return load_cap_file(&cfile, max_packet_count, max_byte_count, revisit_count);
 }
 
 frame_data *

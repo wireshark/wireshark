@@ -37,6 +37,11 @@ def column(table, field):
     return {n: row[field] for n, row in table.items() if row[field] != ''}
 
 
+def frames_with(table, *fields):
+    '''The frames where any of `fields` is present.'''
+    return [n for n, row in table.items() if any(row[f] for f in fields)]
+
+
 def pick(row, *fields):
     '''The values of `fields` in `row`, as a tuple.'''
     return tuple(row[f] for f in fields)

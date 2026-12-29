@@ -3,114 +3,63 @@
 """
 Generate the MCTP transport test captures (epan/dissectors/packet-mctp.c).
 
-Produces test/captures/mctp-transport.pcapng, eight pcapng sections whose maps
+Produces test/captures/mctp-transport.pcapng, eleven pcapng sections whose maps
 number their frames from 1:
 
   F1-F33    reassembly_section: message assembly against DSP0236 1.3.3
             clauses 8.6-8.9, mapped below
-  F34-F81   size_rules_section: the size-rule oracles, F(33 + n)
+  F34-F81   size_rules_section: the size rules, F(33 + n)
   F82-F87   empty_final_section: header-only packets, F(81 + n)
   F88-F95   transport_limits_section, F(87 + n)
   F96-F103  header_malformed_section, F(95 + n)
   F104-F107 sll2_parity_section, F(103 + n)
   F108-F137 assembly_limit_section, F(107 + n)
   F138-F145 vdm_section: Vendor Defined messages, F(137 + n)
+  F146-F157 sll2_ifindex_section: two networks in one SLL2 capture, F(145 + n)
+  F158-F167 cut_messages_section: the rest of a message with a cut packet, F(157 + n)
+  F168-F179 ingress_scope_section: one section with four interfaces, F(167 + n)
 
-and, in its section near the end of this file, mctp-ingress-scope.
+DSP0236 8.6 defines a message terminus as (source EID, TO, message tag). Each
+scenario below has its own.
 
-DSP0236 8.6 defines a message terminus as (source EID, TO, message tag), so
-each scenario below uses its own source EID and/or tag and cannot interfere
-with the others.
-
-  1/2   Positive control: a well-formed two-packet message on one terminus
-        (SOM/seq0 then EOM/seq1).  This must still reassemble after the
-        8.7/8.9 checks are added.
+  1/2   Control: a well-formed two-packet message
 
   3     8.7 "unexpected end packet": SOM=0, EOM=1 with no assembly in
-        progress for this terminus.  The packet is dropped, and in
-        particular its first payload byte (0x04) must NOT be taken as the
-        MCTP message type and handed to the NVMe-MI dissector.
+        progress.  Dropped; its first byte (0x04) is not a message type.
 
   4     8.7 "unexpected middle packet": SOM=0, EOM=0 with no assembly in
-        progress.  Dropped, and must not START an assembly either - 8.7 is
-        explicit that dropped packets "will not cause a message assembly to
-        be started or terminated".  Frame 11 is the probe for that second
-        half: an EOM on frame 4's terminus, which must find nothing to
-        complete and be dropped in turn.
+        progress.  Dropped, and it starts no assembly: frame 11, an EOM on
+        the same terminus, is dropped too.
 
-  5/6/7 8.9 "receipt of a new start packet".  Three packets on one terminus
-        (src EID 0x40, dst EID 0x20, TO=1, tag=6): SOM/seq0 carrying
-        04 11 11, a SECOND SOM/seq0 carrying 04 22 22, then EOM/seq1
-        carrying 33 33.  Before the fix these concatenated into one 8-byte
-        message 04 11 11 04 22 22 33 33 which NVMe-MI rendered as an
-        "NVMe Admin command Request (Fabric Zoning Receive)" carrying a
-        spurious "Admin opcode is Prohibited over the Management Interface"
-        warning - an entire command that was never on the wire.  Frame 6
-        must terminate frame 5's assembly and begin its own, so frame 7
-        completes 04 22 22 33 33.
+  5/6/7 8.9 "receipt of a new start packet": SOM/seq0 04 11 11, a second
+        SOM/seq0 04 22 22, EOM/seq1 33 33.  Frame 6 ends frame 5's assembly,
+        so frame 7 completes 04 22 22 33 33.
 
-  12/13 8.9 "out-of-sequence packet sequence number", in the shape the
-        audit reproduced: SOM/seq0 followed by EOM/seq3, a two-packet gap.
-        Before the fix these spliced into 04 11 11 22 22, which NVMe-MI
-        rendered as an Admin command carrying a spurious "Admin opcode is
-        Prohibited over the Management Interface" warning.
+  12/13 8.9 "out-of-sequence packet sequence number": SOM/seq0, EOM/seq3
 
-  14/15/16 The same rule on a "middle" packet, plus the other half of the
-        clause: "All data for the message assembly that was in progress is
-        dropped."  Frame 15 is SOM/seq0 -> seq3, so frame 16's EOM must find
-        nothing left to complete and be dropped under 8.7 in turn.  Before
-        the fix all three spliced into 04 44 44 55 55 66 66.
+  14/15/16 The same on a middle packet: seq0 -> seq3.  The assembly is
+        dropped, so frame 16's EOM is an unexpected end packet.
 
-  17/18/19 The negative control, and the reason a naive "previous + 1" test
-        is wrong: seq3 -> seq0 -> seq1 is a legal modulo-4 run across the
-        wrap, and must reassemble with no complaint.  Message type 0x0A has
-        no registered dissector, so the reassembled message is pinned by its
-        bytes without an upper dissector's opinions landing on the frame.
+  17/18/19 Control: seq3 -> seq0 -> seq1 is in sequence (modulo 4).  Message
+        type 0x0A has no registered dissector.
 
-  20/21 A repeated sequence number (seq2 -> seq2).  It is not a modulo-4
-        increment either, so it is the same error condition -- and it is the
-        case a "seq went backwards" test would miss.
+  20/21 A repeated sequence number (seq2 -> seq2) is out of sequence too.
 
-  8/9/10 The same 8.9 rule for a start packet that is also an end packet.
-        8.9's condition is "a packet with SOM = 1b", unqualified, so a
-        single-packet message (SOM=1, EOM=1) arriving on a terminus with an
-        assembly in progress terminates that assembly too.  Frame 8 starts
-        an assembly, frame 9 is a complete single-packet MCTP Control
-        message on the same terminus, and frame 10 is an EOM that must then
-        find nothing to attach to (frame 8's data having been dropped) and
-        be dropped itself under 8.7.  Without the 8.9 handling, frame 10
-        splices onto frame 8 and fabricates 04 77 77 88 88.
+  8/9/10 A start packet that is also an end packet.  Frame 9, a single-packet
+        MCTP Control message, ends frame 8's assembly (8.9), so frame 10's
+        EOM is dropped (8.7).
 
-  22-25 8.3 Table 2, the Null Source EID.  Two devices at SMBus slave
-        addresses 0x40 and 0x41 both send with source EID 0 and destination
-        EID 0 - what an endpoint does before it has been assigned an EID -
-        both using TO=1 tag=5, interleaved SOM/EOM.  The message terminus of
-        8.6 is not an identity here, because "a message ... coming from an
-        endpoint that is using physical addressing only" is exactly what EID
-        0 means, so the reassembly key has to fall back on the physical
-        address the SMBus binding publishes.  Before the fix the two devices
-        shared one key: frame 23 raised the 8.9 "assembly restarted" error
-        against a device that had done nothing wrong, frame 24 completed
-        0A BB BB A1 A1 out of device B's start and device A's end, and
-        frame 25 was dropped under 8.7.
+  22-25 The Null Source EID (8.3 Table 2).  Two devices at SMBus slave
+        addresses 0x40 and 0x41 send with source and destination EID 0,
+        TO=1 tag=5, interleaved.  Only the physical address tells them
+        apart.
 
-  26-29 The same rule for the Null *Destination* EID, which is the case a
-        key that merely substitutes the physical address for a null EID pair
-        would still get wrong.  The controller has EID 0x08 and addresses two
-        devices, at slave 0x40 and 0x41, by physical address with destination
-        EID 0 - Table 2's "the destination EID value is to be ignored and ...
-        only physical addressing is used".  Both messages carry TO=1 tag=4,
-        so the tag owner (the source) has a perfectly good EID and only the
-        destination is null.  Before the fix these collided in the same way.
+  26-29 The Null Destination EID.  The controller, EID 0x08, addresses the
+        devices at 0x40 and 0x41 with destination EID 0, TO=1 tag=4.
 
-  30-33 The fallback, over a binding that publishes no physical address at
-        all: back on Linux SLL, with two messages on one tag interleaved,
-        one from an endpoint using the Null Source EID and one from EID
-        0x48.  There is nothing but the EIDs to key on and the EIDs are what
-        must be used; the pair must still be told apart, and neither the
-        null EID nor the absent physical address may collapse them into one
-        assembly or crash.  This holds both before and after the fix, which
-        is its job.
+  30-33 The Null Source EID on Linux SLL, which has no physical address: two
+        interleaved messages on one tag, from EID 0 and EID 0x48, are told
+        apart by EID.
 
 Wire format layers (outer to inner), same framing as
 tools/gen-mctp-control-test-capture.py:
@@ -118,10 +67,9 @@ tools/gen-mctp-control-test-capture.py:
   MCTP transport header            (4 bytes)
   MCTP message payload             (byte 0 of the SOM packet is the type)
 
-Frames 22-29 need a transport binding that publishes physical addresses, so
-they are MCTP over SMBus/I2C instead, on a second interface in the same file
-(DLT_LINUX_I2C = 209, with the 5-byte Linux I2C pseudo-header).  Framing per
-DSP0237 6.3, the same as tools/gen-mctp-smbus-test-capture.py:
+Frames 22-29 need physical addresses, so they are MCTP over SMBus/I2C (DSP0237
+6.3), on a second interface in the same file (DLT_LINUX_I2C = 209, with the
+5-byte Linux I2C pseudo-header):
   I2C Linux pseudo-header          (5 bytes)
   destination slave address, command code 0x0F, byte count, source slave
   MCTP transport header            (4 bytes)
@@ -203,7 +151,7 @@ def reassembly_section():
     frames.append(frame(0x42, 0, 0, 3, bytes([0x04, 0xAA, 0xBB])))
 
     # -- 5/6/7: 8.9 receipt of a new "start" packet -----------------------
-    #    src 0x40, TO=1, tag 6 - the audit's probe, verbatim.
+    #    src 0x40, TO=1, tag 6.
     frames.append(frame(0x40, SOM, 0, 6, bytes([0x04, 0x11, 0x11])))
     frames.append(frame(0x40, SOM, 0, 6, bytes([0x04, 0x22, 0x22])))
     frames.append(frame(0x40, EOM, 1, 6, bytes([0x33, 0x33])))
@@ -218,23 +166,19 @@ def reassembly_section():
     # -- 11: the "did frame 4 start an assembly?" probe -------------------
     #    Same terminus as frame 4 (src 0x42, TO=1, tag 3), EOM/seq1.  8.7
     #    says frame 4 could not have started an assembly, so this one has
-    #    nothing to complete and is dropped in turn.  Before the fix frame 4
-    #    did start one, and this frame closed it into a fabricated
-    #    04 AA BB CC DD NVMe-MI message.
+    #    nothing to complete and is dropped in turn.
     frames.append(frame(0x42, EOM, 1, 3, bytes([0xCC, 0xDD])))
 
     # -- 12/13: 8.9 out-of-sequence packet sequence number ----------------
     #    src 0x44, TO=1, tag 4.  SOM/seq0 then EOM/seq3: seq3 is not the
-    #    modulo-4 increment of seq0, so two packets are missing.  Before the
-    #    fix these reassembled silently into 04 11 11 22 22.
+    #    modulo-4 increment of seq0, so two packets are missing.
     frames.append(frame(0x44, SOM, 0, 4, bytes([0x04, 0x11, 0x11])))
     frames.append(frame(0x44, EOM, 3, 4, bytes([0x22, 0x22])))
 
     # -- 14/15/16: the same rule on a "middle" packet ---------------------
     #    src 0x45, TO=1, tag 4.  Frame 15 breaks the sequence, which drops
     #    "all data for the message assembly that was in progress", so frame
-    #    16's EOM has nothing to complete and is dropped under 8.7.  Before
-    #    the fix all three spliced into 04 44 44 55 55 66 66.
+    #    16's EOM has nothing to complete and is dropped under 8.7.
     frames.append(frame(0x45, SOM, 0, 4, bytes([0x04, 0x44, 0x44])))
     frames.append(frame(0x45, 0, 3, 4, bytes([0x55, 0x55])))
     frames.append(frame(0x45, EOM, 0, 4, bytes([0x66, 0x66])))
@@ -251,18 +195,13 @@ def reassembly_section():
 
     # -- 20/21: a repeated sequence number --------------------------------
     #    src 0x47, TO=1, tag 4.  seq2 -> seq2 is not a modulo-4 increment
-    #    either.  Before the fix this reassembled into 04 AA AA BB BB.
+    #    either.
     frames.append(frame(0x47, SOM, 2, 4, bytes([0x04, 0xAA, 0xAA])))
     frames.append(frame(0x47, EOM, 2, 4, bytes([0xBB, 0xBB])))
 
     # -- 22/23/24/25: 8.3 Table 2, two endpoints on the Null Source EID ----
-    #    Devices A (slave 0x40) and B (slave 0x41) both report to the
-    #    controller (slave 0x20) before EID assignment, so both send source
-    #    EID 0 and destination EID 0, both with TO=1 tag=5.  The message
-    #    terminus of 8.6 is identical for the two of them; only the SMBus
-    #    slave address tells them apart.  A reassembles 0A AA AA A1 A1 and B
-    #    0A BB BB B1 B1; before the fix frame 24 completed 0A BB BB A1 A1
-    #    out of one device's start and the other's end.
+    #    A (slave 0x40) and B (slave 0x41) both send to the controller (slave
+    #    0x20).  A reassembles 0A AA AA A1 A1 and B 0A BB BB B1 B1.
     frames.append(smbus_frame(0x20, 0x40, 0x00, 0x00, SOM, 0, 5,
                               bytes([0x0A, 0xAA, 0xAA])))
     frames.append(smbus_frame(0x20, 0x41, 0x00, 0x00, SOM, 0, 5,
@@ -463,10 +402,8 @@ AEO_SCOPE_SUBSYSTEM  = 0x2
 def aeo_entry(ae_id, scope, scope_id=0, specific=b'', vendor=b''):
     """One AE Occurrence data structure (Figure 62).
 
-    A 9-byte header -- AELHLEN, AEOSIL, AEOVSIL, then the 6-byte AE Occurrence
-    Unique ID (AE Occurrence ID, the scope-selected 4-byte Scope ID Info and
-    the Scope Info byte) -- followed by the two optional payloads, whose
-    lengths the header declares.
+    A 9-byte header (AELHLEN, AEOSIL, AEOVSIL, AE Occurrence Unique ID), then
+    the two optional payloads whose lengths it declares.
     """
     return (bytes([AEO_ENTRY_HDR_LEN, len(specific), len(vendor), ae_id])
             + struct.pack('<I', scope_id) + bytes([scope & 0x0F])
@@ -476,14 +413,12 @@ def aeo_list(entries, aemgn=0, aemrc=0, overflow=False, aelver=0,
              hdr_len=AEO_LIST_HDR_LEN, numaeo=None, total_len=None):
     """An AE Occurrence List data structure (Figure 61).
 
-    Every field defaults to the conformant value derived from `entries`, so a
-    caller names only the deviation it wants.  Byte 6 is AEMTI, built from the
-    AEM Generation Number and AEM Retry Count: it "shall be cleared to 0h" in
-    the Response Message to an AEM Ack or an AE Sync, and carries the
-    generation and retry counts in an AEM.
+    Every field defaults to the correct value for `entries`.  Byte 6 is AEMTI
+    (AEM Generation Number and AEM Retry Count), which shall be 0h in the
+    response to an AEM Ack or an AE Sync.
 
-    An overflow list carries the header and no body (4.4.4), so pass
-    entries=[] with overflow=True; AEOLTL is then cleared to 0h as required.
+    An overflow list is a header without a body (4.4.4): pass entries=[] with
+    overflow=True.
     """
     body = b''.join(entries)
     if numaeo is None:
@@ -499,18 +434,8 @@ def aeo_list(entries, aemgn=0, aemrc=0, overflow=False, aelver=0,
 def subsys_info(mjr=0x02, mnr=0x01, nnsc=0x01, nump=0x01):
     """NVM Subsystem Information data structure (Figure 112), 32 bytes.
 
-    Bytes 01 and 02 are the only place an NVM Subsystem advertises which
-    revision of NVMe-MI it implements (Figure 112 in NVMe-MI 2.1, Figure 115
-    in 2.2 -- the offsets did not move), and Figure 113 / Figure 116 map them
-    onto published versions: 2h/1h is 2.1 and 2h/2h is 2.2, the row 2.2 added.
-    Neither table has a catch-all Reserved row, so a pair that appears in
-    neither must not be diagnosed as reserved or invalid -- but neither is it
-    proof of a later publication.  Such a tuple has uncertain provenance and
-    is carried as the bytes it is.
-
-    The defaults are exactly what this function emitted before it took
-    arguments (MJR 2 / MNR 1 / NNSC bit 0 set), so every capture built before
-    the parameters existed is byte-for-byte unchanged.
+    Bytes 01 and 02 are the NVMe-MI version, MJR and MNR (Figure 112 in NVMe-MI
+    2.1, Figure 115 in 2.2): 2h/1h is 2.1 and 2h/2h is 2.2.
     """
     return bytes([
         nump,                       # NUMP (0's based -> nump + 1 ports)
@@ -528,18 +453,11 @@ def admin_request_payload(opcode, ctrl_id=0x0000, cns=0x00, flags=0x01, doff=0, 
       bit 0 (0x1) = DLEN: use data length field
       bit 1 (0x2) = DOFF: use data offset field
 
-    cns is CDW10 (named for the Identify CNS selector, the original use); cdw11
-    and cdw14 fill the command dwords that the other opcode decoders read
-    (e.g. Firmware Image Download OFST, Sanitize Overwrite Pattern, Lockdown
-    UUID Index).  lpo is the Get Log Page Log Page Offset (CDW12/13, NVMe
-    Base 2.3 Figure 203/204) -- byte offset into the log page applied by the
-    controller *before* DOFST/DLEN slice the NVMe-MI response (NVMe-MI 2.1
-    Figure 139/140); combined with a nonzero doff to test that both layers
-    are added together by dissect_nvme_get_logpage_resp().
-
-    cdw12, when given, fills CDW12 (and clears CDW13) instead of lpo -- the
-    same dword pair, but Set Features reads CDW12 as a per-FID field rather
-    than a Log Page Offset (e.g. Window Select for FID 14h).
+    cns is CDW10, whatever the opcode; cdw11 and cdw14 are those dwords. lpo is
+    the Get Log Page Log Page Offset (CDW12/13, NVMe Base 2.3 Figures 203/204),
+    which the controller applies before DOFST/DLEN slice the response (NVMe-MI
+    2.2 Figures 142/143). cdw12, when given, fills CDW12 instead of lpo and
+    clears CDW13.
     """
     payload  = bytes([opcode, flags]) + struct.pack('<H', ctrl_id)
     payload += b'\x00' * 20          # SQE1-SQE5
@@ -578,14 +496,9 @@ def smbus_mctp_frame(dst_addr, src_addr, dst_eid, src_eid, tag, is_request,
                      mctp_msg, pec=None, som=True, eom=True, seq=0):
     """MCTP-over-SMBus block write (DSP0237) carrying an MCTP message.
 
-    byte_count counts the source slave address plus the MCTP data.  With
-    `pec=None` the frame carries no PEC (len == byte_count + 3), which
-    packet-mctp-smbus.c accepts; pass pec=True to append the correct PEC,
-    or an integer 0-255 to append a deliberately wrong one.
-
-    som/eom/seq build a multi-packet assembly: DSP0236 8.2 packetizes one
-    MCTP message across packets that share the tag and carry an incrementing
-    packet sequence number, with SOM on the first and EOM on the last.
+    Without `pec` the frame has no PEC; True appends the correct one and an
+    integer 0-255 a wrong one. som/eom/seq build a multi-packet message
+    (DSP0236 section 8.2).
     """
     to = 0x08 if is_request else 0x00          # Tag Owner
     fst = ((0x80 if som else 0x00) | (0x40 if eom else 0x00)
@@ -645,31 +558,17 @@ def _sliced_section(packets, base_ts):
 # captured length, and the 4,224-byte out-of-band message bound
 # ---------------------------------------------------------------------------
 #
-# Two transport-level bounds, both unenforced today:
-#
-#   A snaplen-sliced fragment is appended to the assembly at its *captured*
-#   length; a later EOM closes the shortened sequence and the result is
-#   presented as a complete message with no truncation marker, then dispatched.
-#   Bytes never adjacent on the wire become adjacent in mctp.reassembled.data.
-#   (There is no normative basis for this one -- it rests on Wireshark's own
-#   reported-versus-captured contract.)
-#
-#   DSP0235 7.6 and NVMe-MI 2.1 3.1 L122 cap an out-of-band NVMe-MI Message at
-#   4,224 bytes measured from the IC/type byte inclusive; neither the bound nor
-#   its 66-packet corollary is tested.  F5 is the boundary that must stay
-#   silent and F6 the first invalid length -- the corpus had neither.
+# A message with a cut packet is not reassembled. An out-of-band NVMe-MI
+# Message is at most 4,224 bytes, counted from the IC/type byte (DSP0235 7.6,
+# NVMe-MI 2.2 3.1).
 #
 #   F1/F2 two-packet MI request, both packets intact         positive twin
 #   F3/F4 the same, first packet reports 14 and captures 9
 #   F5    single-packet message of exactly 4,224 bytes       positive control
 #   F6    single-packet message of 4,225 bytes
 #
-# Every experiment here is on its own MCTP tag -- 1, 2, 5 and 6 -- so nothing
-# in the file shares a Command Slot with anything else.  That matters most for
-# F5/F6: they are two unanswered Command Messages, and on one tag the second
-# would displace the first and collect a superseded-request note, which would
-# make "both boundary frames are silent today" false for a reason that has
-# nothing to do with the message-size bound under test.
+# Each case is on its own MCTP tag (1, 2, 5 and 6), so F5 and F6, which are not
+# answered, do not share a Command Slot.
 
 _LIMITS_MSG = nvme_mi_message(NVME_MI_TYPE_MI, 0, False, mi_request_payload(0x01))
 assert len(_LIMITS_MSG) == 20
@@ -720,53 +619,23 @@ def transport_limits_section():
 # the MCTP dissector rejects
 # ---------------------------------------------------------------------------
 #
-# packet-mctp.c screens every packet on two conditions before it adds anything
-# to the tree: the packet must be at least five octets (the four-byte
-# transport header plus the message type byte), and DSP0236 Table 1's header
-# version nibble must be 1 ("shall be set to 0001b").  Both rejections used to
-# return having claimed the whole packet and added no item at all, which
-# produced a filterability inversion: the protocol column said "MCTP" while
-# the display filter `mctp` did not match the frame, `mctp.version != 1` --
-# the one filter a conformance engineer reaches for -- could never find a
-# bad-version packet, and, full consumption having been claimed, the caller
-# added no data item either, so the octets appeared nowhere.
-#
-# No committed capture contained either shape: packet-mctp-smbus.c rejects a
-# bad-version frame before the MCTP dissector is reached, and no SLL frame
-# was short or mis-versioned.  This file supplies both, each with a positive
-# twin that differs in exactly the byte under test.
+# A packet needs at least five octets, the transport header and the message
+# type byte, and header version 1 (DSP0236 Table 1). A rejected packet is still
+# shown and can be filtered.
 #
 #   F1  header version 2 (byte 0 = 0x02), message type 0Ah, 3-byte payload
-#   F2  the four-byte header and nothing after it: reported length 4
-#   F3  header version 1, length exactly 5: header + type byte, no payload
-#   F4  byte 0 = 0xF1 -- version 1 with Table 1's RSVD nibble set to Fh, which
-#       neither DSP0236 Table 1 nor DSP0237 Table 1 gives a required value, so
-#       it must render and raise nothing here
-#   F5  message type 8Ah: type 0Ah with the IC bit set.  An encapsulated-type
-#       decoder does not read the type byte and so cannot know where a
-#       type-specific integrity check would be, which is why IC = 1 excludes
-#       the mctp.encap-type table; the payload must still be placed
-#   F6  F1's twin with version 1: same destination, source, tag, type and
-#       payload, so the version byte is the only difference between them
-#   F7  no MCTP octets at all -- the SLL header and nothing else.  The header
-#       fields cannot be read because they are not there, and none may be
-#       invented; the protocol item and the diagnostic are what is left
-#   F8  F7's octets with F6's *reported* length: the record was cut by the
-#       snaplen exactly at the end of the SLL header, so the MCTP packet
-#       reports eight octets and none of them were kept
+#   F2  the four-byte header alone
+#   F3  header version 1, length 5: header + type byte, no payload
+#   F4  byte 0 = 0xF1: version 1 with a non-zero RSVD nibble, which is not
+#       flagged
+#   F5  message type 8Ah: type 0Ah with the IC bit set, so it is not offered to
+#       the mctp.encap-type table; the payload is still shown
+#   F6  F1 with version 1
+#   F7  the SLL header alone: no MCTP octets on the wire, so malformed
+#   F8  F6 cut at the end of the SLL header: eight octets reported and none
+#       captured, so not malformed
 #
-# F7 and F8 are the two ways a dissector can find no header bytes, and they
-# are not the same finding.  F7's packet really is shorter than the MCTP
-# minimum -- a statement about the wire, and a malformed one.  F8's packet is
-# a perfectly ordinary eight-octet MCTP packet that this capture did not keep
-# -- a statement about the capture, and not a defect in the traffic at all.
-# Reporting the second as malformed, or reading a version out of octets that
-# were never stored, would blame the sender for the analyst's snaplen; the
-# reported length is what separates them.
-#
-# Message type 0Ah is used throughout because DSP0239 Table 1 leaves it
-# unassigned, so no dissector claims it and the payload's fate is decided by
-# packet-mctp.c alone.
+# Message type 0Ah is unassigned (DSP0239 Table 1), so no dissector claims it.
 
 FXF_HOST_EID = 0x0A
 FXF_DEV_EID  = 0x30
@@ -832,16 +701,12 @@ def header_malformed_section():
 
 
 # ---------------------------------------------------------------------------
-# mctp-ingress-scope.pcapng - one capture, four ingress domains
+# mctp-transport.pcapng F168-F179 (ingress_scope_section) - four ingress domains
 # ---------------------------------------------------------------------------
 #
-# DSP0236 3 makes an EID unique only within one MCTP network, and DSP0233 5.1.3
-# lets one controller drive several logical buses, so the same
-# (physical pair, EID pair, tag) triple can legitimately name two *different*
-# transactions when the two frames arrived on different interfaces.  The
-# NVMe-MI conversation key carries no ingress dimension at all, so the two
-# collide.  Expressing that needs several IDBs in one file, which is what the
-# interface_id parameter on epb() is for.
+# An EID is unique only within one MCTP network (DSP0236 3), and one controller
+# can drive several buses (DSP0233 5.1.3), so the same addresses, EIDs and tag
+# on two interfaces name two transactions.
 #
 #   IDB 0  WTAP_ENCAP_I2C_LINUX, frames tagged I2C bus 0
 #   IDB 1  WTAP_ENCAP_I2C_LINUX, frames tagged I2C bus 4
@@ -857,9 +722,8 @@ def header_malformed_section():
 #   F7 SLL #0 its EOM
 #   F8 SLL #1 its EOM
 #
-# The two SLL interfaces supply no physical addresses at all, so their two
-# AT_NONE addresses compare equal and the key collapses to the EID pair plus
-# the tag -- the reassembly half of the same defect.
+# The SLL interfaces have no physical addresses, so only the interface tells
+# F5/F7 from F6/F8.
 
 packets_ingress_scope = [
     (0, bridge_packet(True,  NVME_MI_TYPE_ADMIN, 0,
@@ -886,18 +750,12 @@ packets_ingress_scope = [
     (3, _sll_mctp_fragment(_LIMITS_MSG[10:], tag=0, seq=1, som=False,
                            eom=True)),
 
-    # F9-F12  the endpoint conversation is scoped too.
+    # F9-F12  the same addressing on bus 0 and bus 4; the version response on
+    # bus 0 must not reach bus 4.
     #
-    # Retained NVMe-MI version context hangs off an *endpoint* conversation,
-    # which is keyed on the physical and EID pairs and no tag.  Those pairs are
-    # identical on bus 0 and bus 4 in this file, so without a scope the two
-    # endpoints were one and an advertisement on either spoke for both.
-    #
-    #   F9/F10  bus 0: Read NVMe-MI Data Structure, DTYP 00h, answered with a
-    #           32-byte NVM Subsystem Information structure advertising 2.1
-    #   F11     bus 4: the same physical and EID identity, no advertisement of
-    #           its own, so it must show no retained version
-    #   F12     bus 0 again: the positive control, which must still see 2.1
+    #   F9/F10  bus 0: Read NVMe-MI Data Structure, DTYP 00h: version 2.1
+    #   F11     bus 4: NVM Subsystem Health Status Poll
+    #   F12     bus 0: the same
     (0, bridge_packet(True,  NVME_MI_TYPE_MI, 0,
                       mi_request_payload(0x00, cdw0=0x00000000),
                       BRIDGE_ME_A_EID, tag=1, bus=0)),
@@ -914,7 +772,7 @@ packets_ingress_scope = [
 
 BASE_TS_INGRESS_SCOPE_US = 1712534400 * 1_000_000
 
-def build_ingress_scope_pcapng(output_path):
+def ingress_scope_section():
     data = (shb()
             + idb(link_type=DLT_LINUX_I2C, name='i2c-0')
             + idb(link_type=DLT_LINUX_I2C, name='i2c-4')
@@ -923,9 +781,7 @@ def build_ingress_scope_pcapng(output_path):
     for i, (iface, pkt) in enumerate(packets_ingress_scope):
         data += epb(pkt, BASE_TS_INGRESS_SCOPE_US + i * 1_000_000,
                     interface_id=iface)
-    with open(output_path, 'wb') as f:
-        f.write(data)
-    print(f"Written {len(packets_ingress_scope)} packets to {output_path}")
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -933,21 +789,10 @@ def build_ingress_scope_pcapng(output_path):
 # and its SLL v1 twins
 # ---------------------------------------------------------------------------
 #
-# LINKTYPE_LINUX_SLL2 (276 / WTAP_ENCAP_SLL2) has zero coverage in the corpus,
-# and the generator could not emit it: idb() wrote DLT 113 unconditionally.
-# Each pair below carries byte-identical MCTP and NVMe-MI bytes behind the two
-# cooked-capture header versions, so every field above the link layer must come
-# out the same on both.
-#
-# Both message types are chosen so that the twins are *state-neutral*: a twin
-# pair is by construction the same message on the same EID pair, Tag Owner bit
-# and tag, so anything that consumed per-conversation state would have the
-# second frame of the pair disturb the first and the comparison would be
-# measuring the state machine rather than the link layer.
-# nvme_mi_type_tracks_slot() excludes exactly two NMIMTs from the Command Slot
-# lifecycle -- an Asynchronous Event Message and a Reserved type -- and a
-# single-packet MCTP message (SOM and EOM together) starts no assembly, so
-# neither pair leaves anything behind.
+# Each pair has the same MCTP and NVMe-MI bytes behind the two cooked-capture
+# header versions, so all fields above the link layer must agree.  Neither
+# message takes a Command Slot, so the first of a pair does not affect the
+# second.
 #
 #   IDB 0  WTAP_ENCAP_SLL   (113)
 #   IDB 1  WTAP_ENCAP_SLL2  (276)
@@ -957,15 +802,8 @@ def build_ingress_scope_pcapng(output_path):
 #   F3 SLL1  Reserved NMIMT 3h message, tag 1    host -> device, pkttype 4
 #   F4 SLL2  the same message
 #
-# The two directions are deliberate.
-# packet-sll.c once read the SLL2 packet type with a 16-bit fetch at offset 10,
-# which spans the one-byte packet type and the one-byte address length: with
-# the one-byte MCTP addresses here an incoming frame read as 00 01 -- the
-# LINUX_SLL_BROADCAST value, so the right direction for the wrong reason and
-# the wrong summary text -- and an outgoing one read as 04 01, matching no
-# packet type at all, so its direction was never set.  The tree item was
-# always a correct one-byte read, which is why nothing in any field showed it
-# and why both an incoming and an outgoing twin are needed.
+# The packet type is one byte in SLL2; both directions are here because it sets
+# the direction of the packet.
 
 _SLL2_AEM_MCTP = bytes([0x01, HOST_EID, BMC_EID, 0xC8])
 _SLL2_AEM_MSG  = nvme_mi_message(
@@ -1008,8 +846,8 @@ def sll2_parity_section():
 #   F3  start+end packet, header only: still short (needs a type byte)
 #   F4  end packet, header only, tag 2, no assembly in progress: orphan
 #   F5  start packet, tag 3: a whole 64-byte NVMe-MI VPD Write request
-#   F6  end packet, header only: completes F5, and NVMe-MI 2.1 section 3.2.1
-#       says an MCTP packet payload contains at least one byte
+#   F6  end packet, header only: completes F5, but a packet payload has at least
+#       one byte (NVMe-MI 2.2 section 3.2.1)
 
 EMPTY_FINAL_HOST_EID = 0x0A
 EMPTY_FINAL_DEV_EID = 0x30
@@ -1022,7 +860,7 @@ def _empty_final_header(som, eom, seq, tag):
 
 
 def _empty_final_vpd_write():
-    """An NVMe-MI VPD Write request (MI 2.1 Figure 124) sized to exactly 64
+    """An NVMe-MI VPD Write request (MI 2.2 Figures 134-136) sized to exactly 64
     bytes with its header and MIC, so the start packet carries all of it."""
     data = bytes(range(44))
     message = nvme_mi_message(1, 0, False, mi_request_payload(6, 0, len(data)) + data)
@@ -1052,11 +890,10 @@ def empty_final_section():
 # message assembly preference (mctp.max_assembly_packets)
 # ---------------------------------------------------------------------------
 #
-# DSP0236 8.5 leaves message size to each message type, so the base protocol
-# does not bound how many packets one assembly takes; the dissector caps it
-# with a preference.  The suite runs this section with the cap at 8.  Every
-# payload is the 64-byte baseline transmission unit, so no 8.4.2 rule fires,
-# and type 0Ah (Reserved) keeps upper dissectors out.
+# DSP0236 8.5 leaves the message size to each message type, so the dissector
+# limits the packets of one assembly with a preference. The test sets it to 8.
+# Every payload is 64 bytes, so no 8.4.2 rule fires, and no dissector claims
+# type 0Ah.
 #
 #   F1-F8    tag 1: start, six middles, end: 8 packets, exactly the cap
 #   F9-F16   tag 2: start and seven middles, 8 packets
@@ -1125,15 +962,88 @@ def vdm_section():
     return data
 
 
+def sll2_ifindex_section():
+    """Two MCTP networks in one Linux "any" capture: one pcapng interface, and
+    only the SLL2 interface index (2 or 3) tells them apart.  EIDs are unique
+    within one network only (DSP0236 3.2), so both use the same EIDs, tag and
+    Instance ID or Command Slot, at the same time.
+
+      1-4   two-packet messages, type 0Ah: start on 2, start on 3, end on 2,
+            end on 3
+      5-8   Get Endpoint ID: request on 2, request on 3, response on 2,
+            response on 3
+      9-12  NVMe-MI, same order: NVM Subsystem Health Status Poll on 2,
+            Configuration Get on 3
+    """
+    def packet(ifindex, is_request, payload, tag, **header):
+        return (sll2_header(HOST_EID if is_request else BMC_EID,
+                            outgoing=is_request, ifindex=ifindex)
+                + mctp_header(is_request, tag=tag, **header) + payload)
+
+    def mi(is_response, payload):
+        return nvme_mi_message(NVME_MI_TYPE_MI, 0, is_response, payload)
+
+    start = {'som': True, 'eom': False, 'seq': 0}
+    end = {'som': False, 'eom': True, 'seq': 1}
+    packets = [
+        packet(2, True, b'\x0a' + b'\xa1' * 63, 1, **start),
+        packet(3, True, b'\x0a' + b'\xb1' * 63, 1, **start),
+        packet(2, True, b'\xa2' * 8, 1, **end),
+        packet(3, True, b'\xb2' * 8, 1, **end),
+
+        packet(2, True, bytes.fromhex('008102'), 2),
+        packet(3, True, bytes.fromhex('008102'), 2),
+        packet(2, False, bytes.fromhex('00010200080000'), 2),
+        packet(3, False, bytes.fromhex('00010200080000'), 2),
+
+        packet(2, True, mi(False, mi_request_payload(0x01)), 3),
+        packet(3, True, mi(False, mi_request_payload(0x04, cdw0=0x01)), 3),
+        packet(2, False, mi(True, mi_response_payload_with_data(
+            STATUS_SUCCESS, nshds())), 3),
+        packet(3, False, mi(True, mi_response_payload_with_data(
+            STATUS_SUCCESS, b'', nmresp=0x02)), 3),
+    ]
+    data = shb() + idb(link_type=DLT_LINUX_SLL2, name='any')
+    for n, pkt in enumerate(packets, 1):
+        data += epb(pkt, 1760200000000000 + n * 1000)
+    return data
+
+
+def cut_messages_section():
+    """Messages of type 0Ah, one of whose packets the capture cut.  The endpoint
+    has the whole packet, so what follows in sequence belongs to the message.
+
+      1-4   start (cut), middle, end; then a middle packet in sequence, which
+            has no message to belong to
+      5-7   start cut after the MCTP header; middle with a sequence gap, which
+            ends the message; another middle in sequence
+      8-10  start (cut); a new two-packet message, complete
+    """
+    body = bytes([0x0a]) + bytes(63)
+
+    def packet(eid, flags, seq, caplen=None):
+        pkt, _ = frame(eid, flags, seq, 0, body)
+        return _sliced(pkt, caplen) if caplen else pkt
+
+    header = len(frame(0x70, 0, 0, 0, b'')[0])
+    return _sliced_section([
+        packet(0x70, SOM, 0, header + 8), packet(0x70, 0, 1), packet(0x70, EOM, 2),
+        packet(0x70, 0, 3),
+        packet(0x71, SOM, 0, header), packet(0x71, 0, 2), packet(0x71, 0, 3),
+        packet(0x72, SOM, 0, header + 8), packet(0x72, SOM, 0), packet(0x72, EOM, 1),
+    ], 1760300000000000)
+
+
 def build_transport_capture(path):
     # One pcapng section each, so no assembly crosses from one map to the next.
     data = b''.join(section() for section in (
         reassembly_section, size_rules_section, empty_final_section,
         transport_limits_section, header_malformed_section, sll2_parity_section,
-        assembly_limit_section, vdm_section))
+        assembly_limit_section, vdm_section, sll2_ifindex_section, cut_messages_section,
+        ingress_scope_section))
     with open(path, 'wb') as f:
         f.write(data)
-    print(f'wrote {path} (145 frames)')
+    print(f'wrote {path} (179 frames)')
 
 
 
@@ -1218,7 +1128,7 @@ def cross_layer_version_vectors():
 
 
 def cross_layer_fixtures():
-    """{capture name: bytes}; suite_dissection_mctp.py checks these."""
+    """{capture name: bytes}; group_mctp_deep.py checks these."""
     return {
         'mctp-version-state.pcapng': cross_layer_pcapng(cross_layer_version_vectors()),
     }
@@ -1231,7 +1141,6 @@ def main():
         build_transport_capture(sys.argv[1])
         return
     build_transport_capture(os.path.join(captures_dir, 'mctp-transport.pcapng'))
-    build_ingress_scope_pcapng(os.path.join(captures_dir, 'mctp-ingress-scope.pcapng'))
     for name, data in cross_layer_fixtures().items():
         with open(os.path.join(captures_dir, name), 'wb') as output:
             output.write(data)

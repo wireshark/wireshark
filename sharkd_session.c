@@ -453,6 +453,7 @@ json_prep(char* buf, const jsmntok_t* tokens, int count)
         {"load",       "file",           2, JSMN_STRING,       SHARKD_JSON_STRING,   SHARKD_MANDATORY},
         {"load",       "max_packets",    2, JSMN_PRIMITIVE,    SHARKD_JSON_UINTEGER, SHARKD_OPTIONAL},
         {"load",       "max_bytes",      2, JSMN_PRIMITIVE,    SHARKD_JSON_UINTEGER, SHARKD_OPTIONAL},
+        {"load",       "revisit_packets", 2, JSMN_PRIMITIVE,   SHARKD_JSON_UINTEGER, SHARKD_OPTIONAL},
         {"setcomment", "frame",          2, JSMN_PRIMITIVE,    SHARKD_JSON_UINTEGER, SHARKD_MANDATORY},
         {"setcomment", "comment",        2, JSMN_STRING,       SHARKD_JSON_STRING,   SHARKD_MANDATORY},
         {"setconf",    "name",           2, JSMN_STRING,       SHARKD_JSON_STRING,   SHARKD_MANDATORY},
@@ -1287,6 +1288,11 @@ sharkd_session_process_field(const char* buf, const jsmntok_t* tokens, int count
  *
  * Input:
  *   (m) file - file to be loaded
+ *   (o) max_packets - stop after this many packets
+ *   (o) max_bytes - stop after this many bytes
+ *   (o) revisit_packets - after each packet, dissect this many of the packets
+ *                         before it again, as selecting them during a live
+ *                         capture does (for testing dissectors)
  *
  * Output object with attributes:
  *   (m) err - error code
@@ -1297,10 +1303,12 @@ sharkd_session_process_load(const char *buf, const jsmntok_t *tokens, int count)
     const char *tok_file = json_find_attr(buf, tokens, count, "file");
     const char *tok_max_packets = json_find_attr(buf, tokens, count, "max_packets");
     const char *tok_max_bytes = json_find_attr(buf, tokens, count, "max_bytes");
+    const char *tok_revisit_packets = json_find_attr(buf, tokens, count, "revisit_packets");
     int err = 0;
 
     uint32_t max_packets = 0;  /* 0 means unlimited */
     uint64_t max_bytes = 0;    /* 0 means unlimited */
+    uint32_t revisit_packets = 0;
 
     if (!tok_file)
         return;
@@ -1331,6 +1339,19 @@ sharkd_session_process_load(const char *buf, const jsmntok_t *tokens, int count)
         }
     }
 
+    /* Parse optional revisit_packets parameter */
+    if (tok_revisit_packets)
+    {
+        if (!ws_strtou32(tok_revisit_packets, NULL, &revisit_packets))
+        {
+            sharkd_json_error(
+                    rpcid, -32602, NULL,
+                    "Invalid revisit_packets parameter"
+                    );
+            return;
+        }
+    }
+
     fprintf(stderr, "load: filename=%s, max_packets=%u, max_bytes=%" PRIu64 "\n",
             tok_file, max_packets, max_bytes);
 
@@ -1349,9 +1370,9 @@ sharkd_session_process_load(const char *buf, const jsmntok_t *tokens, int count)
 
     TRY
     {
-        if (max_packets > 0 || max_bytes > 0)
+        if (max_packets > 0 || max_bytes > 0 || revisit_packets > 0)
         {
-            err = sharkd_load_cap_file_with_limits((int)max_packets, (int64_t)max_bytes);
+            err = sharkd_load_cap_file_with_limits((int)max_packets, (int64_t)max_bytes, revisit_packets);
         }
         else
         {

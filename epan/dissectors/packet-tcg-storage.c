@@ -62,6 +62,7 @@ static int hf_tcg_token_stream;
 static int hf_tcg_tok_uint;
 static int hf_tcg_tok_int;
 static int hf_tcg_tok_bytes;
+static int hf_tcg_tok_wide_int;
 static int hf_tcg_tok_uid;
 static int hf_tcg_tok_control;
 static int hf_tcg_tok_status;
@@ -232,6 +233,12 @@ static int hf_tcg_comid_mgmt_date_reserved;
 static int hf_tcg_comid_mgmt_stack_reset_result;
 /* SECP 02h GET COMID */
 static int hf_tcg_comid_get_ext_comid;
+/* SECP 02h Block SID Authentication */
+static int hf_tcg_block_sid_clear_events;
+static int hf_tcg_block_sid_hw_reset;
+static int hf_tcg_block_sid_freeze_sps;
+static int hf_tcg_block_sid_freeze_locking_sp;
+static int hf_tcg_block_sid_reserved;
 /* Fallbacks */
 static int hf_tcg_padding;
 static int hf_tcg_raw_data;
@@ -245,6 +252,8 @@ static int ett_tcg_token_stream;
 static int ett_tcg_tok_seq;
 static int ett_tcg_comid_mgmt;
 static int ett_tcg_comid_mgmt_date;
+static int ett_tcg_block_sid_clear_events;
+static int ett_tcg_block_sid_freeze_sps;
 static int ett_tcg_l0;
 static int ett_tcg_l0_feat;
 static int ett_tcg_l0_tper_flags;
@@ -265,10 +274,12 @@ static int ett_tcg_l0_drm_format;
 static expert_field ei_tcg_truncated;
 static expert_field ei_tcg_joins;
 static expert_field ei_tcg_length_overrun;
+static expert_field ei_tcg_l0_length;
 static expert_field ei_tcg_transfer_short;
 static expert_field ei_tcg_tok_reserved;
 static expert_field ei_tcg_tok_zero_length;
 static expert_field ei_tcg_tok_pair;
+static expert_field ei_tcg_tok_header;
 static expert_field ei_tcg_tok_status_type;
 static expert_field ei_tcg_tok_spans_compacket;
 static expert_field ei_tcg_txn_status_type;
@@ -278,6 +289,7 @@ static expert_field ei_tcg_sequence_gap;
 static expert_field ei_tcg_comid_mismatch;
 static expert_field ei_tcg_subpacket_kind;
 static expert_field ei_tcg_credit_length;
+static expert_field ei_tcg_pad_nonzero;
 static expert_field ei_tcg_tper_reset_recv;
 static expert_field ei_tcg_comid_mgmt_mismatch;
 
@@ -290,10 +302,20 @@ static expert_field ei_tcg_comid_mgmt_mismatch;
 /* Level 0 Discovery is requested with SECP 01h, ComID (SPSP) 0001h */
 #define TCG_COMID_LEVEL0_DISCOVERY 0x0001
 
+/* Namespace Level 0 Discovery, SECP 01h (Key Per I/O SSC 1.00 3.1.2) */
+#define TCG_COMID_NS_LEVEL0_DISCOVERY 0x0002
+
 /* TPer Reset is an IF-SEND with SECP 02h and ComID (SPSP) 0004h; the transfer
  * length is non-zero and the payload is ignored by the TPer, and there is no
  * IF-RECV response (Opal SSC 2.02 Table 14). */
 #define TCG_COMID_TPER_RESET 0x0004
+
+/* Block SID Authentication is an IF-SEND with SECP 02h and ComID (SPSP) 0005h;
+ * there is no IF-RECV response (Block SID 1.01 4.2.1). */
+#define TCG_COMID_BLOCK_SID 0x0005
+
+/* Get Nonce is an IF-RECV with SECP 02h (Key Per I/O SSC 1.00 3.2.6) */
+#define TCG_COMID_GET_NONCE 0x0006
 
 /* GET COMID is an IF-RECV with SECP 02h and ComID (SPSP) 0000h; the response
  * payload is only a 4-byte Extended ComID, not a ComID management header
@@ -421,10 +443,10 @@ static const val64_string tcg_uid_vals[] = {
     { 0x000000000000FF04, "StartTrustedSession" },
     { 0x000000000000FF05, "SyncTrustedSession" },
     { 0x000000000000FF06, "CloseSession" },
-    /* MethodID UIDs (Table 242).  06h/07h/0Ch are obsolete in Core 2.01;
-     * the Enterprise SSC still uses them for Get/Set/Authenticate. 11h,
-     * 202h and 203h are Opal's RevertSP, Revert and Activate; 803h is the
-     * Enterprise Erase. */
+    /* MethodID UIDs (Table 242).  06h/07h/0Ch are obsolete in Core 2.01, but
+     * the Enterprise SSC uses them.  11h, 202h and 203h are Opal's, 803h is
+     * Enterprise's, 801h is Single User Mode 1.00's (3.1.1.1), and 804h and
+     * 805h are Configurable Namespace Locking 1.01's (3.1.1). */
     { 0x0000000600000001, "DeleteSP" },
     { 0x0000000600000002, "CreateTable" },
     { 0x0000000600000003, "Delete" },
@@ -474,7 +496,10 @@ static const val64_string tcg_uid_vals[] = {
     { 0x000000060000060F, "Sign" },
     { 0x0000000600000610, "Verify" },
     { 0x0000000600000611, "XOR" },
+    { 0x0000000600000801, "Reactivate" },
     { 0x0000000600000803, "Erase (Enterprise)" },
+    { 0x0000000600000804, "Assign" },
+    { 0x0000000600000805, "Deassign" },
     { 0x0000000600000A01, "AddLog" },
     { 0x0000000600000A02, "CreateLog" },
     { 0x0000000600000A03, "ClearLog" },
@@ -510,7 +535,10 @@ static const val64_string tcg_uid_vals[] = {
     { 0x0000080400000000, "MBR (Shadow MBR table)" },
     { 0x0000080500000001, "K_AES_128_GlobalRange_Key" },
     { 0x0000080600000001, "K_AES_256_GlobalRange_Key" },
-    /* Template (Table 246) and SPTemplates (Table 247) rows */
+    { 0x0000110100000001, "DataRemovalMechanism" },
+    /* Template (Table 246) and SPTemplates (Table 247) rows.  SPTemplates row
+     * 2 is not listed: it is "Admin" in the Admin SP, but "Locking" in Opal's
+     * Locking SP (Opal SSC 2.30 Tables 19 and 35). */
     { 0x0000020400000001, "Base Template" },
     { 0x0000020400000002, "Admin Template" },
     { 0x0000020400000003, "Clock Template" },
@@ -518,7 +546,6 @@ static const val64_string tcg_uid_vals[] = {
     { 0x0000020400000005, "Log Template" },
     { 0x0000020400000006, "Locking Template" },
     { 0x0000000300000001, "SPTemplates Base" },
-    { 0x0000000300000002, "SPTemplates Admin" },
     { 0x0000000300000003, "SPTemplates Clock" },
     { 0x0000000300000004, "SPTemplates Crypto" },
     { 0x0000000300000005, "SPTemplates Log" },
@@ -556,7 +583,8 @@ static const val64_string tcg_uid_vals[] = {
 };
 
 /* Table UIDs TTTTTTTT_00000000 by their upper half (Core Table 240; Opal
- * DataStore).  The Table table row describing table T is 00000001_TTTTTTTT. */
+ * DataStore and DataRemovalMechanism).  The Table table row describing table T
+ * is 00000001_TTTTTTTT. */
 static const value_string tcg_table_vals[] = {
     { 0x00000001, "Table" },
     { 0x00000002, "SPInfo" },
@@ -605,8 +633,13 @@ static const value_string tcg_table_vals[] = {
     { 0x00000A01, "Log" },
     { 0x00000A02, "LogList" },
     { 0x00001001, "DataStore" },
+    { 0x00001101, "DataRemovalMechanism" },
     { 0, NULL },
 };
+
+/* The PSID authority of the Opal SSC Feature Set: PSID, inside the AdminN
+ * numbers of Opal SSC 2.30. */
+#define TCG_ROW_PSID 0x0001FF01
 
 /* Opal SSC 2.30 numbered object families (Admin SP 4.2, Locking SP 4.3):
  * the row number carries the Admin, User or Range number. */
@@ -619,6 +652,8 @@ tcg_uid_family_name(wmem_allocator_t *scope, uint64_t uid)
     case 0x00000009:
         if (row > 0x200 && row <= 0x2FF)
             return wmem_strdup_printf(scope, "Admin%u (Admin SP)", row - 0x200);
+        if (row == TCG_ROW_PSID)
+            return "PSID";
         if (row > 0x00010000 && row <= 0x0001FFFF)
             return wmem_strdup_printf(scope, "Admin%u", row - 0x00010000);
         if (row > 0x00030000 && row <= 0x0003FFFF)
@@ -627,7 +662,7 @@ tcg_uid_family_name(wmem_allocator_t *scope, uint64_t uid)
     case 0x0000000B:
         if (row > 0x200 && row <= 0x2FF)
             return wmem_strdup_printf(scope, "C_PIN_Admin%u (Admin SP)", row - 0x200);
-        if (row > 0x00010000 && row <= 0x0001FFFF)
+        if (row > 0x00010000 && row <= 0x0001FFFF && row != TCG_ROW_PSID)
             return wmem_strdup_printf(scope, "C_PIN_Admin%u", row - 0x00010000);
         if (row > 0x00030000 && row <= 0x0003FFFF)
             return wmem_strdup_printf(scope, "C_PIN_User%u", row - 0x00030000);
@@ -676,6 +711,22 @@ tcg_uid_family_name(wmem_allocator_t *scope, uint64_t uid)
     return NULL;
 }
 
+/* Name a table by the upper half of its UID; NULL if it has none.
+ * Additional DataStore Tables 1.01 (4.4.2.1) puts DataStore2 to DataStore2048
+ * at 1002h to 1800h.  Other documents assign 1101h, which keeps its name, and
+ * 1201h to 1204h (Key Per I/O SSC 1.00 Table 45) and 1701h (MEK Multiparty
+ * Authorization 1.00 Table 11), which stay unnamed. */
+static const char *
+tcg_table_name(wmem_allocator_t *scope, uint32_t table)
+{
+    const char *name = try_val_to_str(table, tcg_table_vals);
+
+    if (!name && table >= 0x1002 && table <= 0x1800 &&
+        !(table >= 0x1201 && table <= 0x1204) && table != 0x1701)
+        name = wmem_strdup_printf(scope, "DataStore%u", table - 0x1000);
+    return name;
+}
+
 /* Name a UID; NULL if it has none.  An unlisted row of a known table is
  * named after the table only where the position is defined to be a UID
  * (rows), never for a method UID or an arbitrary 8-byte value. */
@@ -689,10 +740,12 @@ tcg_uid_name(wmem_allocator_t *scope, uint64_t uid, bool rows)
         name = tcg_uid_family_name(scope, uid);
     if (name || !rows)
         return name;
-    if (table == 0x00000001 && try_val_to_str(row, tcg_table_vals))
-        return wmem_strdup_printf(scope, "%s table descriptor",
-                                  val_to_str_const(row, tcg_table_vals, ""));
-    name = try_val_to_str(table, tcg_table_vals);
+    if (table == 0x00000001) {
+        name = tcg_table_name(scope, row);
+        if (name)
+            return wmem_strdup_printf(scope, "%s table descriptor", name);
+    }
+    name = tcg_table_name(scope, table);
     if (!name || row == 0)
         return name;
     return wmem_strdup_printf(scope, "%s row 0x%08x", name, row);
@@ -998,6 +1051,13 @@ static const value_string tcg_comid_state_vals[] = {
     { 0, NULL },
 };
 
+/* OutstandingData values that are not a byte count (Core 3.2.3.2.1.4) */
+static const value_string tcg_outstanding_vals[] = {
+    { 0x00000001, "Response still being processed, no additional data ready" },
+    { 0xFFFFFFFF, "0xFFFFFFFF bytes or more" },
+    { 0, NULL },
+};
+
 /* STACK_RESET response status (Core Spec Table 36) */
 static const value_string tcg_stack_reset_result_vals[] = {
     { 0x00000000, "Success" },
@@ -1010,6 +1070,9 @@ static const value_string tcg_l0_feature_code_vals[] = {
     { TCG_L0_FEAT_TPER,         "TPer Feature" },
     { TCG_L0_FEAT_LOCKING,      "Locking Feature" },
     { TCG_L0_FEAT_GEOMETRY,     "Geometry Reporting Feature" },
+    /* Named only; its body is shown raw. Core Spec Addendum: Secure Messaging
+     * 1.00 §4.1.1 */
+    { 0x0004,                   "Secure Messaging Feature" },
     { TCG_L0_FEAT_SIIS,         "SIIS Feature" },
     { TCG_L0_FEAT_ENTERPRISE,   "Enterprise SSC Feature" },
     { TCG_L0_FEAT_OPAL_V1,      "Opal SSC 1.00 Feature" },
@@ -1070,11 +1133,9 @@ static const value_string tcg_l0_siis_id_scope_vals[] = {
     { 0, NULL },
 };
 
-/* The low nibble of a feature descriptor's version byte is Reserved except
- * from Version 2 of Opal SSC V2, where it is the SSC Minor Version Number
- * (Opal SSC 2.30 Tables 6/7; Reserved in Version 1, Opal SSC 2.00/2.01 Table
- * 7), and of Additional DataStore Tables and Configurable Namespace Locking,
- * where it is the Feature Set Minor Version Number (below). */
+/* The low nibble of a feature descriptor's version byte is Reserved, except
+ * for a Minor Version Number in Opal SSC V2 from Version 2 (Opal SSC 2.30
+ * Tables 6/7) and in the two feature sets below. */
 static const range_string tcg_l0_opal2_minor_rvals[] = {
     { 0x0, 0x0, "Opal SSC 2.00" },
     { 0x1, 0x1, "Opal SSC 2.01" },
@@ -1130,7 +1191,7 @@ static const true_false_string tfs_tcg_l0_drm_fmt = {
 };
 
 /* Blame the transfer only when no enclosing structure is complete.
- * Base 2.3 Fig 395 (Receive AL), Fig 399 (Send TL). */
+ * Base 2.4 Fig 458 (Receive AL), Fig 462 (Send TL). */
 static void
 tcg_report_length_overrun(packet_info *pinfo, proto_item *len_item,
                           proto_item *struct_item, uint64_t declared_end,
@@ -1190,10 +1251,14 @@ enum {
  * are processed in order (3.3.10), so calls wait in a per-session FIFO. */
 typedef struct tcg_pair {
     uint64_t invoking, method;
+    uint64_t host_status;   /* first value of the host's status list */
     uint32_t request_frame, response_frame;
-    uint16_t request_ordinal;   /* among the Sends that end in request_frame */
-    bool cancelled;         /* its IF-SEND failed: no response will come */
+    bool cancelled;         /* no response will come: its IF-SEND failed or
+                             * a host Reserved token aborted it */
+    bool named;             /* invoking and method are known */
+    bool bad_header;        /* a token of the method header was malformed */
     struct tcg_pair *next;
+    struct tcg_pair *next_sent;     /* in tcg_send_undo.sent */
 } tcg_pair;
 
 typedef struct {
@@ -1201,6 +1266,7 @@ typedef struct {
     uint32_t hsn, tsn;
     unsigned args, param_depth, option_stage;
     uint64_t option;
+    unsigned value_len;     /* so far, of a value whose atoms continue, else 0 */
     bool valid, params, keys, success;
     tcg_properties properties[2];
     unsigned property_state, property_side, property;
@@ -1215,6 +1281,8 @@ typedef struct {
     const tcg_param_def *list_param;
     unsigned list_depth;
     bool results;           /* naming a response's result list */
+    tcg_pair *pair;         /* the host's call in progress, or the call that
+                             * the TPer's response in progress answers */
 } tcg_method;
 
 typedef struct {
@@ -1245,6 +1313,14 @@ typedef struct {
     unsigned last_layer[2];
     bool sequence_seen[2];
     const char *aborted;
+    /* A host Reserved token aborted the session (Core 3.2.2.4.1): only the
+     * calls made before it are still answered. */
+    bool calls_closed;
+    /* Changes whenever a response takes a call or pairing restarts. */
+    unsigned pairing_gen;
+    /* The frame of an unsound Packet whose response took no call, until a
+     * later response takes one; else 0. */
+    uint32_t unsound_frame;
     tcg_pair *pending, *pending_tail;   /* calls awaiting a response */
     /* The undo record of the IF-SEND that last changed this session, so a
      * Send with many Packets finds it without searching. */
@@ -1253,21 +1329,28 @@ typedef struct {
     uint16_t undo_ordinal;
 } tcg_session;
 
-/* What an IF-SEND changed in one session, undone if the command fails.
- * Core 3.3.10.2.1 item 3 describes the ComID after an IF-SEND that completed
- * without error; that the TPer did not act on one completed with an error is
- * inferred from it. */
+/* What an IF-SEND, or an IF-RECV whose data came before its completion,
+ * changed in one session, undone if the command fails.  That a TPer does not
+ * act on a failed IF-SEND is inferred from Core 3.3.10.2.1 item 3; a failed
+ * IF-RECV returns no data (SIIS 1.20 Table 25). */
 typedef struct tcg_send_undo {
     struct tcg_send_undo *next;
     tcg_session *session;
-    tcg_stream stream;          /* streams[1] before the IF-SEND */
-    uint32_t last_sequence;     /* last_sequence[1] before the IF-SEND */
-    uint32_t sequence;          /* last_sequence[1] as the IF-SEND left it */
+    bool send;                  /* an IF-SEND, else an IF-RECV */
+    tcg_stream stream;          /* streams[send] before the command */
+    uint32_t last_sequence;     /* last_sequence[send] before the command */
+    uint32_t sequence;          /* last_sequence[send] as the command left it */
     bool sequence_seen, stream_set, sequence_set, start_set;
+    bool closed_set;            /* it closed the session to new calls */
     bool trusted_set;           /* a StartTrustedSession set trusted_pending */
     bool trusted_pending, host_keys;    /* their values before it */
     uint32_t trusted_frame;     /* and trusted_frame/ordinal before it */
     uint16_t trusted_ordinal;
+    tcg_pair *sent;             /* IF-SEND: the calls it queued */
+    /* IF-RECV: the calls its responses took, in order and linked by next
+     * (a taken call is off the queue), and pairing_gen after the last. */
+    tcg_pair *answered, *answered_tail;
+    unsigned pairing_gen;
 } tcg_send_undo;
 
 typedef struct {
@@ -1275,6 +1358,7 @@ typedef struct {
     uint32_t expected;
     const char *aborted;
     bool secure, duplicate, gap, wrapped, numbered, synchronous;
+    bool calls_closed;      /* an IF-SEND to a session a Reserved token aborted */
     wmem_array_t *pairs;    /* tcg_pair * per call or response, in order */
 } tcg_snapshot;
 
@@ -1294,9 +1378,9 @@ static wmem_map_t *tcg_scope_gens;
 /* Per transport scope: the last Level 0 TPer Feature had Async Supported
  * cleared (Core 3.3.6.4.2), so no ComID of that TPer runs asynchronously. */
 static wmem_map_t *tcg_sync_only;
-/* IF-SEND (frame << 16 | ordinal) -> its tcg_send_undo list.  An entry goes
- * only when its Send fails, so one per Send that tracks state stays until the
- * file closes. */
+/* IF-SEND or IF-RECV (frame << 16 | ordinal of its data) -> its tcg_send_undo
+ * list.  An entry goes only when its command fails, so one per command that
+ * tracks state and may fail stays until the file closes. */
 static wmem_map_t *tcg_send_undos;
 
 static uint64_t
@@ -1305,7 +1389,7 @@ tcg_send_key(uint32_t frame, uint16_t ordinal)
     return ((uint64_t)frame << 16) | ordinal;
 }
 
-/* The IF-SEND's undo record for 'session', created before the Send changes
+/* The command's undo record for 'session', created before its data changes
  * that session. */
 static tcg_send_undo *
 tcg_send_undo_entry(packet_info *pinfo, const struct nvme_security_info *sec,
@@ -1328,9 +1412,10 @@ tcg_send_undo_entry(packet_info *pinfo, const struct nvme_security_info *sec,
     undo = wmem_new0(wmem_file_scope(), tcg_send_undo);
     undo->next = head;
     undo->session = session;
-    undo->stream = session->streams[1];
-    undo->last_sequence = session->last_sequence[1];
-    undo->sequence_seen = session->sequence_seen[1];
+    undo->send = sec->send;
+    undo->stream = session->streams[sec->send];
+    undo->last_sequence = session->last_sequence[sec->send];
+    undo->sequence_seen = session->sequence_seen[sec->send];
     wmem_map_insert(tcg_send_undos,
                     wmem_memdup(wmem_file_scope(), &key, sizeof(key)), undo);
     session->undo = undo;
@@ -1408,8 +1493,8 @@ tcg_peek_session(const struct nvme_security_info *sec, uint32_t comid,
 }
 
 /* A regular session ends after a sequence wrap (Core 3.2.3.3.1.2), a
- * malformed status list or a synchronous atom that cannot fit its
- * ComPacket; its later Packets are not decoded. */
+ * malformed status list from the host or a synchronous atom that cannot fit
+ * its ComPacket; its later Packets are not decoded. */
 static void
 tcg_abort_session(tcg_session *session, const char *reason)
 {
@@ -1510,13 +1595,24 @@ tcg_observe_method(packet_info *pinfo, const struct nvme_security_info *sec,
     }
 }
 
+/* One token as the method and parameter trackers see it. */
+typedef struct {
+    tvbuff_t *tvb;
+    int offset, len;            /* the whole token */
+    int data_offset;
+    unsigned data_len;          /* 0 for a control token */
+    uint8_t control;            /* F0h-FFh, or 0 for an atom */
+    bool bytes, sign;           /* an atom's B and S bits */
+    uint64_t value;             /* of an integer of at most 64 bits, else 0 */
+} tcg_token;
+
 /* Core 5.2.2: accept only the complete Properties/HostProperties list grammar.
  * The small iterative recognizer shares the stream's atom continuation. */
 static void
-tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
-                   unsigned len, uint64_t value, tvbuff_t *tvb, int offset)
+tcg_property_token(tcg_method *m, const tcg_token *tok)
 {
-    bool integer = token < 0xf0 && !bytes && !sign && len > 0 && len <= 8;
+    uint8_t token = tok->control;
+    bool integer = token == 0 && !tok->bytes && !tok->sign && tok->data_len <= 8;
     switch (m->property_state) {
     case TCG_PROP_TPER_LIST:
     case TCG_PROP_HOST_LIST:
@@ -1533,7 +1629,7 @@ tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
         m->property_state = TCG_PROP_HOST_NAME;
         return;
     case TCG_PROP_HOST_NAME:
-        if (!integer || value != 0)
+        if (!integer || tok->value != 0)
             break;
         m->property_state = TCG_PROP_HOST_LIST;
         return;
@@ -1547,24 +1643,24 @@ tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
         m->property_state = TCG_PROP_NAME;
         return;
     case TCG_PROP_NAME:
-        if (token >= 0xf0 || (bytes && sign))
+        if (token != 0 || (tok->bytes && tok->sign))
             break;
         m->property = 0;
-        if (bytes && len == 15 &&
-            tvb_memeql(tvb, offset, (const uint8_t *)"SequenceNumbers", 15) == 0)
+        if (tok->bytes && tok->data_len == 15 &&
+            tvb_memeql(tok->tvb, tok->data_offset, (const uint8_t *)"SequenceNumbers", 15) == 0)
             m->property = TCG_PROP_SEQUENCE;
-        else if (bytes && len == 12 &&
-                 tvb_memeql(tvb, offset, (const uint8_t *)"Asynchronous", 12) == 0)
+        else if (tok->bytes && tok->data_len == 12 &&
+                 tvb_memeql(tok->tvb, tok->data_offset, (const uint8_t *)"Asynchronous", 12) == 0)
             m->property = TCG_PROP_ASYNC;
         m->property_state = TCG_PROP_VALUE;
         return;
     case TCG_PROP_VALUE:
         if (m->property) {
-            if (!integer || value > 1 ||
+            if (!integer || tok->value > 1 ||
                 (m->properties[m->property_side].known & m->property))
                 break;
             m->properties[m->property_side].known |= m->property;
-            if (value)
+            if (tok->value)
                 m->properties[m->property_side].value |= m->property;
             m->property_state = TCG_PROP_END_NAME;
             return;
@@ -1575,7 +1671,7 @@ tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
          * depth and continued-byte latch, including across Subpackets. */
         /* FALLTHROUGH */
     case TCG_PROP_SKIP_VALUE:
-        if (m->property_continued && (token >= 0xf0 || !bytes))
+        if (m->property_continued && (token != 0 || !tok->bytes))
             break;
         if (token == TCG_TOK_START_LIST || token == TCG_TOK_START_NAME)
             m->property_depth++;
@@ -1583,9 +1679,9 @@ tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
             if (!m->property_depth)
                 break;
             m->property_depth--;
-        } else if (token >= 0xf0)
+        } else if (token != 0)
             break;
-        m->property_continued = bytes && sign;
+        m->property_continued = tok->bytes && tok->sign;
         if (!m->property_depth && !m->property_continued)
             m->property_state = TCG_PROP_END_NAME;
         return;
@@ -1605,36 +1701,48 @@ tcg_property_token(tcg_method *m, uint8_t token, bool bytes, bool sign,
 }
 
 static void
-tcg_method_atom(tcg_stream *stream, bool bytes, bool sign, unsigned len,
-                uint64_t value, tvbuff_t *tvb, int offset)
+tcg_method_atom(tcg_stream *stream, const tcg_token *tok)
 {
     tcg_method *m = &stream->method;
+    bool uinteger = !tok->bytes && !tok->sign;
+    unsigned len = tok->data_len;
     if (!m->valid || !m->params)
         return;
     if (m->method == 0xff01) {
-        tcg_property_token(m, 0, bytes, sign, len, value, tvb, offset);
+        tcg_property_token(m, tok);
         return;
     }
+    /* Continued bytes atoms are one value (Core 3.2.2.3.1), which counts at
+     * its last atom.  An integer wider than 64 bits is no valid value. */
+    bool more = tok->bytes && tok->sign;
+    if (!tok->bytes && (m->value_len || len > 8)) {
+        m->valid = false;
+        return;
+    }
+    len += m->value_len;
+    m->value_len = more ? len : 0;
     if (stream->depth == m->param_depth) {
-        if (m->args == 0 && !bytes && !sign && len <= 4)
-            m->hsn = (uint32_t)value;
-        else if (m->args == 1 && m->method != 0xff02 &&
-                 !bytes && !sign && len <= 4)
-            m->tsn = (uint32_t)value;
+        if (m->args == 0 && uinteger && tok->value <= UINT32_MAX)
+            m->hsn = (uint32_t)tok->value;
+        else if (m->args == 1 && m->method != 0xff02 && uinteger &&
+                 tok->value <= UINT32_MAX)
+            m->tsn = (uint32_t)tok->value;
         else if (!(m->method == 0xff02 &&
-                   ((m->args == 1 && bytes && !sign && len == 8) ||
-                    (m->args == 2 && !bytes && !sign && value <= 1))))
+                   ((m->args == 1 && tok->bytes && (more || len == 8)) ||
+                    (m->args == 2 && uinteger && tok->value <= 1))))
             m->valid = false;
-        m->args++;
+        if (!more)
+            m->args++;
     } else if (stream->depth == m->param_depth + 1 &&
                stream->delimiters && stream->delimiters->type == TCG_TOK_START_NAME) {
-        if (m->option_stage == 0 && !bytes && !sign) {
-            m->option = value;
+        if (m->option_stage == 0 && uinteger) {
+            m->option = tok->value;
             m->option_stage = 1;
         } else if (m->option_stage == 1) {
-            if ((m->option == 1 || m->option == 2) && bytes && !sign && len > 0)
+            if ((m->option == 1 || m->option == 2) && tok->bytes && len > 0)
                 m->keys = true;
-            m->option_stage = 2;
+            if (!more)
+                m->option_stage = 2;
         } else {
             m->valid = false;
         }
@@ -1677,11 +1785,17 @@ typedef struct {
     uint32_t xfer_len;
     int sync_cp_end;            /* end of a complete synchronous ComPacket, or 0 */
     bool observe;               /* this Data subpacket may update session state */
+    tvbuff_t *tvb;              /* the transfer */
+    int data_end;               /* end of this Data subpacket's data in tvb */
+    bool complete;              /* the data is all there */
     bool control_session;
     bool control_invalid;       /* out: the control session is invalid */
     bool status_violation;      /* out: a status list was malformed */
     bool atom_violation;        /* out: a synchronous atom cannot complete */
     tcg_session *session;       /* NULL unless session state may change */
+    tcg_session *unsound_session;   /* an unsound, unnumbered Packet's, or NULL */
+    tcg_send_undo *undo;        /* the command's undo record, or NULL */
+    bool host_abort;            /* a Reserved token here aborts the session */
     tcg_snapshot *snapshot;
     bool record_pairs;          /* first dissection of this Packet */
     unsigned pair_index;        /* replay position in snapshot->pairs */
@@ -1690,8 +1804,7 @@ typedef struct {
 /* Pair a call with its response.  The first dissection decides and keeps
  * the result in the Packet's snapshot; later ones replay it in order. */
 static tcg_pair *
-tcg_pair_event(tcg_ts_ctx *ctx, packet_info *pinfo, uint64_t invoking,
-               uint64_t method, bool call)
+tcg_pair_event(tcg_ts_ctx *ctx, packet_info *pinfo, bool call)
 {
     tcg_pair *pair = NULL;
     tcg_session *session = ctx->session;
@@ -1706,28 +1819,55 @@ tcg_pair_event(tcg_ts_ctx *ctx, packet_info *pinfo, uint64_t invoking,
     }
     if (call) {
         pair = wmem_new0(wmem_file_scope(), tcg_pair);
-        pair->invoking = invoking;
-        pair->method = method;
         pair->request_frame = pinfo->num;
-        pair->request_ordinal = ctx->sec->request_ordinal;
-        if (session) {
+        /* No call after a host Reserved token is answered. */
+        if (session && !session->calls_closed) {
             if (session->pending_tail)
                 session->pending_tail->next = pair;
             else
                 session->pending = pair;
             session->pending_tail = pair;
+            /* Kept in case the IF-SEND fails. */
+            if (ctx->undo) {
+                pair->next_sent = ctx->undo->sent;
+                ctx->undo->sent = pair;
+            }
         }
     } else if (session) {
         while (session->pending && session->pending->cancelled)
             session->pending = session->pending->next;
+        /* The host sends its next call only when it has the entire response
+         * (Core 3.3.10.2.1 item 3), so a call made after an unsound response
+         * shows that it had answered the older ones.  Decided here, as that
+         * call's IF-SEND may have failed since it was queued. */
+        for (pair = session->unsound_frame ? session->pending : NULL; pair;
+             pair = pair->next) {
+            if (!pair->cancelled && pair->request_frame > session->unsound_frame) {
+                session->pending = pair;
+                break;
+            }
+        }
+        session->unsound_frame = 0;
         pair = session->pending;
         if (pair) {
             session->pending = pair->next;
             pair->next = NULL;
             pair->response_frame = pinfo->num;
+            session->pairing_gen++;
+            /* Kept in case the IF-RECV fails (tcg_storage_security_send_failed). */
+            if (ctx->undo) {
+                if (ctx->undo->answered_tail)
+                    ctx->undo->answered_tail->next = pair;
+                else
+                    ctx->undo->answered = pair;
+                ctx->undo->answered_tail = pair;
+                ctx->undo->pairing_gen = session->pairing_gen;
+            }
         }
         if (!session->pending)
             session->pending_tail = NULL;
+    } else if (ctx->unsound_session) {
+        ctx->unsound_session->unsound_frame = pinfo->num;
     }
     if (!ctx->snapshot->pairs)
         ctx->snapshot->pairs = wmem_array_new(wmem_file_scope(), sizeof(tcg_pair *));
@@ -1735,21 +1875,64 @@ tcg_pair_event(tcg_ts_ctx *ctx, packet_info *pinfo, uint64_t invoking,
     return pair;
 }
 
+/* Core 3.2.2.4.1(6): a TCG Reserved token is invalid.  No later method in a
+ * control Packet may become state evidence, even across Subpackets.  From the
+ * host it aborts a regular session: the method it interrupts (3.3.7.1.5) and
+ * every later call go unanswered. */
+static void
+tcg_reserved_token(tcg_stream *stream, tcg_ts_ctx *ctx)
+{
+    stream->method.valid = false;
+    ctx->control_invalid |= ctx->control_session;
+    if (!ctx->host_abort)
+        return;
+    ctx->session->calls_closed = true;
+    if (stream->method.pair)
+        stream->method.pair->cancelled = true;
+}
+
+/* Whether the token at 'offset' can be a UID or a part of one: a byte
+ * sequence of 8 bytes, or one in continued atoms (Core 3.2.2.3). */
+static bool
+tcg_uid_atom(tvbuff_t *tvb, int offset, uint8_t b)
+{
+    return b == 0xa8 || (b == 0xd0 && tvb_get_uint8(tvb, offset + 1) == 8) ||
+           (b == 0xe2 && tvb_get_ntoh24(tvb, offset + 1) == 8) ||
+           (b & 0xf0) == 0xb0 || (b & 0xf8) == 0xd8 || b == 0xe3;
+}
+
+/* An unexpected token between Call and the Start List of its parameters makes
+ * the method fail, but it is still answered, in its place (Core 3.2.2.4.2 item
+ * 3; 3.2.4.2 for a byte sequence that is not a UID).  A UID may come as
+ * continued atoms (3.2.2.3). */
+static void
+tcg_bad_header_token(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset,
+                     tcg_stream *stream, tcg_ts_ctx *ctx)
+{
+    stream->method.valid = false;
+    proto_tree_add_expert(tree, pinfo, &ei_tcg_tok_header, tvb, offset, 1);
+    if (stream->method.pair && ctx->session)
+        stream->method.pair->bad_header = true;
+}
+
+/* Set aside or report the 'len' bytes at 'offset' if they and the fragments
+ * before them do not make a whole atom of 'need' bytes. */
 static bool
 tcg_incomplete_atom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-                    int offset, unsigned len, unsigned have, unsigned need,
-                    tvbuff_t *xfer_tvb, int xfer_end, tcg_stream *stream,
-                    bool complete, tcg_ts_ctx *ctx)
+                    int offset, unsigned len, unsigned need,
+                    tcg_stream *stream, tcg_ts_ctx *ctx)
 {
+    unsigned have = stream->fragment_len + len;
+
     if (have >= need)
         return false;
 
-    if (!complete) {
+    if (!ctx->complete) {
         proto_item *item = proto_tree_add_item(tree, hf_tcg_raw_data, tvb, offset,
                                                len, ENC_NA);
-        tcg_report_truncated(xfer_tvb, pinfo, item, xfer_end, ctx->xfer_len);
+        tcg_report_truncated(ctx->tvb, pinfo, item, ctx->data_end, ctx->xfer_len);
     } else if (ctx->sync_cp_end &&
-               need > (uint64_t)have + (unsigned)(ctx->sync_cp_end - xfer_end)) {
+               need > (uint64_t)have + (unsigned)(ctx->sync_cp_end - ctx->data_end)) {
         proto_item *item = proto_tree_add_item(tree, hf_tcg_raw_data, tvb, offset,
                                                len, ENC_NA);
         expert_add_info(pinfo, item, &ei_tcg_tok_spans_compacket);
@@ -1766,14 +1949,31 @@ tcg_incomplete_atom(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 
 static void
 tcg_add_method_status(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
-                      const struct nvme_security_info *sec, tcg_stream *stream,
+                      const tcg_ts_ctx *ctx, tcg_stream *stream,
                       int offset, int len, uint64_t value)
 {
-    proto_tree_add_uint64(tree, sec->send ? hf_tcg_tok_host_status : hf_tcg_tok_status,
-                          tvb, offset, len, value);
-    col_append_fstr(pinfo->cinfo, COL_INFO, ", %s: %s",
-                    sec->send ? "Expected Status" : "Status",
-                    val64_to_str_const(value, tcg_method_status_vals, "Unknown"));
+    bool send = ctx->sec->send;
+    int hf_status = send ? hf_tcg_tok_host_status : hf_tcg_tok_status;
+    tcg_pair *pair = stream->method.pair;
+
+    /* An untrusted Packet must not change a queued call. */
+    if (send && pair && ctx->session)
+        pair->host_status = value;
+    /* Core 3.2.4.2: a host's first value other than 0 asks the TPer to abort
+     * the method, and the TPer returns the same value.  Neither is a method
+     * status (5.1.5). */
+    if (value != 0 && (send || (pair && pair->host_status == value))) {
+        const char *meaning = send ? "Abort request" : "Aborted by host";
+
+        proto_tree_add_uint64_format_value(tree, hf_status, tvb, offset, len, value,
+                                           "%s (0x%016" PRIx64 ")", meaning, value);
+        col_append_fstr(pinfo->cinfo, COL_INFO, ", %s (0x%" PRIx64 ")", meaning, value);
+    } else {
+        proto_tree_add_uint64(tree, hf_status, tvb, offset, len, value);
+        col_append_fstr(pinfo->cinfo, COL_INFO, ", %s: %s",
+                        send ? "Expected Status" : "Status",
+                        val64_to_str_const(value, tcg_method_status_vals, "Unknown"));
+    }
     stream->method.success = value == 0;
 }
 
@@ -1793,20 +1993,19 @@ tcg_find_param(const tcg_param_def *defs, uint64_t number)
  * hold the same bytes are never named. */
 static void
 tcg_param_label(packet_info *pinfo, proto_tree *tree, proto_item *item,
-                tvbuff_t *tvb, int offset, int len, const char *label,
-                uint8_t kind, bool bytes, bool sign, unsigned data_len,
-                int data_offset)
+                const tcg_token *tok, const char *label, uint8_t kind)
 {
-    proto_item *pi = proto_tree_add_string(tree, hf_tcg_param, tvb, offset, len, label);
+    proto_item *pi = proto_tree_add_string(tree, hf_tcg_param, tok->tvb,
+                                           tok->offset, tok->len, label);
     const char *uid_name = NULL;
 
     proto_item_set_generated(pi);
-    if (kind == TCG_PARAM_UID && bytes && !sign && data_len == 8) {
-        uint64_t uid = tvb_get_ntoh64(tvb, data_offset);
+    if (kind == TCG_PARAM_UID && tok->bytes && !tok->sign && tok->data_len == 8) {
+        uint64_t uid = tvb_get_ntoh64(tok->tvb, tok->data_offset);
 
         uid_name = tcg_uid_name(pinfo->pool, uid, true);
-        pi = proto_tree_add_uint64_format_value(tree, hf_tcg_param_uid, tvb,
-                data_offset, 8, uid, "%s (0x%016" PRIx64 ")",
+        pi = proto_tree_add_uint64_format_value(tree, hf_tcg_param_uid, tok->tvb,
+                tok->data_offset, 8, uid, "%s (0x%016" PRIx64 ")",
                 uid_name ? uid_name : "Unknown", uid);
         proto_item_set_generated(pi);
     }
@@ -1819,20 +2018,18 @@ tcg_param_label(packet_info *pinfo, proto_tree *tree, proto_item *item,
 }
 
 /* Name method parameters (Core 3.2.4.1).  Called for each complete atom
- * (token 0) and each List/Name delimiter, before the depth changes.  Only
- * positions the signature defines are named; anything else gets the
- * mechanical "Required/Optional parameter N", and malformed or unknown
- * content inside one parameter never shifts the meaning of later ones. */
+ * and each List/Name delimiter, before the depth changes.  A position that
+ * the signature does not define gets "Required/Optional parameter N". */
 static void
 tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
-                proto_item *item, tvbuff_t *tvb, int offset, int len,
-                uint8_t token, bool bytes, bool sign, unsigned data_len,
-                uint64_t value, int data_offset)
+                proto_item *item, const tcg_token *tok)
 {
     tcg_method *m = &stream->method;
     unsigned    d = stream->depth;
+    uint8_t     token = tok->control;
     bool        value_token = token == 0 || token == TCG_TOK_START_LIST;
-    bool        uinteger = token == 0 && !bytes && !sign && data_len <= 8;
+    bool        uinteger = token == 0 && !tok->bytes && !tok->sign && tok->data_len <= 8;
+    bool        more = tok->bytes && tok->sign;     /* continued */
     const tcg_param_def *def = NULL;
     const char *label;
 
@@ -1848,7 +2045,7 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
         if (!value_token)
             return;
         if (m->value_continued) {
-            m->value_continued = token == 0 && bytes && sign;
+            m->value_continued = more;
             return;
         }
         if (m->sig)
@@ -1875,7 +2072,7 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
                 return;
             }
             m->name_known = uinteger;
-            m->name = value;
+            m->name = tok->value;
             m->name_stage = TCG_NAME_VALUE;
             if (item)
                 proto_item_append_text(item, " [Parameter name]");
@@ -1884,7 +2081,7 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
         if (m->name_stage != TCG_NAME_VALUE || !value_token)
             return;
         if (m->value_continued) {
-            m->value_continued = token == 0 && bytes && sign;
+            m->value_continued = more;
             if (!m->value_continued)
                 m->name_stage = TCG_NAME_DONE;
             return;
@@ -1908,9 +2105,9 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
                 m->cb_known = false;
             }
         } else if (token == 0) {
-            tcg_param_label(pinfo, tree, item, tvb, offset, len,
+            tcg_param_label(pinfo, tree, item, tok,
                             wmem_strdup_printf(pinfo->pool, "%s entry", m->list_param->name),
-                            TCG_PARAM_UID, bytes, sign, data_len, data_offset);
+                            TCG_PARAM_UID);
         }
         return;
     } else if (m->list_param && d == m->list_depth + 1 && m->cb_stage != TCG_NAME_NONE) {
@@ -1918,14 +2115,13 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
             m->cb_stage = TCG_NAME_NONE;
         } else if (m->cb_stage == TCG_NAME_KEY) {
             m->cb_known = uinteger;
-            m->cb_name = value;
+            m->cb_name = tok->value;
             m->cb_stage = token == 0 ? TCG_NAME_VALUE : TCG_NAME_DONE;
         } else if (m->cb_stage == TCG_NAME_VALUE && value_token) {
             def = m->cb_known ? tcg_find_param(tcg_cellblock_names, m->cb_name) : NULL;
-            tcg_param_label(pinfo, tree, item, tvb, offset, len,
+            tcg_param_label(pinfo, tree, item, tok,
                             def ? def->name : "Cellblock component (unrecognized name)",
-                            def ? def->kind : TCG_PARAM_PLAIN,
-                            bytes, sign, data_len, data_offset);
+                            def ? def->kind : TCG_PARAM_PLAIN);
             m->cb_stage = TCG_NAME_DONE;
         }
         return;
@@ -1933,13 +2129,12 @@ tcg_param_token(tcg_stream *stream, packet_info *pinfo, proto_tree *tree,
         return;
     }
 
-    if (token == 0 && bytes && sign) {
+    if (more) {
         m->value_continued = true;
         if (m->name_stage == TCG_NAME_DONE)
             m->name_stage = TCG_NAME_VALUE;
     }
-    tcg_param_label(pinfo, tree, item, tvb, offset, len, label,
-                    def ? def->kind : TCG_PARAM_PLAIN, bytes, sign, data_len, data_offset);
+    tcg_param_label(pinfo, tree, item, tok, label, def ? def->kind : TCG_PARAM_PLAIN);
     if (token == TCG_TOK_START_LIST && def &&
         (def->kind == TCG_PARAM_CELLBLOCK || def->kind == TCG_PARAM_UID_LIST)) {
         m->list_param = def;
@@ -1954,28 +2149,34 @@ static void
 tcg_add_response_to(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                     tcg_stream *stream, tcg_ts_ctx *ctx, int offset)
 {
-    tcg_pair *pair = tcg_pair_event(ctx, pinfo, 0, 0, false);
-    const char *invoking, *method;
+    tcg_pair *pair = tcg_pair_event(ctx, pinfo, false);
+    const char *invoking, *method, *call, *suffix = "";
     proto_item *pi;
 
+    stream->method.pair = pair;
     if (!pair)
         return;
-    invoking = tcg_uid_name(pinfo->pool, pair->invoking, true);
-    method = tcg_uid_name(pinfo->pool, pair->method, false);
-    if (!invoking)
-        invoking = wmem_strdup_printf(pinfo->pool, "0x%016" PRIx64, pair->invoking);
-    if (!method)
-        method = wmem_strdup_printf(pinfo->pool, "0x%016" PRIx64, pair->method);
+    if (pair->named && !pair->bad_header) {
+        invoking = tcg_uid_name(pinfo->pool, pair->invoking, true);
+        method = tcg_uid_name(pinfo->pool, pair->method, false);
+        if (!invoking)
+            invoking = wmem_strdup_printf(pinfo->pool, "0x%016" PRIx64, pair->invoking);
+        if (!method)
+            method = wmem_strdup_printf(pinfo->pool, "0x%016" PRIx64, pair->method);
+        call = wmem_strdup_printf(pinfo->pool, "%s.%s", invoking, method);
+        suffix = "()";
+    } else {
+        call = pair->bad_header ? "(malformed method header)" : "(method header not decoded)";
+    }
     pi = proto_tree_add_string_format_value(tree, hf_tcg_response_to, tvb, offset, 1,
-            wmem_strdup_printf(pinfo->pool, "%s.%s", invoking, method),
-            "%s.%s()", invoking, method);
+                                            call, "%s%s", call, suffix);
     proto_item_set_generated(pi);
     pi = proto_tree_add_uint(tree, hf_tcg_request_in, tvb, 0, 0, pair->request_frame);
     proto_item_set_generated(pi);
-    col_append_fstr(pinfo->cinfo, COL_INFO, ", Response to %s.%s()", invoking, method);
+    col_append_fstr(pinfo->cinfo, COL_INFO, ", Response to %s%s", call, suffix);
     stream->method.results = true;
     stream->method.param_depth = stream->depth;
-    stream->method.sig = tcg_find_result_signature(pair->method);
+    stream->method.sig = *suffix ? tcg_find_result_signature(pair->method) : NULL;
     stream->method.req_index = 0;
 }
 
@@ -2002,513 +2203,583 @@ tcg_add_txn_status(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     return item;
 }
 
+/* What the next token of a method call must be (tcg_stream.call_state). */
+enum { TCG_CALL_NONE = 0, TCG_CALL_INVOKING, TCG_CALL_METHOD, TCG_CALL_ARGS };
+
+/* The walk of one Data subpacket's tokens. */
+typedef struct {
+    tvbuff_t *tvb;
+    packet_info *pinfo;
+    tcg_stream *stream;
+    tcg_ts_ctx *ctx;
+    int offset, end;
+    proto_item *item;           /* the token stream */
+    const char *invoking_name;
+    /* The open List/Name delimiters.  Past TCG_TOK_MAX_NEST the stack stops
+     * moving and 'overflow' counts the excess levels. */
+    proto_tree *trees[TCG_TOK_MAX_NEST];
+    proto_item *items[TCG_TOK_MAX_NEST];
+    int starts[TCG_TOK_MAX_NEST];
+    int depth, overflow;
+    /* What the token before the current one announced. */
+    int pending_call;
+    bool was_eod;               /* it was End of Data */
+    bool status_atom;           /* the current token is the method status */
+    bool name_key;              /* it was Start Name */
+    uint8_t txn;                /* it was this Start/End Transaction, or 0 */
+} tcg_walk;
+
+/* A token that a status list cannot have, or a list that is too short. */
+static void
+tcg_bad_status_list(tcg_walk *w, proto_item *item)
+{
+    if (w->stream->status_valid)
+        expert_add_info(w->pinfo, item, &ei_tcg_tok_status_type);
+    w->stream->status_valid = false;
+    w->stream->method.valid = false;
+    w->ctx->control_invalid |= w->ctx->control_session;
+    w->ctx->status_violation = true;
+}
+
+/* Forget every open List and Name after one that does not match. */
+static void
+tcg_reset_nesting(tcg_walk *w, proto_item *item)
+{
+    expert_add_info(w->pinfo, item, &ei_tcg_tok_pair);
+    w->stream->method.valid = false;
+    w->stream->delimiters = NULL;
+    w->stream->depth = 0;
+    w->stream->status_depth = 0;
+    w->depth = w->overflow = 0;
+}
+
+/* Leave the bytes after the current one-byte token undecoded. */
+static void
+tcg_skip_rest(tcg_walk *w, proto_tree *tree)
+{
+    if (w->end > w->offset + 1)
+        proto_tree_add_item(tree, hf_tcg_raw_data, w->tvb, w->offset + 1,
+                            w->end - w->offset - 1, ENC_NA);
+    w->offset = w->end - 1;
+}
+
+/* Take what the previous token announced, and check that the token 'b' may
+ * stand where it does in a method header or a status list. */
+static void
+tcg_begin_token(tcg_walk *w, proto_tree *tree, uint8_t b)
+{
+    tcg_stream *stream = w->stream;
+    bool reserved = (b >= 0xe4 && b <= 0xef) || (b >= 0xf4 && b <= 0xf7) ||
+                    b == 0xfd || b == 0xfe;
+
+    w->pending_call = stream->call_state;
+    if (w->pending_call == TCG_CALL_ARGS ? b != TCG_TOK_START_LIST && !reserved :
+        w->pending_call != TCG_CALL_NONE && !reserved && !tcg_uid_atom(w->tvb, w->offset, b))
+        tcg_bad_header_token(w->tvb, w->pinfo, tree, w->offset, stream, w->ctx);
+    w->was_eod = stream->eod;
+    w->name_key = stream->name_key;
+    w->txn = stream->txn_token;
+    w->status_atom = stream->awaiting_status && stream->depth == stream->status_depth;
+    stream->call_state = TCG_CALL_NONE;
+    stream->eod = false;
+    stream->name_key = b == TCG_TOK_START_NAME;
+    stream->txn_token = 0;
+    stream->awaiting_status = false;
+
+    if (stream->status_depth &&
+        !(b == TCG_TOK_END_LIST && stream->depth == stream->status_depth)) {
+        bool invalid = stream->depth != stream->status_depth ||
+            b >= 0xe4 || (b < 0x80 && (b & 0x40)) ||
+            (b >= 0x80 && b < 0xc0 && (b & 0x30)) ||
+            (b >= 0xc0 && b < 0xe0 && (b & 0x18)) ||
+            (b >= 0xe0 && (b & 3));
+        if (invalid)
+            tcg_bad_status_list(w, proto_tree_add_item(tree, hf_tcg_raw_data,
+                                                       w->tvb, w->offset, 1, ENC_NA));
+        else
+            stream->status_count++;
+    }
+}
+
+/* Start List or Start Name. */
+static void
+tcg_open_token(tcg_walk *w, proto_tree *tree, proto_item *item, uint8_t b)
+{
+    tcg_stream *stream = w->stream;
+    tcg_ts_ctx *ctx = w->ctx;
+    tcg_delimiter *delimiter = wmem_new(w->pinfo->fd->visited ?
+                                        w->pinfo->pool : wmem_file_scope(), tcg_delimiter);
+
+    if (stream->method.params && stream->method.method != 0xff01 &&
+        (b == TCG_TOK_START_LIST ||
+         stream->depth != stream->method.param_depth))
+        stream->method.valid = false;
+    delimiter->type = b;
+    delimiter->next = stream->delimiters;
+    stream->delimiters = delimiter;
+    stream->depth++;
+    if (w->depth < TCG_TOK_MAX_NEST - 1) {
+        w->depth++;
+        w->trees[w->depth]  = proto_item_add_subtree(item, ett_tcg_tok_seq);
+        w->items[w->depth]  = item;
+        w->starts[w->depth] = w->offset;
+    } else {
+        w->overflow++;
+    }
+    if (b == TCG_TOK_START_NAME) {
+        stream->method.option_stage = 0;
+    } else if (w->was_eod) {
+        /* Responses carry the method status as a list right after End of
+         * Data.  Its depth is the stream's: w->depth stops at
+         * TCG_TOK_MAX_NEST, so the list could never end. */
+        stream->awaiting_status = true;
+        stream->status_count = 0;
+        stream->status_valid = true;
+        stream->status_depth = stream->depth;
+    } else if (w->pending_call == TCG_CALL_ARGS) {
+        stream->method.params = true;
+        stream->method.param_depth = stream->depth;
+        stream->method.property_state = ctx->sec->send ?
+            TCG_PROP_HOST_PARAM : TCG_PROP_TPER_LIST;
+    } else if (stream->depth == 1 && !ctx->sec->send && !ctx->control_session) {
+        /* Core 3.2.4.2: a regular session's response is a
+         * result list, End of Data and the status list. */
+        tcg_add_response_to(w->tvb, w->pinfo, tree, stream, ctx, w->offset);
+    }
+}
+
+/* End List or End Name. */
+static void
+tcg_close_token(tcg_walk *w, proto_tree *tree, proto_item *item, uint8_t b)
+{
+    tcg_stream *stream = w->stream;
+    tcg_ts_ctx *ctx = w->ctx;
+
+    if (!stream->delimiters || stream->delimiters->type != b - 1) {
+        tcg_reset_nesting(w, item);
+        tcg_skip_rest(w, tree);
+        return;
+    }
+    stream->delimiters = stream->delimiters->next;
+    stream->depth--;
+    if (w->overflow > 0) {
+        w->overflow--;
+    } else if (w->depth > 0) {
+        proto_item_set_len(w->items[w->depth], w->offset + 1 - w->starts[w->depth]);
+        w->depth--;
+    }
+    if (stream->depth + 1 == stream->method.param_depth) {
+        stream->method.params = false;
+        stream->method.results = false;
+        if (stream->method.method != 0xff01 &&
+            stream->method.args != (stream->method.method == 0xff02 ? 3U : 2U))
+            stream->method.valid = false;
+    }
+    if (b == TCG_TOK_END_NAME &&
+        stream->method.method != 0xff01 &&
+        stream->depth == stream->method.param_depth &&
+        stream->method.option_stage != 2)
+        stream->method.valid = false;
+    if (b == TCG_TOK_END_LIST && stream->depth + 1 == stream->status_depth) {
+        if (stream->status_count < 3)
+            tcg_bad_status_list(w, item);
+        if (ctx->observe && !ctx->control_invalid && stream->status_valid)
+            tcg_observe_method(w->pinfo, ctx->sec, ctx->comid, &stream->method);
+        memset(&stream->method, 0, sizeof(stream->method));
+        stream->status_depth = 0;
+    }
+}
+
+static void
+tcg_call_token(tcg_walk *w, proto_tree *tree)
+{
+    tcg_stream *stream = w->stream;
+    tcg_pair *pair = NULL;
+
+    stream->call_state = stream->depth == 0 ? TCG_CALL_INVOKING : TCG_CALL_NONE;
+    /* Every invocation is answered, one with a malformed header
+     * too, so it takes its place at its Call token.  A Call in a
+     * header starts no other one (Core 3.2.2.4.2 item 2). */
+    if (w->pending_call != TCG_CALL_NONE)
+        pair = stream->method.pair;
+    else if (stream->depth == 0 && w->ctx->sec->send && !w->ctx->control_session)
+        pair = tcg_pair_event(w->ctx, w->pinfo, true);
+    if (w->pending_call == TCG_CALL_NONE && pair && pair->response_frame)
+        proto_item_set_generated(proto_tree_add_uint(tree,
+                hf_tcg_response_in, w->tvb, 0, 0, pair->response_frame));
+    memset(&stream->method, 0, sizeof(stream->method));
+    stream->method.pair = pair;
+}
+
+/* Control / sequence tokens (single byte, 0xF0-0xFF) */
+static void
+dissect_tcg_control_token(tcg_walk *w, proto_tree *tree, uint8_t b)
+{
+    tcg_stream *stream = w->stream;
+    tcg_token tok = { .tvb = w->tvb, .offset = w->offset, .len = 1,
+                      .data_offset = w->offset, .control = b };
+    proto_item *it = proto_tree_add_item(tree, hf_tcg_tok_control, w->tvb,
+                                         w->offset, 1, ENC_BIG_ENDIAN);
+
+    if (w->txn)
+        expert_add_info(w->pinfo, it, &ei_tcg_txn_status_type);
+    tcg_param_token(stream, w->pinfo, tree, it, &tok);
+    if (stream->method.valid && stream->method.params &&
+        stream->method.method == 0xff01)
+        tcg_property_token(&stream->method, &tok);
+    switch (b) {
+    case TCG_TOK_START_LIST:
+    case TCG_TOK_START_NAME:
+        tcg_open_token(w, tree, it, b);
+        break;
+    case TCG_TOK_END_LIST:
+    case TCG_TOK_END_NAME:
+        tcg_close_token(w, tree, it, b);
+        break;
+    case TCG_TOK_CALL:
+        tcg_call_token(w, tree);
+        break;
+    case TCG_TOK_END_OF_DATA:
+        /* One inside a status list announces no other list. */
+        stream->eod = stream->status_depth == 0;
+        if (stream->depth)
+            tcg_reset_nesting(w, it);
+        break;
+    case TCG_TOK_END_SESSION:
+        if (stream->depth)
+            expert_add_info(w->pinfo, it, &ei_tcg_tok_pair);
+        stream->eos = true;
+        tcg_skip_rest(w, tree);
+        break;
+    case TCG_TOK_START_TXN:
+    case TCG_TOK_END_TXN:
+        stream->txn_token = b;
+        break;
+    default:
+        /* 0xF4-0xF7, 0xFD-0xFE */
+        expert_add_info(w->pinfo, it, &ei_tcg_tok_reserved);
+        tcg_reserved_token(stream, w->ctx);
+        break;
+    }
+    w->offset += 1;
+}
+
+/* Read the atom whose first byte is 'b', which the caller knows is whole. */
+static tcg_token
+tcg_read_atom(tvbuff_t *tvb, int offset, uint8_t b)
+{
+    tcg_token tok = { .tvb = tvb, .offset = offset };
+    bool tiny = b < 0x80;
+    int hdr_len;
+
+    if (tiny) {                             /* Tiny Atom: 6-bit value */
+        hdr_len = 0;
+        tok.sign = (b & 0x40) != 0;
+        tok.data_len = 1;
+    } else if (b <= 0xBF) {                 /* Short Atom */
+        hdr_len = 1;
+        tok.bytes = (b & 0x20) != 0;
+        tok.sign = (b & 0x10) != 0;
+        tok.data_len = b & 0x0F;
+    } else if (b <= 0xDF) {                 /* Medium Atom */
+        hdr_len = 2;
+        tok.bytes = (b & 0x10) != 0;
+        tok.sign = (b & 0x08) != 0;
+        tok.data_len = ((b & 0x07) << 8) | tvb_get_uint8(tvb, offset + 1);
+    } else {                                /* Long Atom (1110 00BS) */
+        hdr_len = 4;
+        tok.bytes = (b & 0x02) != 0;
+        tok.sign = (b & 0x01) != 0;
+        tok.data_len = tvb_get_ntoh24(tvb, offset + 1);
+    }
+    tok.data_offset = offset + hdr_len;
+    tok.len = hdr_len + tok.data_len;
+    if (tok.bytes)
+        return tok;
+
+    /* The shortest atom is only a SHOULD for an integer (Core 3.2.2.3.1):
+     * drop the leading bytes if they do not change a 64-bit value. */
+    if (tok.data_len > 8) {
+        int     surplus = tok.data_len - 8, i = 0;
+        uint8_t fill = tok.sign && (tvb_get_uint8(tvb, tok.data_offset + surplus) & 0x80)
+                       ? 0xff : 0x00;
+
+        while (i < surplus && tvb_get_uint8(tvb, tok.data_offset + i) == fill)
+            i++;
+        if (i < surplus)
+            return tok;
+        tok.data_offset += surplus;
+        tok.data_len = 8;
+    }
+    for (unsigned i = 0; i < tok.data_len; i++)
+        tok.value = (tok.value << 8) | tvb_get_uint8(tvb, tok.data_offset + i);
+    if (tiny)
+        tok.value &= 0x3F;
+    if (tok.sign && tok.data_len) {
+        /* Sign-extend from the atom width */
+        unsigned bits = tiny ? 6 : tok.data_len * 8;
+
+        if (bits < 64 && (tok.value & (UINT64_C(1) << (bits - 1))))
+            tok.value |= ~UINT64_C(0) << bits;
+    }
+    return tok;
+}
+
+static proto_item *
+tcg_add_bytes_atom(tcg_walk *w, proto_tree *tree, const tcg_token *tok)
+{
+    /* S=1 means "continued".  The item spans only the payload, not the atom
+     * header, so the FT_BYTES value stays filterable against the on-wire
+     * byte sequence (e.g. a UID). */
+    proto_item *it = proto_tree_add_item(tree, hf_tcg_tok_bytes, tok->tvb,
+                                         tok->data_offset, tok->data_len, ENC_NA);
+
+    if (tok->sign)
+        proto_item_append_text(it, " (continued)");
+    if (w->txn)
+        expert_add_info(w->pinfo, it, &ei_tcg_txn_status_type);
+    /* Core 3.2.2.3.2.1: a Name may be a byte sequence, such as a
+     * Properties name; show it as text when it is printable. */
+    if (w->name_key && !tok->sign &&
+        tvb_ascii_isprint(tok->tvb, tok->data_offset, tok->data_len))
+        proto_item_set_generated(proto_tree_add_item(tree, hf_tcg_tok_name, tok->tvb,
+                                 tok->data_offset, tok->data_len, ENC_ASCII));
+    return it;
+}
+
+static proto_item *
+tcg_add_integer_atom(tcg_walk *w, proto_tree *tree, const tcg_token *tok)
+{
+    const char *kind = tok->len == 1 ? "Tiny" : "Integer";
+    proto_item *it;
+
+    if (tok->data_len <= 8 && !tok->sign) {
+        if (w->status_atom) {
+            tcg_add_method_status(tok->tvb, w->pinfo, tree, w->ctx, w->stream,
+                                  tok->offset, tok->len, tok->value);
+            return NULL;
+        }
+        if (w->txn)
+            return tcg_add_txn_status(tok->tvb, w->pinfo, tree, w->ctx->sec, w->txn,
+                                      tok->offset, tok->len, tok->value);
+        return proto_tree_add_uint64_format(tree, hf_tcg_tok_uint,
+                tok->tvb, tok->offset, tok->len, tok->value,
+                "%s Atom (unsigned): %" PRIu64 " (0x%" PRIx64 ")",
+                kind, tok->value, tok->value);
+    }
+    if (tok->data_len <= 8)
+        it = proto_tree_add_int64_format(tree, hf_tcg_tok_int, tok->tvb,
+                tok->offset, tok->len, (int64_t)tok->value,
+                "%s Atom (signed): %" PRId64, kind, (int64_t)tok->value);
+    else    /* wider than 64 bits: render the data raw */
+        it = proto_tree_add_item(tree, hf_tcg_tok_wide_int, tok->tvb,
+                                 tok->data_offset, tok->data_len, ENC_NA);
+    if (w->txn)
+        expert_add_info(w->pinfo, it, &ei_tcg_txn_status_type);
+    return it;
+}
+
+/* The InvokingID or MethodID of a method header. */
+static void
+tcg_header_uid(tcg_walk *w, proto_tree *tree, const tcg_token *tok)
+{
+    packet_info *pinfo = w->pinfo;
+    tcg_stream  *stream = w->stream;
+    bool         invoking = w->pending_call == TCG_CALL_INVOKING;
+    uint64_t     uid = tvb_get_ntoh64(tok->tvb, tok->data_offset);
+    const char  *name = tcg_uid_name(pinfo->pool, uid, invoking);
+    proto_item  *uid_item;
+
+    uid_item = proto_tree_add_uint64_format_value(tree, hf_tcg_tok_uid, tok->tvb,
+            tok->data_offset, 8, uid, "%s (0x%016" PRIx64 ")",
+            name ? name : "Unknown", uid);
+    proto_item_set_generated(uid_item);
+    if (!name)
+        name = wmem_strdup_printf(pinfo->pool, "0x%016" PRIx64, uid);
+    if (invoking) {
+        proto_item_append_text(uid_item, " [Invoking UID]");
+        w->invoking_name = name;
+        stream->invoking = uid;
+        stream->call_state = TCG_CALL_METHOD;
+        return;
+    }
+    proto_item_append_text(uid_item, " [Method UID]");
+    col_append_fstr(pinfo->cinfo, COL_INFO, ", %s.%s()", w->invoking_name, name);
+    proto_item_append_text(w->item, ": %s.%s()", w->invoking_name, name);
+    stream->call_state = TCG_CALL_ARGS;
+    stream->method.method = uid;
+    stream->method.sig = tcg_find_signature(stream->invoking, uid, w->ctx->sec->send);
+    stream->method.valid = stream->invoking == 0xff &&
+        uid >= 0xff01 && uid <= 0xff05 && stream->depth == 0;
+    /* An untrusted Packet must not name a queued call. */
+    if (stream->method.pair && w->ctx->session) {
+        stream->method.pair->invoking = stream->invoking;
+        stream->method.pair->method = uid;
+        stream->method.pair->named = true;
+    }
+}
+
+static void
+dissect_tcg_atom(tcg_walk *w, proto_tree *tree, uint8_t b)
+{
+    tcg_token   tok = tcg_read_atom(w->tvb, w->offset, b);
+    proto_item *it;
+
+    w->offset += tok.len;
+    if (tok.data_len == 0 && b != 0xa0) {
+        it = proto_tree_add_item(tree, hf_tcg_raw_data, tok.tvb, tok.offset, tok.len, ENC_NA);
+        expert_add_info(w->pinfo, it, &ei_tcg_tok_zero_length);
+        if (w->txn)
+            expert_add_info(w->pinfo, it, &ei_tcg_txn_status_type);
+        w->stream->method.valid = false;
+        if (w->stream->status_depth) {
+            w->stream->status_valid = false;    /* reported above */
+            tcg_bad_status_list(w, it);
+        }
+        return;
+    }
+    it = tok.bytes ? tcg_add_bytes_atom(w, tree, &tok)
+                   : tcg_add_integer_atom(w, tree, &tok);
+    tcg_param_token(w->stream, w->pinfo, tree, it, &tok);
+    if (tok.bytes && !tok.sign && tok.data_len == 8 &&
+        (w->pending_call == TCG_CALL_INVOKING || w->pending_call == TCG_CALL_METHOD))
+        tcg_header_uid(w, tree, &tok);
+    tcg_method_atom(w->stream, &tok);
+}
+
+/* Put the bytes an earlier Data subpacket left before this one's.  Returns
+ * false if there is nothing to decode yet, else tvb, offset and len are of
+ * the data to decode. */
+static bool
+tcg_join_fragments(tvbuff_t **tvb, packet_info *pinfo, proto_tree *tree,
+                   int *offset, int *len, tcg_stream *stream, tcg_ts_ctx *ctx)
+{
+    unsigned previous = stream->fragment_len;
+    unsigned total = previous + *len;
+    /* Each join adds a data source, and adding one walks the list of
+     * them: bound the joins in one frame. */
+    unsigned joins = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo,
+                                      proto_tcg_storage, TCG_JOINS_KEY));
+    if (joins >= TCG_MAX_JOINS) {
+        proto_item *ji = proto_tree_add_item(tree, hf_tcg_raw_data, *tvb,
+                                             *offset, *len, ENC_NA);
+        expert_add_info(pinfo, ji, &ei_tcg_joins);
+        stream->fragment_len = 0;
+        stream->fragments = NULL;
+        stream->method.valid = false;
+        return false;
+    }
+    uint8_t header[4];
+    memcpy(header, stream->header, sizeof(header));
+    for (unsigned i = previous; i < 4 && i < total; i++)
+        header[i] = tvb_get_uint8(*tvb, *offset + i - previous);
+    if (tcg_incomplete_atom(*tvb, pinfo, tree, *offset, *len,
+                            tcg_atom_size(header, total), stream, ctx))
+        return false;
+    uint8_t *bytes = wmem_alloc(pinfo->pool, total);
+    unsigned pos = previous;
+    for (tcg_fragment *part = stream->fragments; part; part = part->next) {
+        pos -= part->len;
+        memcpy(bytes + pos, part->data, part->len);
+    }
+    tvb_memcpy(*tvb, bytes + previous, *offset, *len);
+    *tvb = tvb_new_child_real_data(*tvb, bytes, total, total);
+    add_new_data_source(pinfo, *tvb, "TCG continued token stream");
+    p_set_proto_data(pinfo->pool, pinfo, proto_tcg_storage,
+                     TCG_JOINS_KEY, GUINT_TO_POINTER(joins + 1));
+    *offset = 0;
+    *len = total;
+    stream->fragment_len = 0;
+    stream->fragments = NULL;
+    return true;
+}
+
 /* Data subpacket token stream (Core 3.2.2), walked iteratively.
  * Incomplete atoms continue in the next Data subpacket (3.2.3.1) unless
  * sync_cp_end proves they cannot (3.3.10.3(a)). */
 static void
 dissect_tcg_token_stream(tvbuff_t *tvb, packet_info *pinfo,
                          proto_tree *tree, int offset, int len,
-                         tcg_stream *stream, bool complete, tcg_ts_ctx *ctx)
+                         tcg_stream *stream, tcg_ts_ctx *ctx)
 {
-    const struct nvme_security_info *sec = ctx->sec;
-    tvbuff_t   *xfer_tvb = tvb;
-    int         xfer_end = offset + len;
-    proto_tree *stack_tree[TCG_TOK_MAX_NEST];
-    proto_item *stack_item[TCG_TOK_MAX_NEST];
-    int         stack_start[TCG_TOK_MAX_NEST];
-    int         depth = MIN(stream->depth, TCG_TOK_MAX_NEST - 1);
-    int         overflow = stream->depth - depth;
-    proto_item *ts_item;
-    proto_tree *ts_tree;
-    int         end = offset + len;
-    enum { CALL_NONE = 0, CALL_INVOKING, CALL_METHOD, CALL_ARGS };
-    int         call_state = stream->call_state;
-    const char *invoking_name = tcg_uid_name(pinfo->pool, stream->invoking, true);
-    bool        eod_seen = stream->eod;
-    bool        awaiting_status = stream->awaiting_status;
-    unsigned    status_depth = stream->status_depth;
+    tcg_walk w;
 
     if (stream->eos) {
         proto_tree_add_item(tree, hf_tcg_raw_data, tvb, offset, len, ENC_NA);
         return;
     }
     if (ctx->sync_cp_end)
-        DISSECTOR_ASSERT(ctx->sync_cp_end >= xfer_end);
-    if (stream->fragment_len) {
-        unsigned previous = stream->fragment_len;
-        unsigned total = previous + len;
-        /* Each join adds a data source, and adding one walks the list of
-         * them: bound the joins in one frame. */
-        unsigned joins = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo,
-                                          proto_tcg_storage, TCG_JOINS_KEY));
-        if (joins >= TCG_MAX_JOINS) {
-            proto_item *ji = proto_tree_add_item(tree, hf_tcg_raw_data, tvb,
-                                                 offset, len, ENC_NA);
-            expert_add_info(pinfo, ji, &ei_tcg_joins);
-            stream->fragment_len = 0;
-            stream->fragments = NULL;
-            stream->method.valid = false;
-            return;
-        }
-        uint8_t header[4];
-        memcpy(header, stream->header, sizeof(header));
-        for (unsigned i = previous; i < 4 && i < total; i++)
-            header[i] = tvb_get_uint8(tvb, offset + i - previous);
-        if (tcg_incomplete_atom(tvb, pinfo, tree, offset, len, total,
-                                tcg_atom_size(header, total), xfer_tvb,
-                                xfer_end, stream, complete, ctx))
-            return;
-        uint8_t *bytes = wmem_alloc(pinfo->pool, total);
-        unsigned pos = previous;
-        for (tcg_fragment *part = stream->fragments; part; part = part->next) {
-            pos -= part->len;
-            memcpy(bytes + pos, part->data, part->len);
-        }
-        tvb_memcpy(tvb, bytes + previous, offset, len);
-        tvb = tvb_new_child_real_data(tvb, bytes, total, total);
-        add_new_data_source(pinfo, tvb, "TCG continued token stream");
-        p_set_proto_data(pinfo->pool, pinfo, proto_tcg_storage,
-                         TCG_JOINS_KEY, GUINT_TO_POINTER(joins + 1));
-        offset = 0;
-        len = total;
-        end = len;
-        stream->fragment_len = 0;
-        stream->fragments = NULL;
-    }
-    ts_item = proto_tree_add_item(tree, hf_tcg_token_stream, tvb, offset,
-                                  len, ENC_NA);
-    ts_tree = proto_item_add_subtree(ts_item, ett_tcg_token_stream);
-    for (int i = 0; i <= depth; i++) {
-        stack_tree[i] = ts_tree;
-        stack_item[i] = NULL;
-        stack_start[i] = offset;
+        DISSECTOR_ASSERT(ctx->sync_cp_end >= ctx->data_end);
+    if (stream->fragment_len &&
+        !tcg_join_fragments(&tvb, pinfo, tree, &offset, &len, stream, ctx))
+        return;
+
+    w.tvb = tvb;
+    w.pinfo = pinfo;
+    w.stream = stream;
+    w.ctx = ctx;
+    w.offset = offset;
+    w.end = offset + len;
+    w.item = proto_tree_add_item(tree, hf_tcg_token_stream, tvb, offset, len, ENC_NA);
+    w.invoking_name = tcg_uid_name(pinfo->pool, stream->invoking, true);
+    w.depth = MIN(stream->depth, TCG_TOK_MAX_NEST - 1);
+    w.overflow = stream->depth - w.depth;
+    tree = proto_item_add_subtree(w.item, ett_tcg_token_stream);
+    for (int i = 0; i <= w.depth; i++) {
+        w.trees[i] = tree;
+        w.items[i] = NULL;
+        w.starts[i] = offset;
     }
 
-    while (offset < end) {
-        proto_tree *cur = stack_tree[depth];
-        uint8_t     b = tvb_get_uint8(tvb, offset);
-        int         pending_call = call_state;
-        bool        was_eod = eod_seen;
+    while (w.offset < w.end) {
+        proto_tree *cur = w.trees[w.depth];
+        uint8_t     b = tvb_get_uint8(tvb, w.offset);
         proto_item *it;
-        int         hdr_len, data_len, data_offset, atom_len;
-        bool        byte_flag, sign_flag;
-        bool        status_atom;
-        bool        name_key;
-        uint8_t     txn;
 
         /* Empty atoms are ignored and leave every adjacency latch unchanged
          * (Core 3.2.2.3.1.5). */
         if (b == TCG_TOK_EMPTY) {
-            proto_tree_add_item(cur, hf_tcg_tok_control, tvb, offset, 1,
+            proto_tree_add_item(cur, hf_tcg_tok_control, tvb, w.offset++, 1,
                                 ENC_BIG_ENDIAN);
-            offset += 1;
             continue;
         }
         if (ctx->control_session && (b == TCG_TOK_END_SESSION ||
             b == TCG_TOK_START_TXN || b == TCG_TOK_END_TXN)) {
-            it = proto_tree_add_item(cur, hf_tcg_tok_control, tvb, offset++, 1, ENC_BIG_ENDIAN);
-            if (status_depth) {
-                if (stream->status_valid)
-                    expert_add_info(pinfo, it, &ei_tcg_tok_status_type);
-                stream->status_valid = false;
-                stream->method.valid = false;
-                ctx->control_invalid = true;
-            }
+            it = proto_tree_add_item(cur, hf_tcg_tok_control, tvb, w.offset++, 1, ENC_BIG_ENDIAN);
+            if (stream->status_depth)
+                tcg_bad_status_list(&w, it);
             continue;
         }
 
         /* Wait for a whole atom before consuming adjacency or list state. */
         if (b >= 0x80 && b <= 0xe3) {
             uint8_t header[4] = { 0 };
-            unsigned available = MIN(4, end - offset);
-            tvb_memcpy(tvb, header, offset, available);
-            if (tcg_incomplete_atom(tvb, pinfo, cur, offset, end - offset,
-                                    end - offset, tcg_atom_size(header, available),
-                                    xfer_tvb, xfer_end, stream, complete, ctx))
+            unsigned available = MIN(4, w.end - w.offset);
+            tvb_memcpy(tvb, header, w.offset, available);
+            if (tcg_incomplete_atom(tvb, pinfo, cur, w.offset, w.end - w.offset,
+                                    tcg_atom_size(header, available), stream, ctx))
                 break;
         }
-        call_state = CALL_NONE;
-        eod_seen = false;
-        name_key = stream->name_key;
-        txn = stream->txn_token;
-        stream->name_key = b == TCG_TOK_START_NAME;
-        stream->txn_token = 0;
-        status_atom = awaiting_status && stream->depth == status_depth;
-        if (status_depth && !(b == TCG_TOK_END_LIST && stream->depth == status_depth)) {
-            bool invalid = stream->depth != status_depth ||
-                b >= 0xe4 || (b < 0x80 && (b & 0x40)) ||
-                (b >= 0x80 && b < 0xc0 && (b & 0x30)) ||
-                (b >= 0xc0 && b < 0xe0 && (b & 0x18)) ||
-                (b >= 0xe0 && (b & 3));
-            if (invalid) {
-                it = proto_tree_add_item(cur, hf_tcg_raw_data, tvb, offset, 1, ENC_NA);
-                if (stream->status_valid)
-                    expert_add_info(pinfo, it, &ei_tcg_tok_status_type);
-                stream->status_valid = false;
-                stream->method.valid = false;
-                ctx->control_invalid |= ctx->control_session;
-                ctx->status_violation = true;
-            } else
-                stream->status_count++;
-        }
-        awaiting_status = false;
-
-        /* Control / sequence tokens (single byte, 0xF0-0xFF) */
+        tcg_begin_token(&w, cur, b);
         if (b >= 0xF0) {
-            it = proto_tree_add_item(cur, hf_tcg_tok_control, tvb, offset,
-                                     1, ENC_BIG_ENDIAN);
-            if (txn)
-                expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            tcg_param_token(stream, pinfo, cur, it, tvb, offset, 1, b,
-                            false, false, 0, 0, offset);
-            if (stream->method.valid && stream->method.params &&
-                stream->method.method == 0xff01)
-                tcg_property_token(&stream->method, b, false, false, 0, 0, tvb, offset);
-            switch (b) {
-            case TCG_TOK_START_LIST:
-            case TCG_TOK_START_NAME:
-            {
-                if (stream->method.params && stream->method.method != 0xff01 &&
-                    (b == TCG_TOK_START_LIST ||
-                     stream->depth != stream->method.param_depth))
-                    stream->method.valid = false;
-                tcg_delimiter *delimiter = wmem_new(pinfo->fd->visited ?
-                                                   pinfo->pool : wmem_file_scope(), tcg_delimiter);
-                delimiter->type = b;
-                delimiter->next = stream->delimiters;
-                stream->delimiters = delimiter;
-                stream->depth++;
-                if (depth < TCG_TOK_MAX_NEST - 1) {
-                    depth++;
-                    stack_tree[depth]  = proto_item_add_subtree(it,
-                                                ett_tcg_tok_seq);
-                    stack_item[depth]  = it;
-                    stack_start[depth] = offset;
-                } else {
-                    overflow++;
-                }
-                /* Responses carry the method status as a list right
-                 * after End of Data. */
-                if (b == TCG_TOK_START_LIST && was_eod) {
-                    awaiting_status = true;
-                    stream->status_count = 0;
-                    stream->status_valid = true;
-                    /* Past TCG_TOK_MAX_NEST the stack stops moving and the
-                     * excess levels are counted in `overflow` instead, so the
-                     * latch has to be anchored to the combined nesting level
-                     * or it could never be released. */
-                    status_depth = stream->depth;
-                } else if (b == TCG_TOK_START_LIST && stream->depth == 1 &&
-                           pending_call != CALL_ARGS && !sec->send &&
-                           !ctx->control_session) {
-                    /* Core 3.2.4.2: a regular session's response is a
-                     * result list, End of Data and the status list. */
-                    tcg_add_response_to(tvb, pinfo, cur, stream, ctx, offset);
-                } else if (b == TCG_TOK_START_LIST && pending_call == CALL_ARGS) {
-                    stream->method.params = true;
-                    stream->method.param_depth = stream->depth;
-                    stream->method.property_state = sec->send ?
-                        TCG_PROP_HOST_PARAM : TCG_PROP_TPER_LIST;
-                }
-                if (b == TCG_TOK_START_NAME)
-                    stream->method.option_stage = 0;
-                break;
-            }
-            case TCG_TOK_END_LIST:
-            case TCG_TOK_END_NAME:
-                if (!stream->delimiters ||
-                    stream->delimiters->type != b - 1) {
-                    expert_add_info(pinfo, it, &ei_tcg_tok_pair);
-                    stream->method.valid = false;
-                    stream->delimiters = NULL;
-                    stream->depth = 0;
-                    depth = overflow = 0;
-                    status_depth = 0;
-                    if (end > offset + 1)
-                        proto_tree_add_item(cur, hf_tcg_raw_data, tvb,
-                                             offset + 1, end - offset - 1, ENC_NA);
-                    offset = end - 1;
-                    break;
-                }
-                stream->delimiters = stream->delimiters->next;
-                stream->depth--;
-                if (overflow > 0) {
-                    overflow--;
-                } else if (depth > 0) {
-                    proto_item_set_len(stack_item[depth],
-                                       offset + 1 - stack_start[depth]);
-                    depth--;
-                }
-                if (stream->depth + 1 == stream->method.param_depth) {
-                    stream->method.params = false;
-                    stream->method.results = false;
-                    if (stream->method.method != 0xff01 &&
-                        stream->method.args != (stream->method.method == 0xff02 ? 3U : 2U))
-                        stream->method.valid = false;
-                }
-                if (b == TCG_TOK_END_NAME &&
-                    stream->method.method != 0xff01 &&
-                    stream->depth == stream->method.param_depth &&
-                    stream->method.option_stage != 2)
-                    stream->method.valid = false;
-                if (b == TCG_TOK_END_LIST && stream->depth + 1 == status_depth) {
-                    if (stream->status_count < 3) {
-                        if (stream->status_valid)
-                            expert_add_info(pinfo, it, &ei_tcg_tok_status_type);
-                        stream->status_valid = false;
-                        ctx->control_invalid |= ctx->control_session;
-                        ctx->status_violation = true;
-                    }
-                    if (ctx->observe && !ctx->control_invalid && stream->status_valid)
-                        tcg_observe_method(pinfo, sec, ctx->comid, &stream->method);
-                    memset(&stream->method, 0, sizeof(stream->method));
-                    status_depth = 0;
-                }
-                break;
-            case TCG_TOK_CALL:
-                call_state = stream->depth == 0 ? CALL_INVOKING : CALL_NONE;
-                memset(&stream->method, 0, sizeof(stream->method));
-                break;
-            case TCG_TOK_END_OF_DATA:
-                if (stream->depth) {
-                    expert_add_info(pinfo, it, &ei_tcg_tok_pair);
-                    stream->delimiters = NULL;
-                    stream->depth = 0;
-                    depth = overflow = 0;
-                    status_depth = 0;
-                    stream->method.valid = false;
-                }
-                eod_seen = true;
-                break;
-            case TCG_TOK_END_SESSION:
-                if (stream->depth)
-                    expert_add_info(pinfo, it, &ei_tcg_tok_pair);
-                stream->eos = true;
-                if (end > offset + 1)
-                    proto_tree_add_item(cur, hf_tcg_raw_data, tvb,
-                                         offset + 1, end - offset - 1, ENC_NA);
-                offset = end - 1;
-                break;
-            case TCG_TOK_START_TXN:
-            case TCG_TOK_END_TXN:
-                stream->txn_token = b;
-                break;
-            default:
-                /* 0xF4-0xF7, 0xFD-0xFE */
-                expert_add_info(pinfo, it, &ei_tcg_tok_reserved);
-                stream->method.valid = false;
-                ctx->control_invalid |= ctx->control_session;
-                break;
-            }
-            offset += 1;
-            continue;
-        }
-
-        /* Tiny Atom: single byte, 6-bit value, bit 6 = Sign */
-        if ((b & 0x80) == 0) {
-            if (b & 0x40) {
-                int64_t sval = b & 0x3F;
-
-                if (sval & 0x20)
-                    sval -= 0x40;
-                it = proto_tree_add_int64_format(cur, hf_tcg_tok_int, tvb,
-                        offset, 1, sval,
-                        "Tiny Atom (signed): %" PRId64, sval);
-                if (txn)
-                    expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            } else if (status_atom) {
-                tcg_add_method_status(tvb, pinfo, cur, sec, stream, offset, 1,
-                                      b & 0x3F);
-                it = NULL;
-            } else if (txn) {
-                it = tcg_add_txn_status(tvb, pinfo, cur, sec, txn, offset, 1, b & 0x3F);
-            } else {
-                it = proto_tree_add_uint64_format(cur, hf_tcg_tok_uint, tvb,
-                        offset, 1, b & 0x3F,
-                        "Tiny Atom (unsigned): %u (0x%x)",
-                        (unsigned)(b & 0x3F), (unsigned)(b & 0x3F));
-            }
-            tcg_param_token(stream, pinfo, cur, it, tvb, offset, 1, 0, false,
-                            (b & 0x40) != 0, 1, b & 0x3f, offset);
-            tcg_method_atom(stream, false, (b & 0x40) != 0, 1, b & 0x3f, tvb, offset);
-            offset += 1;
-            continue;
-        }
-
-        /* Short / Medium / Long Atom */
-        if (b <= 0xBF) {                        /* Short Atom */
-            hdr_len   = 1;
-            byte_flag = (b & 0x20) != 0;
-            sign_flag = (b & 0x10) != 0;
-            data_len  = b & 0x0F;
-        } else if (b <= 0xDF) {                 /* Medium Atom */
-            hdr_len   = 2;
-            byte_flag = (b & 0x10) != 0;
-            sign_flag = (b & 0x08) != 0;
-            data_len  = 0;
-        } else if (b <= 0xE3) {                 /* Long Atom (1110 00BS) */
-            hdr_len   = 4;
-            byte_flag = (b & 0x02) != 0;
-            sign_flag = (b & 0x01) != 0;
-            data_len  = 0;
-        } else {
-            /* 0xE4-0xEF: TCG reserved token values (Core Spec §3.2.2.4) */
-            it = proto_tree_add_item(cur, hf_tcg_tok_control, tvb, offset,
+            dissect_tcg_control_token(&w, cur, b);
+        } else if (b >= 0xE4) {
+            /* TCG reserved token values (Core Spec §3.2.2.4) */
+            it = proto_tree_add_item(cur, hf_tcg_tok_control, tvb, w.offset++,
                                      1, ENC_BIG_ENDIAN);
             expert_add_info(pinfo, it, &ei_tcg_tok_reserved);
-            if (txn)
+            if (w.txn)
                 expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            /* Core 3.2.2.4.1(6): no later method in this control Packet
-             * may become state evidence, even across Subpackets. */
-            stream->method.valid = false;
-            ctx->control_invalid |= ctx->control_session;
-            offset += 1;
-            continue;
-        }
-        if (hdr_len == 2)
-            data_len = ((b & 0x07) << 8) | tvb_get_uint8(tvb, offset + 1);
-        else if (hdr_len == 4)
-            data_len = (int)tvb_get_ntoh24(tvb, offset + 1);
-
-        if (data_len == 0 && b != 0xa0) {
-            it = proto_tree_add_item(cur, hf_tcg_raw_data, tvb, offset, hdr_len, ENC_NA);
-            expert_add_info(pinfo, it, &ei_tcg_tok_zero_length);
-            if (txn)
-                expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            stream->method.valid = false;
-            if (status_depth) {
-                stream->status_valid = false;
-                ctx->control_invalid |= ctx->control_session;
-                ctx->status_violation = true;
-            }
-            offset += hdr_len;
-            continue;
-        }
-        data_offset = offset + hdr_len;
-        atom_len    = hdr_len + data_len;
-
-        if (byte_flag) {
-            /* Byte-sequence atom; S=1 means "continued".  The item spans only
-             * the payload, not the atom header, so the FT_BYTES value stays
-             * filterable against the on-wire byte sequence (e.g. a UID). */
-            it = proto_tree_add_item(cur, hf_tcg_tok_bytes, tvb,
-                                     data_offset, data_len, ENC_NA);
-            if (sign_flag)
-                proto_item_append_text(it, " (continued)");
-            if (txn)
-                expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            /* Core 3.2.2.3.2.1: a Name may be a byte sequence, such as a
-             * Properties name; show it as text when it is printable. */
-            if (name_key && !sign_flag && tvb_ascii_isprint(tvb, data_offset, data_len))
-                proto_item_set_generated(proto_tree_add_item(cur, hf_tcg_tok_name, tvb,
-                                         data_offset, data_len, ENC_ASCII));
-            tcg_param_token(stream, pinfo, cur, it, tvb, offset, atom_len, 0, true,
-                            sign_flag, data_len, 0, data_offset);
-            if (data_len == 8 && !sign_flag &&
-                (pending_call == CALL_INVOKING || pending_call == CALL_METHOD)) {
-                uint64_t    uid = tvb_get_ntoh64(tvb, data_offset);
-                const char *name = tcg_uid_name(pinfo->pool, uid,
-                                                pending_call == CALL_INVOKING);
-                proto_item *uid_item;
-
-                uid_item = proto_tree_add_uint64_format_value(cur, hf_tcg_tok_uid, tvb,
-                        data_offset, 8, uid, "%s (0x%016" PRIx64 ")",
-                        name ? name : "Unknown", uid);
-                proto_item_set_generated(uid_item);
-                if (pending_call == CALL_INVOKING) {
-                    proto_item_append_text(uid_item, " [Invoking UID]");
-                    invoking_name = name ? name :
-                            wmem_strdup_printf(pinfo->pool,
-                                               "0x%016" PRIx64, uid);
-                    stream->invoking = uid;
-                    call_state = CALL_METHOD;
-                } else if (pending_call == CALL_METHOD) {
-                    const char *method_name = name ? name :
-                            wmem_strdup_printf(pinfo->pool,
-                                               "0x%016" PRIx64, uid);
-
-                    proto_item_append_text(uid_item, " [Method UID]");
-                    col_append_fstr(pinfo->cinfo, COL_INFO, ", %s.%s()",
-                                    invoking_name, method_name);
-                    proto_item_append_text(ts_item, ": %s.%s()",
-                                           invoking_name, method_name);
-                    call_state = CALL_ARGS;
-                    stream->method.method = uid;
-                    stream->method.sig = tcg_find_signature(stream->invoking, uid,
-                                                            sec->send);
-                    stream->method.valid = stream->invoking == 0xff &&
-                        uid >= 0xff01 && uid <= 0xff05 && stream->depth == 0;
-                    if (sec->send && !ctx->control_session) {
-                        tcg_pair *pair = tcg_pair_event(ctx, pinfo, stream->invoking,
-                                                        uid, true);
-                        if (pair && pair->response_frame)
-                            proto_item_set_generated(proto_tree_add_uint(cur,
-                                    hf_tcg_response_in, tvb, 0, 0, pair->response_frame));
-                    }
-                }
-            }
-            tcg_method_atom(stream, true, sign_flag, data_len, 0, tvb, data_offset);
-        } else if (data_len <= 8) {
-            /* Integer atom */
-            uint64_t uval = 0;
-            int      i;
-
-            for (i = 0; i < data_len; i++)
-                uval = (uval << 8) | tvb_get_uint8(tvb, data_offset + i);
-            if (sign_flag) {
-                /* Sign-extend from the atom width */
-                if (data_len > 0 && data_len < 8 &&
-                    (uval & (UINT64_C(1) << (data_len * 8 - 1))))
-                    uval |= ~UINT64_C(0) << (data_len * 8);
-                it = proto_tree_add_int64_format(cur, hf_tcg_tok_int, tvb,
-                        offset, atom_len, (int64_t)uval,
-                        "Integer Atom (signed): %" PRId64, (int64_t)uval);
-                if (txn)
-                    expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            } else if (status_atom) {
-                tcg_add_method_status(tvb, pinfo, cur, sec, stream, offset,
-                                      atom_len, uval);
-                it = NULL;
-            } else if (txn) {
-                it = tcg_add_txn_status(tvb, pinfo, cur, sec, txn, offset, atom_len, uval);
-            } else {
-                it = proto_tree_add_uint64_format(cur, hf_tcg_tok_uint,
-                        tvb, offset, atom_len, uval,
-                        "Integer Atom (unsigned): %" PRIu64
-                        " (0x%" PRIx64 ")", uval, uval);
-            }
-            tcg_param_token(stream, pinfo, cur, it, tvb, offset, atom_len, 0, false,
-                            sign_flag, data_len, uval, data_offset);
-            tcg_method_atom(stream, false, sign_flag, data_len, uval, tvb, data_offset);
+            tcg_reserved_token(stream, ctx);
         } else {
-            /* Integer wider than 64 bits: render the data raw */
-            it = proto_tree_add_item(cur, hf_tcg_tok_bytes, tvb,
-                                     data_offset, data_len, ENC_NA);
-            proto_item_append_text(it,
-                    " (integer atom wider than 64 bits)");
-            if (txn)
-                expert_add_info(pinfo, it, &ei_tcg_txn_status_type);
-            tcg_param_token(stream, pinfo, cur, it, tvb, offset, atom_len, 0, false,
-                            sign_flag, data_len, 0, data_offset);
-            if (stream->method.valid && stream->method.params) {
-                if (stream->method.method == 0xff01)
-                    tcg_property_token(&stream->method, 0, false, sign_flag,
-                                       data_len, 0, tvb, data_offset);
-                else
-                    stream->method.valid = false;
-            }
+            dissect_tcg_atom(&w, cur, b);
         }
-        offset += atom_len;
     }
 
     /* Stretch any unterminated Start List/Name subtrees to the end of
      * the stream so their highlight covers the enclosed tokens. */
-    for (; depth > 0; depth--)
-        proto_item_set_len(stack_item[depth], end - stack_start[depth]);
-    stream->call_state = call_state;
-    stream->eod = eod_seen;
-    stream->awaiting_status = awaiting_status;
-    stream->status_depth = status_depth;
+    for (; w.depth > 0; w.depth--)
+        proto_item_set_len(w.items[w.depth], w.end - w.starts[w.depth]);
 }
 
 /* Level 0 Discovery response (Core 3.3.6): 48-byte header, then
@@ -3036,7 +3307,7 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
                                              offset, len, ENC_NA);
         if (len >= 4 && tvb_bytes_exist(tvb, offset, 4) &&
             tvb_get_ntohl(tvb, offset) < TCG_L0_HDR_LEN - 4)
-            expert_add_info(pinfo, ti, &ei_tcg_length_overrun);
+            expert_add_info(pinfo, ti, &ei_tcg_l0_length);
         else if ((unsigned)len != xfer_len && !sec->level0_prefix)
             tcg_report_truncated(tvb, pinfo, ti, offset + len, xfer_len);
         return;
@@ -3050,7 +3321,7 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
                                             offset, 4, ENC_BIG_ENDIAN,
                                             &param_len);
     if (param_len < TCG_L0_HDR_LEN - 4) {
-        expert_add_info(pinfo, len_item, &ei_tcg_length_overrun);
+        expert_add_info(pinfo, len_item, &ei_tcg_l0_length);
         proto_tree_add_item(l0_tree, hf_tcg_raw_data, tvb, offset + 4,
                             len - 4, ENC_NA);
         return;
@@ -3069,10 +3340,13 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
                             len - 8, ENC_NA);
         return;
     }
-    proto_tree_add_item(l0_tree, hf_tcg_l0_reserved, tvb, offset + 8, 8,
+    /* Key Per I/O SSC 1.00 Table 11: no Vendor Unique bytes. */
+    bool ns = sec->spsp == TCG_COMID_NS_LEVEL0_DISCOVERY;
+    proto_tree_add_item(l0_tree, hf_tcg_l0_reserved, tvb, offset + 8, ns ? 40 : 8,
                         ENC_NA);
-    proto_tree_add_item(l0_tree, hf_tcg_l0_vendor, tvb, offset + 16, 32,
-                        ENC_NA);
+    if (!ns)
+        proto_tree_add_item(l0_tree, hf_tcg_l0_vendor, tvb, offset + 16, 32,
+                            ENC_NA);
 
     /* Length counts the valid bytes following the Length field itself */
     bool parent_complete = param_len <= (uint32_t)(len - 4);
@@ -3115,15 +3389,20 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
         feat_item = proto_tree_add_item(l0_tree, hf_tcg_l0_feat, tvb,
                                         offset, -1, ENC_NA);
         feat_tree = proto_item_add_subtree(feat_item, ett_tcg_l0_feat);
-        if (feat_code >= TCG_L0_FEAT_VENDOR_FIRST)
+        /* Core Table 40.  A code outside the vendor range that has no name
+         * here stays Unknown: later documents assign codes the table calls
+         * Reserved. */
+        if (feat_code >= TCG_L0_FEAT_VENDOR_FIRST) {
             proto_item_set_text(feat_item, "Vendor Specific Feature"
                                 " (0x%04x)", feat_code);
-        else
+            proto_tree_add_uint_format_value(feat_tree, hf_tcg_l0_feat_code, tvb, offset, 2,
+                                             feat_code, "Vendor Unique (0x%04x)", feat_code);
+        } else {
             proto_item_set_text(feat_item, "%s",
                     val_to_str_const(feat_code, tcg_l0_feature_code_vals,
                                      "Unknown Feature"));
-
-        proto_tree_add_item(feat_tree, hf_tcg_l0_feat_code, tvb, offset, 2, ENC_BIG_ENDIAN);
+            proto_tree_add_item(feat_tree, hf_tcg_l0_feat_code, tvb, offset, 2, ENC_BIG_ENDIAN);
+        }
         proto_item *version_item = proto_tree_add_item_ret_uint(feat_tree, hf_tcg_l0_feat_version, tvb,
                             offset + 2, 1, ENC_BIG_ENDIAN, &feat_version);
         int minor_hf = hf_tcg_l0_feat_reserved;
@@ -3150,15 +3429,10 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
 
         /* Fixed 12-byte layouts: Core 2.01 Tables 42/43 (TPer v1, Locking
          * v1), Pyrite SSC 2.01 / Ruby SSC 1.00 Table 5 (Locking v2), Opal SSC
-         * 2.30 Table 4 (Locking v3) and SIIS 1.20 Table 2.
-         * Core §3.3.6.3.1.2: a later Version extends an earlier one, so TPer
-         * and Locking flags are still decoded for a newer Version; SIIS is
-         * not, as its later layouts are not available here. No document
-         * defines a TPer Version other than 0x1, and the SSCs accept "0x1 or
-         * any version that supports the defined features in this SSC" (Opal
-         * SSC 2.30 §3.1.1.2 Table 3, Pyrite SSC 2.01 and Ruby SSC 1.00
-         * §3.1.1.2 Table 4), which still require Streaming and Sync
-         * Supported. */
+         * 2.30 Table 4 (Locking v3) and SIIS 1.20 Table 2.  A later Version
+         * extends an earlier one (Core 3.3.6.3.1.2), so TPer and Locking flags
+         * are decoded for a newer one too; SIIS is not, as its later layouts
+         * are not available here. */
         bool fixed_feature = feat_code == TCG_L0_FEAT_TPER ||
                              feat_code == TCG_L0_FEAT_LOCKING ||
                              feat_code == TCG_L0_FEAT_SIIS;
@@ -3355,6 +3629,489 @@ dissect_tcg_level0_discovery(tvbuff_t *tvb, packet_info *pinfo,
 /* ComPacket / Packet / Subpacket framing (Core 3.2.3), big-endian,
  * walked iteratively with per-level length clamping. */
 
+/* Where a Packet and its ComPacket end.  A data_end is clamped to the data
+ * there is, an end is what the Length field declares. */
+typedef struct {
+    uint64_t cp_end;
+    int cp_data_end;
+    bool cp_complete;       /* the declared data is all there */
+    uint32_t sequence;
+    uint64_t end;
+    int data_end;
+    bool complete;
+    bool valid;             /* captured, and no defect found so far */
+} tcg_packet_bounds;
+
+/* Whether the Packet may change session state. */
+static bool
+tcg_packet_trusted(packet_info *pinfo, const struct nvme_security_info *sec,
+                   const tcg_packet_bounds *pk)
+{
+    return !pinfo->fd->visited && sec->state_valid && sec->scope &&
+           pk->cp_complete && pk->complete && pk->valid;
+}
+
+/* The state in which a Packet finds its session, kept for later passes. */
+static tcg_snapshot *
+tcg_new_snapshot(tvbuff_t *tvb, packet_info *pinfo, int offset,
+                 const struct nvme_security_info *sec, tcg_session *session)
+{
+    tcg_snapshot *snapshot = wmem_new0(wmem_file_scope(), tcg_snapshot);
+
+    if (pinfo->fd->visited)
+        return snapshot;
+
+    snapshot->stream = session->streams[sec->send];
+    snapshot->secure = session->secure[sec->send];
+    snapshot->aborted = session->aborted;
+    snapshot->calls_closed = sec->send && session->calls_closed;
+    bool numbered = (session->properties[0].value &
+                     session->properties[1].value & TCG_PROP_SEQUENCE) != 0;
+    snapshot->numbered = numbered;
+    /* Core 5.2.2.4.1.11: synchronous if either Asynchronous is
+     * FALSE. One never observed stays unknown, as the capture may
+     * have begun after Properties, unless Level 0 showed the TPer
+     * cannot run the Asynchronous protocol (3.3.6.4.2). */
+    bool synchronous = (((session->properties[0].known &
+                          ~session->properties[0].value) |
+                         (session->properties[1].known &
+                          ~session->properties[1].value)) & TCG_PROP_ASYNC) ||
+                       (!(session->properties[0].known & TCG_PROP_ASYNC) &&
+                        wmem_map_contains(tcg_sync_only, sec->scope));
+    snapshot->synchronous = synchronous;
+    uint32_t sequence = tvb_get_ntohl(tvb, offset + 8);
+    uint32_t last_sequence = session->last_sequence[sec->send];
+    if (numbered && session->sequence_seen[sec->send]) {
+        /* Core 3.2.3.3.1.2: the recipient ignores only a SeqNumber
+         * at or below the last acted-on one, and the 32-bit
+         * counter aborts on wrap; it is not modular ordering. */
+        snapshot->wrapped = last_sequence == UINT32_MAX && sequence == 0;
+        snapshot->duplicate = !snapshot->wrapped && sequence <= last_sequence;
+        snapshot->gap = (uint64_t)sequence > (uint64_t)last_sequence + 1;
+        snapshot->expected = last_sequence + 1;
+    } else if (numbered && session->started) {
+        snapshot->gap = sequence != 1;
+        snapshot->expected = 1;
+    }
+    /* Without observed startup the first acted-on packet, or one after
+     * a gap, anchors the sequence (Core 3.3.9.3 is not tracked). */
+    /* A synchronous method may span Subpackets and Packets,
+     * but not the next ComPacket (Core 3.3.10.3(a)). Nothing
+     * spans a gap: the missing packet's tokens are unknown. */
+    /* A missing call or response would shift every later
+     * pairing, so pairing restarts after a gap. */
+    if (snapshot->gap && sec->state_valid) {
+        session->pending = session->pending_tail = NULL;
+        session->pairing_gen++;
+    }
+    if (snapshot->gap || (synchronous &&
+        (session->last_frame[sec->send] != pinfo->num ||
+         session->last_layer[sec->send] != pinfo->curr_layer_num))) {
+        bool eos = snapshot->stream.eos;
+        memset(&snapshot->stream, 0, sizeof(snapshot->stream));
+        snapshot->stream.eos = eos;
+    }
+    return snapshot;
+}
+
+/* Add the Packet header and set the Packet's bounds. */
+static proto_tree *
+dissect_tcg_packet_header(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cp_tree,
+                          int offset, const struct nvme_security_info *sec,
+                          tcg_packet_bounds *pk, proto_item **item)
+{
+    proto_tree *pkt_tree, *ses_tree;
+    proto_item *pkt_item, *pkt_len_item, *ses_item;
+    uint32_t    pkt_len, tsn, hsn;
+    int         start = offset;
+
+    pkt_item = proto_tree_add_item(cp_tree, hf_tcg_packet, tvb, offset, -1, ENC_NA);
+    pkt_tree = proto_item_add_subtree(pkt_item, ett_tcg_packet);
+
+    ses_tree = proto_tree_add_subtree(pkt_tree, tvb, offset, 8,
+                                      ett_tcg_session, &ses_item, "Session");
+    proto_tree_add_item_ret_uint(ses_tree, hf_tcg_packet_tsn, tvb, offset, 4,
+                                 ENC_BIG_ENDIAN, &tsn);
+    proto_tree_add_item_ret_uint(ses_tree, hf_tcg_packet_hsn, tvb, offset + 4, 4,
+                                 ENC_BIG_ENDIAN, &hsn);
+    proto_item_append_text(ses_item, " (TSN 0x%08x, HSN 0x%08x)", tsn, hsn);
+    proto_tree_add_item_ret_uint(pkt_tree, hf_tcg_packet_seq, tvb, offset + 8, 4,
+                                 ENC_BIG_ENDIAN, &pk->sequence);
+    proto_tree_add_item(pkt_tree, hf_tcg_packet_reserved, tvb,
+                        offset + 12, 2, ENC_BIG_ENDIAN);
+    proto_tree_add_item(pkt_tree, hf_tcg_packet_ack_type, tvb,
+                        offset + 14, 2, ENC_BIG_ENDIAN);
+    proto_tree_add_item(pkt_tree, hf_tcg_packet_ack, tvb, offset + 16, 4,
+                        ENC_BIG_ENDIAN);
+    pkt_len_item = proto_tree_add_item_ret_uint(pkt_tree,
+            hf_tcg_packet_length, tvb, offset + 20, 4, ENC_BIG_ENDIAN,
+            &pkt_len);
+    proto_item_append_text(pkt_item, " (TSN 0x%08x, HSN 0x%08x, Seq %u)",
+                           tsn, hsn, pk->sequence);
+
+    offset += TCG_PACKET_HDR_LEN;
+
+    pk->end = (uint64_t)offset + pkt_len;
+    pk->complete = pkt_len <= (uint32_t)(pk->cp_data_end - offset);
+    pk->data_end = pk->complete ? offset + (int)pkt_len : pk->cp_data_end;
+    if (!pk->complete)
+        tcg_report_length_overrun(pinfo, pkt_len_item, pkt_item,
+                                  pk->end, sec->xfer_len, pk->cp_complete);
+    proto_item_set_len(pkt_item, pk->data_end - start);
+    pk->valid = tvb_captured_length(tvb) >= (unsigned)pk->data_end;
+    *item = pkt_item;
+    return pkt_tree;
+}
+
+/* Validate the complete immediate parent before admitting any stream or
+ * session observation from this Packet: clear pk->valid for any defect.
+ * Display still walks the bounded available bytes and attributes the defect.
+ *
+ * A Packet whose only defect is that a short transfer stopped inside it (a
+ * transfer_short report) is sound: it pairs, though its partial stream is not
+ * committed.  Any other defect makes it unsound. */
+static bool
+tcg_packet_sound(tvbuff_t *tvb, int offset, uint32_t xfer_len, tcg_packet_bounds *pk)
+{
+    bool sound = pk->valid &&
+                 (pk->cp_complete ? pk->complete :
+                  xfer_len != 0 && pk->cp_end <= xfer_len &&
+                  (pk->complete || pk->end <= pk->cp_end));
+
+    for (int check = offset; pk->valid && check < pk->data_end; ) {
+        if (pk->data_end - check < TCG_SUBPACKET_HDR_LEN) {
+            pk->valid = false;
+            if (pk->complete || (uint64_t)check + TCG_SUBPACKET_HDR_LEN > pk->end)
+                sound = false;
+            break;
+        }
+        uint32_t length = tvb_get_ntohl(tvb, check + 8);
+        uint16_t kind = tvb_get_ntohs(tvb, check + 6);
+        uint64_t next = (uint64_t)check + TCG_SUBPACKET_HDR_LEN +
+                        length + ((4 - length % 4) % 4);
+        if (kind == TCG_SUBPACKET_KIND_CREDIT && length != 4) {
+            pk->valid = sound = false;
+            break;
+        }
+        if (next > (unsigned)pk->data_end) {
+            pk->valid = false;
+            if (pk->complete || next > pk->end)
+                sound = false;
+            break;
+        }
+        if (kind == TCG_SUBPACKET_KIND_DATA) {
+            for (int i = check + TCG_SUBPACKET_HDR_LEN + (int)length;
+                 i < (int)next; i++) {
+                if (tvb_get_uint8(tvb, i) != 0)
+                    pk->valid = sound = false;
+            }
+        }
+        check = (int)next;
+    }
+    return sound;
+}
+
+/* Returns the offset of the next Subpacket. */
+static int
+dissect_tcg_subpacket(tvbuff_t *tvb, packet_info *pinfo, proto_tree *pkt_tree,
+                      int offset, tcg_packet_bounds *pk, tcg_stream *stream,
+                      tcg_ts_ctx *ts)
+{
+    proto_tree *sp_tree;
+    proto_item *sp_item, *sp_kind_item, *sp_len_item;
+    uint32_t    sp_kind, sp_len;
+    int         sp_payload_len, pad;
+
+    if (pk->data_end - offset < TCG_SUBPACKET_HDR_LEN) {
+        pk->valid = false;
+        proto_item *ti = proto_tree_add_item(pkt_tree,
+                hf_tcg_raw_data, tvb, offset,
+                pk->data_end - offset, ENC_NA);
+        if (pk->complete || pk->cp_complete)
+            expert_add_info(pinfo, ti, &ei_tcg_truncated);
+        else
+            tcg_report_truncated(tvb, pinfo, ti, pk->data_end, ts->xfer_len);
+        return pk->data_end;
+    }
+
+    sp_item = proto_tree_add_item(pkt_tree, hf_tcg_subpacket, tvb,
+                                  offset, -1, ENC_NA);
+    sp_tree = proto_item_add_subtree(sp_item, ett_tcg_subpacket);
+
+    proto_tree_add_item(sp_tree, hf_tcg_subpacket_reserved, tvb,
+                        offset, 6, ENC_NA);
+    sp_kind_item = proto_tree_add_item_ret_uint(sp_tree,
+            hf_tcg_subpacket_kind, tvb, offset + 6, 2,
+            ENC_BIG_ENDIAN, &sp_kind);
+    sp_len_item = proto_tree_add_item_ret_uint(sp_tree,
+            hf_tcg_subpacket_length, tvb, offset + 8, 4,
+            ENC_BIG_ENDIAN, &sp_len);
+    proto_item_append_text(sp_item, " (%s, %u bytes)",
+            rval_to_str_const(sp_kind, tcg_subpacket_kind_rvals,
+                              "Reserved"), sp_len);
+    if (sp_kind != TCG_SUBPACKET_KIND_DATA &&
+        sp_kind != TCG_SUBPACKET_KIND_CREDIT)
+        expert_add_info(pinfo, sp_kind_item, &ei_tcg_subpacket_kind);
+    /* Core 2.01 3.2.3.4.2.1.3: always 4 for Credit Control. */
+    else if (sp_kind == TCG_SUBPACKET_KIND_CREDIT && sp_len != 4)
+        expert_add_info(pinfo, sp_len_item, &ei_tcg_credit_length);
+
+    offset += TCG_SUBPACKET_HDR_LEN;
+
+    sp_payload_len = (int)sp_len;
+    if (sp_len > (uint32_t)(pk->data_end - offset)) {
+        pk->valid = false;
+        tcg_report_length_overrun(pinfo, sp_len_item, sp_item,
+                                  (uint64_t)offset + sp_len, ts->xfer_len,
+                                  pk->complete || pk->cp_complete);
+        sp_payload_len = pk->data_end - offset;
+    }
+
+    if (sp_payload_len > 0) {
+        switch (sp_kind) {
+        case TCG_SUBPACKET_KIND_DATA:
+            if (ts->atom_violation) {
+                proto_tree_add_item(sp_tree, hf_tcg_raw_data, tvb,
+                                    offset, sp_payload_len, ENC_NA);
+                break;
+            }
+            ts->observe = ts->control_session && tcg_packet_trusted(pinfo, ts->sec, pk);
+            ts->data_end = offset + sp_payload_len;
+            ts->complete = sp_len == (uint32_t)sp_payload_len;
+            dissect_tcg_token_stream(tvb, pinfo, sp_tree, offset,
+                                     sp_payload_len, stream, ts);
+            break;
+        case TCG_SUBPACKET_KIND_CREDIT:
+            if (sp_len == 4 && sp_payload_len == 4) {
+                proto_tree_add_item(sp_tree, hf_tcg_subpacket_credit,
+                                    tvb, offset, 4, ENC_BIG_ENDIAN);
+            } else {
+                proto_tree_add_item(sp_tree,
+                        hf_tcg_raw_data, tvb, offset,
+                        sp_payload_len, ENC_NA);
+            }
+            break;
+        default:
+            proto_tree_add_item(sp_tree, hf_tcg_raw_data, tvb,
+                                offset, sp_payload_len, ENC_NA);
+            break;
+        }
+    }
+    offset += sp_payload_len;
+
+    /* Subpacket payloads are padded to 4-byte alignment; the pad is
+     * not included in the Length field. */
+    pad = (4 - (int)(sp_len % 4)) % 4;
+    if (pad > pk->data_end - offset) {
+        if (sp_kind == TCG_SUBPACKET_KIND_DATA &&
+            sp_len == (uint32_t)sp_payload_len)
+            tcg_report_length_overrun(pinfo, sp_len_item, sp_item,
+                                      (uint64_t)offset + pad, ts->xfer_len,
+                                      pk->complete || pk->cp_complete);
+        pad = pk->data_end - offset;
+    }
+    if (pad > 0) {
+        proto_item *pad_item = proto_tree_add_item(sp_tree,
+                hf_tcg_subpacket_pad, tvb, offset, pad, ENC_NA);
+        /* The same condition leaves the Packet unsound above. */
+        for (int i = 0; sp_kind == TCG_SUBPACKET_KIND_DATA && i < pad; i++) {
+            if (tvb_get_uint8(tvb, offset + i) != 0) {
+                expert_add_info(pinfo, pad_item, &ei_tcg_pad_nonzero);
+                break;
+            }
+        }
+        offset += pad;
+    }
+    proto_item_set_len(sp_item, TCG_SUBPACKET_HDR_LEN + sp_payload_len + pad);
+    return offset;
+}
+
+/* Keep what a decoded, trusted Packet changed in its session. */
+static void
+tcg_commit_packet(packet_info *pinfo, const tcg_packet_bounds *pk,
+                  const tcg_stream *stream, const tcg_ts_ctx *ts)
+{
+    const struct nvme_security_info *sec = ts->sec;
+    const tcg_snapshot *snapshot = ts->snapshot;
+    tcg_session *session = ts->session;
+    tcg_send_undo *undo = ts->undo;
+
+    /* Core 3.2.2.4.2(5): keep completed method observations, but
+     * discard the violating control Packet's remaining stream,
+     * including any forensic parse of subsequent Subpackets. */
+    if (ts->control_invalid)
+        memset(&session->streams[sec->send], 0, sizeof(tcg_stream));
+    else
+        session->streams[sec->send] = *stream;
+    /* Only a numbered Packet anchors; tcg_observe_method cleared both
+     * anchors when numbering was negotiated. */
+    if (snapshot->numbered) {
+        session->last_sequence[sec->send] = pk->sequence;
+        session->sequence_seen[sec->send] = true;
+    }
+    if (undo) {
+        /* Only a host Packet closes the session (tcg_ts_ctx.host_abort). */
+        if (sec->send && session->calls_closed && !snapshot->calls_closed)
+            undo->closed_set = true;
+        undo->stream_set = true;
+        undo->sequence_set |= snapshot->numbered;
+        undo->sequence = session->last_sequence[sec->send];
+    }
+    /* Core 3.2.2.4.2 item 5: an unexpected token from the host, here
+     * in a status list, aborts a regular session.  Nothing follows
+     * from the TPer's own malformed list. */
+    if (ts->status_violation && sec->send && !ts->control_session)
+        tcg_abort_session(session, "session aborted after a malformed status list");
+    else if (ts->atom_violation && !ts->control_session)
+        tcg_abort_session(session, "session aborted after an atom spanning a"
+                          " synchronous ComPacket");
+    session->last_frame[sec->send] = pinfo->num;
+    session->last_layer[sec->send] = pinfo->curr_layer_num;
+}
+
+/* Returns the offset of the next Packet. */
+static int
+dissect_tcg_packet(tvbuff_t *tvb, packet_info *pinfo, proto_tree *cp_tree,
+                   int offset, const struct nvme_security_info *sec,
+                   uint32_t comid, wmem_map_t *snapshots, tcg_packet_bounds pk)
+{
+    proto_tree *pkt_tree;
+    proto_item *pkt_item;
+    tcg_ts_ctx  ts = { .sec = sec, .comid = comid, .xfer_len = sec->xfer_len,
+                       .tvb = tvb };
+    tcg_session scratch = { 0 };
+    tcg_session *session;
+    tcg_stream stream;
+    tcg_snapshot *snapshot;
+
+    if (pk.cp_data_end - offset < TCG_PACKET_HDR_LEN) {
+        proto_item *ti = proto_tree_add_item(cp_tree, hf_tcg_raw_data, tvb, offset,
+                                             pk.cp_data_end - offset, ENC_NA);
+        if (pk.cp_complete)
+            expert_add_info(pinfo, ti, &ei_tcg_truncated);
+        else
+            tcg_report_truncated(tvb, pinfo, ti, pk.cp_data_end, sec->xfer_len);
+        return pk.cp_data_end;
+    }
+
+    /* Only data that may advance state makes a session. */
+    if (sec->scope && !pinfo->fd->visited) {
+        uint32_t tsn = tvb_get_ntohl(tvb, offset);
+        uint32_t hsn = tvb_get_ntohl(tvb, offset + 4);
+
+        session = sec->state_valid ? tcg_get_session(sec, comid, tsn, hsn)
+                                   : tcg_peek_session(sec, comid, tsn, hsn, &scratch);
+    } else {
+        session = &scratch;
+    }
+    ts.control_session = tvb_get_ntoh64(tvb, offset) == 0;
+    snapshot = wmem_map_lookup(snapshots, GUINT_TO_POINTER(offset));
+    ts.record_pairs = !snapshot;
+    if (!snapshot) {
+        snapshot = tcg_new_snapshot(tvb, pinfo, offset, sec, session);
+        wmem_map_insert(snapshots, GUINT_TO_POINTER(offset), snapshot);
+    }
+    stream = snapshot->stream;
+    ts.snapshot = snapshot;
+    /* Only data that may advance state changes the session. */
+    bool tracked = session != &scratch && sec->state_valid;
+    /* A Send, or a Receive whose completion comes after its data
+     * (request_frame set), may yet fail and be undone. */
+    ts.undo = tracked && (sec->send || sec->request_frame) ?
+              tcg_send_undo_entry(pinfo, sec, session) : NULL;
+
+    pkt_tree = dissect_tcg_packet_header(tvb, pinfo, cp_tree, offset, sec, &pk, &pkt_item);
+    offset += TCG_PACKET_HDR_LEN;
+
+    const char *sequence_reason =
+        snapshot->aborted ? snapshot->aborted :
+        snapshot->wrapped ? "sequence number wrapped; session aborted" :
+        snapshot->duplicate ? "previously acted-on sequence" : NULL;
+    if (snapshot->gap && !sequence_reason) {
+        expert_add_info_format(pinfo, pkt_item, &ei_tcg_sequence_gap,
+                               "SeqNumber %u, expected %u; tracking resumes from this"
+                               " Packet (Core 3.2.3.3.1.2)",
+                               pk.sequence, snapshot->expected);
+        proto_item_append_text(pkt_item, " (sequence gap)");
+        col_append_str(pinfo->cinfo, COL_INFO, " (sequence gap)");
+    }
+    /* Core 3.2.2.4.1: the TPer has aborted the session; the Packet is
+     * still decoded, but its calls are not paired. */
+    if (snapshot->calls_closed && !sequence_reason) {
+        const char *closed = " (session aborted after a reserved token)";
+        proto_item_append_text(pkt_item, "%s", closed);
+        col_append_str(pinfo->cinfo, COL_INFO, closed);
+    }
+    if (sequence_reason || snapshot->secure) {
+        proto_tree_add_item(pkt_tree, snapshot->secure ? hf_tcg_secure_data : hf_tcg_raw_data, tvb, offset,
+                            pk.data_end - offset, ENC_NA);
+        if (sequence_reason) {
+            proto_item_append_text(pkt_item, " (%s)", sequence_reason);
+            col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)", sequence_reason);
+        }
+        if (tcg_packet_trusted(pinfo, sec, &pk)) {
+            if (snapshot->wrapped) {
+                tcg_abort_session(session, "session aborted after sequence wrap");
+            } else if (!sequence_reason) {
+                session->last_sequence[sec->send] = pk.sequence;
+                session->sequence_seen[sec->send] = true;
+                if (ts.undo) {
+                    ts.undo->sequence = session->last_sequence[sec->send];
+                    ts.undo->sequence_set = true;
+                }
+            }
+        }
+        return pk.data_end;
+    }
+
+    bool sound = tcg_packet_sound(tvb, offset, sec->xfer_len, &pk);
+
+    /* Pairing is session state: only a sound Packet queues a call or
+     * consumes one. */
+    ts.session = tracked && sound ? session : NULL;
+    /* A numbered Packet that was not acted on is sent again, or leaves a
+     * sequence gap that restarts pairing. */
+    ts.unsound_session = tracked && !sound && !snapshot->numbered ? session : NULL;
+    /* Only a complete, trusted host Packet, as for the stream commit
+     * below, can abort its regular session. */
+    ts.host_abort = ts.session && sec->send && !ts.control_session &&
+                    tcg_packet_trusted(pinfo, sec, &pk);
+
+    /* Core 3.3.10.3(a): a synchronous atom cannot need bytes past the
+     * end of a complete, fully captured ComPacket. */
+    ts.sync_cp_end = snapshot->synchronous && pk.cp_complete &&
+                      tvb_captured_length(tvb) >= (unsigned)pk.cp_data_end ?
+                      pk.cp_data_end : 0;
+
+    /* Every Subpacket has at least its header, so this ends. */
+    while (offset < pk.data_end)
+        offset = dissect_tcg_subpacket(tvb, pinfo, pkt_tree, offset, &pk, &stream, &ts);
+    if (tcg_packet_trusted(pinfo, sec, &pk))
+        tcg_commit_packet(pinfo, &pk, &stream, &ts);
+    return pk.data_end;
+}
+
+/* What a ComPacket with no Packets says. */
+static const char *
+tcg_empty_compacket_state(tvbuff_t *tvb, const struct nvme_security_info *sec,
+                          uint32_t comid, uint32_t comid_ext)
+{
+    if (sec->send)
+        return "empty ComPacket";
+
+    uint32_t outstanding = tvb_get_ntohl(tvb, 8);
+    uint32_t min_transfer = tvb_get_ntohl(tvb, 12);
+
+    if (comid >= 0x1000 && comid_ext == 0xffff && comid == sec->spsp &&
+        outstanding == 0 && min_transfer == 0)
+        return "inactive ComID";
+    if (outstanding == 1 && min_transfer == 0)
+        return "response being prepared";
+    if (outstanding || min_transfer)
+        return "response available; allocation too small";
+    return "no pending response data";
+}
+
 static void
 dissect_tcg_compacket(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                       const struct nvme_security_info *sec)
@@ -3364,9 +4121,8 @@ dissect_tcg_compacket(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     int         offset = 0;
     int         remaining;
     uint32_t    cp_len;
-    int         cp_payload_len, cp_payload_end;
     uint32_t    xfer_len = sec->xfer_len;
-    bool        cp_complete;
+    tcg_packet_bounds pk = { 0 };
     uint32_t    comid, comid_ext;
     struct nvme_security_info routed;
     wmem_map_t *snapshots = p_get_proto_data(wmem_file_scope(), pinfo,
@@ -3415,21 +4171,8 @@ dissect_tcg_compacket(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         routed.scope = NULL;
         sec = &routed;
     }
-    comid = comid << 16 | comid_ext;
     if (cp_len == 0) {
-        const char *state = "empty ComPacket";
-        if (!sec->send) {
-            if ((comid >> 16) >= 0x1000 && (comid & 0xffff) == 0xffff &&
-                (comid >> 16) == sec->spsp &&
-                tvb_get_ntohl(tvb, 8) == 0 && tvb_get_ntohl(tvb, 12) == 0)
-                state = "inactive ComID";
-            else if (tvb_get_ntohl(tvb, 8) == 1 && tvb_get_ntohl(tvb, 12) == 0)
-                state = "response being prepared";
-            else if (tvb_get_ntohl(tvb, 8) || tvb_get_ntohl(tvb, 12))
-                state = "response available; allocation too small";
-            else
-                state = "no pending response data";
-        }
+        const char *state = tcg_empty_compacket_state(tvb, sec, comid, comid_ext);
         proto_item_append_text(cp_item, " (%s)", state);
         col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)", state);
     }
@@ -3437,366 +4180,16 @@ dissect_tcg_compacket(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     offset += TCG_COMPACKET_HDR_LEN;
     remaining = tvb_reported_length_remaining(tvb, offset);
 
-    cp_payload_len = (int)cp_len;
-    cp_complete = cp_len <= (uint32_t)remaining;
-    if (cp_len > (uint32_t)remaining) {
-        tcg_report_length_overrun(pinfo, len_item, cp_item,
-                                  (uint64_t)offset + cp_len, xfer_len, false);
-        cp_payload_len = remaining;
-    }
-    cp_payload_end = offset + cp_payload_len;
-    proto_item_set_len(cp_item, TCG_COMPACKET_HDR_LEN + cp_payload_len);
+    pk.cp_end = (uint64_t)offset + cp_len;
+    pk.cp_complete = cp_len <= (uint32_t)remaining;
+    pk.cp_data_end = offset + (pk.cp_complete ? (int)cp_len : remaining);
+    if (!pk.cp_complete)
+        tcg_report_length_overrun(pinfo, len_item, cp_item, pk.cp_end, xfer_len, false);
+    proto_item_set_len(cp_item, pk.cp_data_end);
 
-    /* Packets */
-    while (offset < cp_payload_end) {
-        proto_tree *pkt_tree, *ses_tree;
-        proto_item *pkt_item, *pkt_len_item;
-        uint32_t    pkt_len, seq_number;
-        int         pkt_payload_len, pkt_payload_end;
-        bool        pkt_complete;
-        tcg_ts_ctx  ts = { .sec = sec, .comid = comid, .xfer_len = xfer_len };
-        bool        packet_valid = true;
-        int         packet_offset = offset;
-        tcg_session scratch = { 0 };
-        tcg_session *session;
-        tcg_stream stream;
-        tcg_snapshot *snapshot;
-
-        if (cp_payload_end - offset < TCG_PACKET_HDR_LEN) {
-            proto_item *ti = proto_tree_add_item(cp_tree, hf_tcg_raw_data,
-                                                 tvb, offset,
-                                                 cp_payload_end - offset,
-                                                 ENC_NA);
-            if (cp_complete)
-                expert_add_info(pinfo, ti, &ei_tcg_truncated);
-            else
-                tcg_report_truncated(tvb, pinfo, ti, cp_payload_end, xfer_len);
-            break;
-        }
-
-        /* Only data that may advance state makes a session. */
-        if (sec->scope && !pinfo->fd->visited) {
-            uint32_t tsn = tvb_get_ntohl(tvb, offset);
-            uint32_t hsn = tvb_get_ntohl(tvb, offset + 4);
-
-            session = sec->state_valid ? tcg_get_session(sec, comid, tsn, hsn)
-                                       : tcg_peek_session(sec, comid, tsn, hsn, &scratch);
-        } else {
-            session = &scratch;
-        }
-        ts.control_session = tvb_get_ntoh64(tvb, offset) == 0;
-        snapshot = wmem_map_lookup(snapshots, GUINT_TO_POINTER(packet_offset));
-        ts.record_pairs = !snapshot;
-        if (!snapshot) {
-            snapshot = wmem_new0(wmem_file_scope(), tcg_snapshot);
-            if (!pinfo->fd->visited) {
-                snapshot->stream = session->streams[sec->send];
-                snapshot->secure = session->secure[sec->send];
-                snapshot->aborted = session->aborted;
-                bool numbered = (session->properties[0].value &
-                                 session->properties[1].value & TCG_PROP_SEQUENCE) != 0;
-                snapshot->numbered = numbered;
-                /* Core 5.2.2.4.1.11: synchronous if either Asynchronous is
-                 * FALSE. One never observed stays unknown, as the capture may
-                 * have begun after Properties, unless Level 0 showed the TPer
-                 * cannot run the Asynchronous protocol (3.3.6.4.2). */
-                bool synchronous = (((session->properties[0].known &
-                                      ~session->properties[0].value) |
-                                     (session->properties[1].known &
-                                      ~session->properties[1].value)) & TCG_PROP_ASYNC) ||
-                                   (!(session->properties[0].known & TCG_PROP_ASYNC) &&
-                                    wmem_map_contains(tcg_sync_only, sec->scope));
-                snapshot->synchronous = synchronous;
-                uint32_t sequence = tvb_get_ntohl(tvb, offset + 8);
-                uint32_t last_sequence = session->last_sequence[sec->send];
-                if (numbered && session->sequence_seen[sec->send]) {
-                    /* Core 3.2.3.3.1.2: the recipient ignores only a SeqNumber
-                     * at or below the last acted-on one, and the 32-bit
-                     * counter aborts on wrap; it is not modular ordering. */
-                    snapshot->wrapped = last_sequence == UINT32_MAX && sequence == 0;
-                    snapshot->duplicate = !snapshot->wrapped && sequence <= last_sequence;
-                    snapshot->gap = (uint64_t)sequence > (uint64_t)last_sequence + 1;
-                    snapshot->expected = last_sequence + 1;
-                } else if (numbered && session->started) {
-                    snapshot->gap = sequence != 1;
-                    snapshot->expected = 1;
-                }
-                /* Without observed startup the first acted-on packet, or one after
-                 * a gap, anchors the sequence (Core 3.3.9.3 is not tracked). */
-                /* A synchronous method may span Subpackets and Packets,
-                 * but not the next ComPacket (Core 3.3.10.3(a)). Nothing
-                 * spans a gap: the missing packet's tokens are unknown. */
-                /* A missing call or response would shift every later
-                 * pairing, so pairing restarts after a gap. */
-                if (snapshot->gap && sec->state_valid)
-                    session->pending = session->pending_tail = NULL;
-                if (snapshot->gap || (synchronous &&
-                    (session->last_frame[sec->send] != pinfo->num ||
-                     session->last_layer[sec->send] != pinfo->curr_layer_num))) {
-                    bool eos = snapshot->stream.eos;
-                    memset(&snapshot->stream, 0, sizeof(snapshot->stream));
-                    snapshot->stream.eos = eos;
-                }
-            }
-            wmem_map_insert(snapshots, GUINT_TO_POINTER(packet_offset), snapshot);
-        }
-        stream = snapshot->stream;
-        ts.snapshot = snapshot;
-        /* Pairing is session state: only data that may advance state takes part. */
-        ts.session = (session != &scratch && sec->state_valid) ? session : NULL;
-        tcg_send_undo *undo = ts.session && sec->send ?
-                              tcg_send_undo_entry(pinfo, sec, session) : NULL;
-        pkt_item = proto_tree_add_item(cp_tree, hf_tcg_packet, tvb, offset,
-                                       -1, ENC_NA);
-        pkt_tree = proto_item_add_subtree(pkt_item, ett_tcg_packet);
-
-        ses_tree = proto_tree_add_subtree_format(pkt_tree, tvb, offset, 8,
-                ett_tcg_session, NULL, "Session (TSN 0x%08x, HSN 0x%08x)",
-                tvb_get_ntohl(tvb, offset), tvb_get_ntohl(tvb, offset + 4));
-        proto_tree_add_item(ses_tree, hf_tcg_packet_tsn, tvb, offset, 4,
-                            ENC_BIG_ENDIAN);
-        proto_tree_add_item(ses_tree, hf_tcg_packet_hsn, tvb, offset + 4, 4,
-                            ENC_BIG_ENDIAN);
-        proto_tree_add_item_ret_uint(pkt_tree, hf_tcg_packet_seq, tvb, offset + 8, 4,
-                                     ENC_BIG_ENDIAN, &seq_number);
-        proto_tree_add_item(pkt_tree, hf_tcg_packet_reserved, tvb,
-                            offset + 12, 2, ENC_BIG_ENDIAN);
-        proto_tree_add_item(pkt_tree, hf_tcg_packet_ack_type, tvb,
-                            offset + 14, 2, ENC_BIG_ENDIAN);
-        proto_tree_add_item(pkt_tree, hf_tcg_packet_ack, tvb, offset + 16, 4,
-                            ENC_BIG_ENDIAN);
-        pkt_len_item = proto_tree_add_item_ret_uint(pkt_tree,
-                hf_tcg_packet_length, tvb, offset + 20, 4, ENC_BIG_ENDIAN,
-                &pkt_len);
-        proto_item_append_text(pkt_item, " (TSN 0x%08x, HSN 0x%08x, Seq %u)",
-                               tvb_get_ntohl(tvb, offset),
-                               tvb_get_ntohl(tvb, offset + 4),
-                               tvb_get_ntohl(tvb, offset + 8));
-
-        offset += TCG_PACKET_HDR_LEN;
-
-        pkt_payload_len = (int)pkt_len;
-        pkt_complete = pkt_len <= (uint32_t)(cp_payload_end - offset);
-        if (pkt_len > (uint32_t)(cp_payload_end - offset)) {
-            tcg_report_length_overrun(pinfo, pkt_len_item, pkt_item,
-                                      (uint64_t)offset + pkt_len, xfer_len, cp_complete);
-            pkt_payload_len = cp_payload_end - offset;
-        }
-        pkt_payload_end = offset + pkt_payload_len;
-        proto_item_set_len(pkt_item, TCG_PACKET_HDR_LEN + pkt_payload_len);
-
-        const char *sequence_reason =
-            snapshot->aborted ? snapshot->aborted :
-            snapshot->wrapped ? "sequence number wrapped; session aborted" :
-            snapshot->duplicate ? "previously acted-on sequence" : NULL;
-        if (snapshot->gap && !sequence_reason) {
-            expert_add_info_format(pinfo, pkt_item, &ei_tcg_sequence_gap,
-                                   "SeqNumber %u, expected %u; tracking resumes from this"
-                                   " Packet (Core 3.2.3.3.1.2)",
-                                   seq_number, snapshot->expected);
-            proto_item_append_text(pkt_item, " (sequence gap)");
-            col_append_str(pinfo->cinfo, COL_INFO, " (sequence gap)");
-        }
-        if (sequence_reason || snapshot->secure) {
-            proto_tree_add_item(pkt_tree, snapshot->secure ? hf_tcg_secure_data : hf_tcg_raw_data, tvb, offset,
-                                pkt_payload_len, ENC_NA);
-            if (sequence_reason) {
-                proto_item_append_text(pkt_item, " (%s)", sequence_reason);
-                col_append_fstr(pinfo->cinfo, COL_INFO, " (%s)", sequence_reason);
-            }
-            if (!pinfo->fd->visited && cp_complete && pkt_complete &&
-                sec->state_valid && sec->scope &&
-                tvb_captured_length(tvb) >= (unsigned)pkt_payload_end) {
-                if (snapshot->wrapped) {
-                    tcg_abort_session(session, "session aborted after sequence wrap");
-                } else if (!sequence_reason) {
-                    session->last_sequence[sec->send] = tvb_get_ntohl(tvb, packet_offset + 8);
-                    session->sequence_seen[sec->send] = true;
-                    if (undo) {
-                        undo->sequence = session->last_sequence[1];
-                        undo->sequence_set = true;
-                    }
-                }
-            }
-            offset = pkt_payload_end;
-            continue;
-        }
-
-        /* Validate the complete immediate parent before admitting any stream
-         * or session observation from this Packet. Display still walks the
-         * bounded available bytes and attributes the structural defect. */
-        packet_valid = tvb_captured_length(tvb) >= (unsigned)pkt_payload_end;
-        for (int check = offset; packet_valid && check < pkt_payload_end; ) {
-            if (pkt_payload_end - check < TCG_SUBPACKET_HDR_LEN) {
-                packet_valid = false;
-                break;
-            }
-            uint32_t length = tvb_get_ntohl(tvb, check + 8);
-            uint16_t kind = tvb_get_ntohs(tvb, check + 6);
-            uint64_t next = (uint64_t)check + TCG_SUBPACKET_HDR_LEN +
-                            length + ((4 - length % 4) % 4);
-            if (next > (unsigned)pkt_payload_end ||
-                (kind == TCG_SUBPACKET_KIND_CREDIT && length != 4)) {
-                packet_valid = false;
-                break;
-            }
-            if (kind == TCG_SUBPACKET_KIND_DATA) {
-                for (int i = check + TCG_SUBPACKET_HDR_LEN + (int)length;
-                     i < (int)next; i++) {
-                    if (tvb_get_uint8(tvb, i) != 0)
-                        packet_valid = false;
-                }
-            }
-            check = (int)next;
-        }
-
-        /* Core 3.3.10.3(a): a synchronous atom cannot need bytes past the
-         * end of a complete, fully captured ComPacket. */
-        ts.sync_cp_end = snapshot->synchronous && cp_complete &&
-                          tvb_captured_length(tvb) >= (unsigned)cp_payload_end ?
-                          cp_payload_end : 0;
-
-        /* Subpackets */
-        while (offset < pkt_payload_end) {
-            proto_tree *sp_tree;
-            proto_item *sp_item, *sp_kind_item, *sp_len_item;
-            uint32_t    sp_kind, sp_len;
-            int         sp_payload_len, pad;
-
-            if (pkt_payload_end - offset < TCG_SUBPACKET_HDR_LEN) {
-                packet_valid = false;
-                proto_item *ti = proto_tree_add_item(pkt_tree,
-                        hf_tcg_raw_data, tvb, offset,
-                        pkt_payload_end - offset, ENC_NA);
-                if (pkt_complete || cp_complete)
-                    expert_add_info(pinfo, ti, &ei_tcg_truncated);
-                else
-                    tcg_report_truncated(tvb, pinfo, ti, pkt_payload_end, xfer_len);
-                break;
-            }
-
-            sp_item = proto_tree_add_item(pkt_tree, hf_tcg_subpacket, tvb,
-                                          offset, -1, ENC_NA);
-            sp_tree = proto_item_add_subtree(sp_item, ett_tcg_subpacket);
-
-            proto_tree_add_item(sp_tree, hf_tcg_subpacket_reserved, tvb,
-                                offset, 6, ENC_NA);
-            sp_kind_item = proto_tree_add_item_ret_uint(sp_tree,
-                    hf_tcg_subpacket_kind, tvb, offset + 6, 2,
-                    ENC_BIG_ENDIAN, &sp_kind);
-            sp_len_item = proto_tree_add_item_ret_uint(sp_tree,
-                    hf_tcg_subpacket_length, tvb, offset + 8, 4,
-                    ENC_BIG_ENDIAN, &sp_len);
-            proto_item_append_text(sp_item, " (%s, %u bytes)",
-                    rval_to_str_const(sp_kind, tcg_subpacket_kind_rvals,
-                                      "Reserved"), sp_len);
-            if (sp_kind != TCG_SUBPACKET_KIND_DATA &&
-                sp_kind != TCG_SUBPACKET_KIND_CREDIT)
-                expert_add_info(pinfo, sp_kind_item, &ei_tcg_subpacket_kind);
-            /* Core 2.01 3.2.3.4.2.1.3: always 4 for Credit Control. */
-            else if (sp_kind == TCG_SUBPACKET_KIND_CREDIT && sp_len != 4)
-                expert_add_info(pinfo, sp_len_item, &ei_tcg_credit_length);
-
-            offset += TCG_SUBPACKET_HDR_LEN;
-
-            sp_payload_len = (int)sp_len;
-            if (sp_len > (uint32_t)(pkt_payload_end - offset)) {
-                packet_valid = false;
-                tcg_report_length_overrun(pinfo, sp_len_item, sp_item,
-                                          (uint64_t)offset + sp_len, xfer_len,
-                                          pkt_complete || cp_complete);
-                sp_payload_len = pkt_payload_end - offset;
-            }
-
-            if (sp_payload_len > 0) {
-                switch (sp_kind) {
-                case TCG_SUBPACKET_KIND_DATA:
-                    if (ts.atom_violation) {
-                        proto_tree_add_item(sp_tree, hf_tcg_raw_data, tvb,
-                                            offset, sp_payload_len, ENC_NA);
-                        break;
-                    }
-                    ts.observe = !pinfo->fd->visited && cp_complete &&
-                                 pkt_complete && packet_valid &&
-                                 ts.control_session && sec->state_valid &&
-                                 tvb_captured_length(tvb) >= (unsigned)pkt_payload_end;
-                    dissect_tcg_token_stream(tvb, pinfo, sp_tree, offset,
-                                             sp_payload_len, &stream,
-                                             sp_len == (uint32_t)sp_payload_len,
-                                             &ts);
-                    break;
-                case TCG_SUBPACKET_KIND_CREDIT:
-                    if (sp_len == 4 && sp_payload_len == 4) {
-                        proto_tree_add_item(sp_tree, hf_tcg_subpacket_credit,
-                                            tvb, offset, 4, ENC_BIG_ENDIAN);
-                    } else {
-                        proto_tree_add_item(sp_tree,
-                                hf_tcg_raw_data, tvb, offset,
-                                sp_payload_len, ENC_NA);
-                    }
-                    break;
-                default:
-                    proto_tree_add_item(sp_tree, hf_tcg_raw_data, tvb,
-                                        offset, sp_payload_len, ENC_NA);
-                    break;
-                }
-            }
-            offset += sp_payload_len;
-
-            /* Subpacket payloads are padded to 4-byte alignment; the pad is
-             * not included in the Length field. */
-            pad = (4 - (int)(sp_len % 4)) % 4;
-            if (pad > pkt_payload_end - offset) {
-                if (sp_kind == TCG_SUBPACKET_KIND_DATA &&
-                    sp_len == (uint32_t)sp_payload_len)
-                    tcg_report_length_overrun(pinfo, sp_len_item, sp_item,
-                                              (uint64_t)offset + pad, xfer_len,
-                                              pkt_complete || cp_complete);
-                pad = pkt_payload_end - offset;
-            }
-            if (pad > 0) {
-                proto_tree_add_item(sp_tree, hf_tcg_subpacket_pad, tvb,
-                                    offset, pad, ENC_NA);
-                offset += pad;
-            }
-            proto_item_set_len(sp_item,
-                    TCG_SUBPACKET_HDR_LEN + sp_payload_len + pad);
-            /* Forward progress: a zero-length subpacket still consumed the
-             * 12-byte header, so offset strictly increased. */
-        }
-        if (!pinfo->fd->visited && cp_complete && pkt_complete &&
-            packet_valid && sec->state_valid && sec->scope &&
-            tvb_captured_length(tvb) >= (unsigned)pkt_payload_end) {
-            /* Core 3.2.2.4.2(5): keep completed method observations, but
-             * discard the violating control Packet's remaining stream,
-             * including any forensic parse of subsequent Subpackets. */
-            if (ts.control_invalid)
-                memset(&stream, 0, sizeof(stream));
-            session->streams[sec->send] = stream;
-            /* Only a numbered Packet anchors; tcg_observe_method cleared both
-             * anchors when numbering was negotiated. */
-            if (snapshot->numbered) {
-                session->last_sequence[sec->send] = tvb_get_ntohl(tvb, packet_offset + 8);
-                session->sequence_seen[sec->send] = true;
-            }
-            if (undo) {
-                undo->stream_set = true;
-                undo->sequence_set |= snapshot->numbered;
-                undo->sequence = session->last_sequence[1];
-            }
-            /* Dissector policy after Core 3.2.2.4.2 item 5, in either
-             * direction: a malformed status list aborts a regular session. */
-            if (ts.status_violation && !ts.control_session)
-                tcg_abort_session(session, "session aborted after a malformed status list");
-            else if (ts.atom_violation && !ts.control_session)
-                tcg_abort_session(session, "session aborted after an atom spanning a"
-                                  " synchronous ComPacket");
-            session->last_frame[sec->send] = pinfo->num;
-            session->last_layer[sec->send] = pinfo->curr_layer_num;
-        }
-        offset = pkt_payload_end;
-    }
-    offset = cp_payload_end;
+    while (offset < pk.cp_data_end)
+        offset = dissect_tcg_packet(tvb, pinfo, cp_tree, offset, sec,
+                                    comid << 16 | comid_ext, snapshots, pk);
 
     /* The transfer may be padded past the ComPacket (Security Receive
      * Allocation Length); render any trailing bytes as raw padding. */
@@ -4055,6 +4448,34 @@ dissect_tcg_get_comid(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                             ENC_NA);
 }
 
+/* SECP 02h, ComID 0005h, IF-SEND: Block SID Authentication (Block SID 1.01
+ * Table 3).  The Transfer Length is non-zero and may leave out the Freeze SPs
+ * byte (4.2.2). */
+static void
+dissect_tcg_block_sid(tvbuff_t *tvb, proto_tree *tree)
+{
+    static int * const clear_events[] = {
+        &hf_tcg_block_sid_hw_reset,
+        NULL,
+    };
+    static int * const freeze_sps[] = {
+        &hf_tcg_block_sid_freeze_locking_sp,
+        NULL,
+    };
+    int len = tvb_reported_length(tvb);
+
+    proto_tree_add_bitmask(tree, tvb, 0, hf_tcg_block_sid_clear_events,
+                           ett_tcg_block_sid_clear_events, clear_events,
+                           ENC_BIG_ENDIAN);
+    if (len > 1)
+        proto_tree_add_bitmask(tree, tvb, 1, hf_tcg_block_sid_freeze_sps,
+                               ett_tcg_block_sid_freeze_sps, freeze_sps,
+                               ENC_BIG_ENDIAN);
+    if (len > 2)
+        proto_tree_add_item(tree, hf_tcg_block_sid_reserved, tvb, 2, len - 2,
+                            ENC_NA);
+}
+
 static int
 dissect_tcg_storage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                     void *data)
@@ -4084,25 +4505,42 @@ dissect_tcg_storage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             if (tvb_reported_length(tvb) > 0)
                 proto_tree_add_item(tcg_tree, hf_tcg_padding, tvb, 0,
                         tvb_reported_length(tvb), ENC_NA);
+        } else if (sec->send && sec->spsp == TCG_COMID_BLOCK_SID) {
+            col_append_str(pinfo->cinfo, COL_INFO, " (Block SID Authentication)");
+            proto_item_append_text(ti, " (Block SID Authentication)");
+            dissect_tcg_block_sid(tvb, tcg_tree);
         } else if (!sec->send && sec->spsp == TCG_COMID_GET_COMID) {
             /* GET COMID: the response carries only the Extended ComID, so it
              * must not be parsed as a ComID management response. */
             col_append_str(pinfo->cinfo, COL_INFO, " (GET_COMID)");
             proto_item_append_text(ti, " (GET_COMID)");
             dissect_tcg_get_comid(tvb, pinfo, tcg_tree, sec);
+        } else if (!sec->send && sec->spsp == TCG_COMID_GET_NONCE) {
+            /* The Nonce Length is vendor specific (3.1.1.3.28), so where the
+             * nonce ends is not known here. */
+            col_append_str(pinfo->cinfo, COL_INFO, " (Get Nonce)");
+            proto_item_append_text(ti, " (Get Nonce: the nonce, then any padding)");
+            proto_tree_add_item(tcg_tree, hf_tcg_raw_data, tvb, 0,
+                                tvb_reported_length(tvb), ENC_NA);
         } else {
             col_append_str(pinfo->cinfo, COL_INFO, " (ComID Management)");
             if (!sec->send && sec->spsp == TCG_COMID_TPER_RESET)
                 expert_add_info(pinfo, ti, &ei_tcg_tper_reset_recv);
             dissect_tcg_comid_mgmt(tvb, pinfo, tcg_tree, sec);
         }
-    } else if (sec->spsp == TCG_COMID_LEVEL0_DISCOVERY) {
+    } else if (sec->spsp == TCG_COMID_LEVEL0_DISCOVERY ||
+               sec->spsp == TCG_COMID_NS_LEVEL0_DISCOVERY) {
+        if (sec->spsp == TCG_COMID_NS_LEVEL0_DISCOVERY)
+            proto_item_append_text(ti, " (Namespace Level 0 Discovery)");
         if (!sec->send) {
-            col_append_str(pinfo->cinfo, COL_INFO, " (Level 0 Discovery)");
+            col_append_str(pinfo->cinfo, COL_INFO,
+                           sec->spsp == TCG_COMID_NS_LEVEL0_DISCOVERY ?
+                           " (Namespace Level 0 Discovery)" : " (Level 0 Discovery)");
             dissect_tcg_level0_discovery(tvb, pinfo, tcg_tree, 0,
                     tvb_reported_length(tvb), sec);
         } else {
-            /* Core §3.3.6.1: the TPer discards IF-SEND to ComID 0001h. */
+            /* Core §3.3.6.1, Key Per I/O SSC 1.00 3.1.2.2: the TPer discards
+             * an IF-SEND to either ComID. */
             proto_item *payload = proto_tree_add_item(tcg_tree, hf_tcg_raw_data, tvb, 0,
                     tvb_reported_length(tvb), ENC_NA);
             proto_item_set_text(payload, "Discarded/Ignored payload");
@@ -4115,15 +4553,16 @@ dissect_tcg_storage(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
 }
 
 /* Every Protocol 02h route, TPer Reset included (Opal SSC 2.30 3.2.3), may
- * change TCG state; of Protocol 01h only the discarded Level 0 IF-SEND
- * (Core 3.3.6.1) cannot. */
+ * change TCG state; of Protocol 01h only the discarded Level 0 IF-SENDs
+ * (Core 3.3.6.1, Key Per I/O SSC 1.00 3.1.2.2) cannot. */
 bool
 tcg_storage_selector_may_advance_state(bool send, uint8_t secp, uint16_t spsp)
 {
     if (secp == TCG_SECP_PROTO_MGMT)
         return true;
     return secp == TCG_SECP_COMPACKET &&
-           !(send && spsp == TCG_COMID_LEVEL0_DISCOVERY);
+           !(send && (spsp == TCG_COMID_LEVEL0_DISCOVERY ||
+                      spsp == TCG_COMID_NS_LEVEL0_DISCOVERY));
 }
 
 bool
@@ -4154,19 +4593,37 @@ tcg_storage_security_send_failed(packet_info *pinfo, uint32_t request_frame,
     undo = wmem_map_remove(tcg_send_undos, &key);
     for (; undo; undo = undo->next) {
         tcg_session *session = undo->session;
+        unsigned dir = undo->send;
 
         /* Cancelled, not unlinked: another command slot may have queued
          * calls behind them. */
-        for (tcg_pair *pair = session->pending; pair; pair = pair->next) {
-            if (pair->request_frame == request_frame &&
-                pair->request_ordinal == request_ordinal)
+        for (tcg_pair *pair = undo->sent; pair; pair = pair->next_sent) {
+            if (!pair->response_frame)
                 pair->cancelled = true;
         }
         if (undo->start_set)
             session->start_seen = false;
+        /* A failed IF-SEND transfers nothing (SIIS Table 25): its Reserved
+         * token did not reach the TPer. */
+        if (undo->closed_set)
+            session->calls_closed = false;
+        /* Nor did a failed IF-RECV's unsound data answer any call. */
+        if (session->unsound_frame == request_frame)
+            session->unsound_frame = 0;
         /* An abort or a gap's pairing restart that it caused stays (rare). */
         if (session->aborted)
             continue;
+        /* The calls an IF-RECV's responses took wait again, unless a later
+         * response has taken a call or pairing has restarted since: which
+         * call that response answered is then unknown. */
+        if (undo->answered && session->pairing_gen == undo->pairing_gen) {
+            for (tcg_pair *pair = undo->answered; pair; pair = pair->next)
+                pair->response_frame = 0;
+            undo->answered_tail->next = session->pending;
+            session->pending = undo->answered;
+            if (!session->pending_tail)
+                session->pending_tail = undo->answered_tail;
+        }
         /* Restore only what no later frame has moved: a later IF-SEND's
          * StartTrustedSession owns the pending request now. */
         if (undo->trusted_set && session->trusted_pending &&
@@ -4177,24 +4634,25 @@ tcg_storage_security_send_failed(packet_info *pinfo, uint32_t request_frame,
             session->trusted_frame = undo->trusted_frame;
             session->trusted_ordinal = undo->trusted_ordinal;
         }
-        if (undo->stream_set && session->last_frame[1] == request_frame)
-            session->streams[1] = undo->stream;
-        if (undo->sequence_set && session->sequence_seen[1] &&
-            session->last_sequence[1] == undo->sequence) {
-            session->last_sequence[1] = undo->last_sequence;
-            session->sequence_seen[1] = undo->sequence_seen;
+        if (undo->stream_set && session->last_frame[dir] == request_frame)
+            session->streams[dir] = undo->stream;
+        if (undo->sequence_set && session->sequence_seen[dir] &&
+            session->last_sequence[dir] == undo->sequence) {
+            session->last_sequence[dir] = undo->last_sequence;
+            session->sequence_seen[dir] = undo->sequence_seen;
         }
     }
 }
 
-/* "nvme.security.send_failed": a Security Send completed with an error. */
+/* "nvme.security.send_failed": a Security Send, or a Security Receive whose
+ * data came before its completion, completed with an error. */
 static int
 dissect_tcg_storage_send_failed(tvbuff_t *tvb _U_, packet_info *pinfo,
                                 proto_tree *tree _U_, void *data)
 {
     const struct nvme_security_info *sec = (const struct nvme_security_info *)data;
 
-    if (sec && sec->send)
+    if (sec)
         tcg_storage_security_send_failed(pinfo, sec->request_frame,
                                          sec->request_ordinal);
     return 0;
@@ -4224,8 +4682,8 @@ proto_register_tcg_storage(void)
         },
         { &hf_tcg_compacket_outstanding,
           { "Outstanding Data", "tcg-storage.compacket.outstanding",
-            FT_UINT32, BASE_DEC, NULL, 0x0,
-            "Bytes buffered by the TPer awaiting transfer to the host",
+            FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(tcg_outstanding_vals), 0x0,
+            "Bytes the TPer has for the host on this ComID, without this ComPacket",
             HFILL },
         },
         { &hf_tcg_compacket_min_transfer,
@@ -4322,8 +4780,13 @@ proto_register_tcg_storage(void)
         },
         { &hf_tcg_tok_bytes,
           { "Bytes", "tcg-storage.tok.bytes",
-            FT_BYTES, BASE_NONE, NULL, 0x0,
+            FT_BYTES, BASE_NONE | BASE_ALLOW_ZERO, NULL, 0x0,
             "Byte-sequence atom", HFILL },
+        },
+        { &hf_tcg_tok_wide_int,
+          { "Integer (wider than 64 bits)", "tcg-storage.tok.wide_int",
+            FT_BYTES, BASE_NONE, NULL, 0x0,
+            "Data bytes of an integer atom of more than 8 bytes", HFILL },
         },
         { &hf_tcg_tok_uid,
           { "UID", "tcg-storage.tok.uid",
@@ -4331,7 +4794,7 @@ proto_register_tcg_storage(void)
             0x0, "Invoking or Method UID in a CALL header", HFILL },
         },
         { &hf_tcg_tok_control,
-          { "Control Token", "tcg-storage.tok.control",
+          { "Token", "tcg-storage.tok.control",
             FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(tcg_token_control_vals), 0x0,
             NULL, HFILL },
         },
@@ -5062,6 +5525,29 @@ proto_register_tcg_storage(void)
             "Newly assigned Extended ComID; zero if none could be assigned",
             HFILL },
         },
+        /* SECP 02h Block SID Authentication (Block SID 1.01 Tables 3 to 5) */
+        { &hf_tcg_block_sid_clear_events,
+          { "Clear Events", "tcg-storage.block_sid.clear_events",
+            FT_UINT8, BASE_HEX, NULL, 0x0,
+            "Resets that end the blocking of SID authentication and the"
+            " Locking SP freeze", HFILL },
+        },
+        { &hf_tcg_block_sid_hw_reset,
+          { "Hardware Reset", "tcg-storage.block_sid.clear_events.hw_reset",
+            FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL },
+        },
+        { &hf_tcg_block_sid_freeze_sps,
+          { "Freeze SPs", "tcg-storage.block_sid.freeze_sps",
+            FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL },
+        },
+        { &hf_tcg_block_sid_freeze_locking_sp,
+          { "Freeze Locking SP", "tcg-storage.block_sid.freeze_sps.locking_sp",
+            FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL },
+        },
+        { &hf_tcg_block_sid_reserved,
+          { "Reserved", "tcg-storage.block_sid.reserved",
+            FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL },
+        },
         /* Fallbacks */
         { &hf_tcg_padding,
           { "Padding", "tcg-storage.padding",
@@ -5086,6 +5572,10 @@ proto_register_tcg_storage(void)
           { "tcg-storage.length_overrun", PI_MALFORMED, PI_WARN,
             "Length field exceeds the remaining payload; clamped",
             EXPFILL }},
+        { &ei_tcg_l0_length,
+          { "tcg-storage.l0.invalid_length", PI_MALFORMED, PI_WARN,
+            "Length of Parameter Data is below 44, the length of the rest of the"
+            " Level 0 Discovery header (Core 3.3.6.2.1); not decoded", EXPFILL }},
         { &ei_tcg_transfer_short,
           { "tcg-storage.transfer_short", PI_UNDECODED, PI_NOTE,
             "The bytes are missing because the transfer stopped short of"
@@ -5100,6 +5590,11 @@ proto_register_tcg_storage(void)
         { &ei_tcg_tok_pair,
           { "tcg-storage.tok.delimiter", PI_MALFORMED, PI_WARN,
             "Crossed, unmatched or unterminated List/Name delimiters", EXPFILL }},
+        { &ei_tcg_tok_header,
+          { "tcg-storage.tok.method_header", PI_MALFORMED, PI_WARN,
+            "Malformed method header: expected an 8-byte InvokingID, an 8-byte"
+            " MethodID and Start List; the method is not invoked"
+            " (Core 3.2.2.4.2 item 3, 3.2.4.2)", EXPFILL }},
         { &ei_tcg_tok_status_type,
           { "tcg-storage.tok.status_type", PI_MALFORMED, PI_WARN,
             "A status list requires at least three unsigned integer elements", EXPFILL }},
@@ -5134,6 +5629,10 @@ proto_register_tcg_storage(void)
           { "tcg-storage.subpacket.credit.invalid_length", PI_MALFORMED, PI_WARN,
             "Credit Control Subpacket Length must be 4;"
             " session state not tracked", EXPFILL }},
+        { &ei_tcg_pad_nonzero,
+          { "tcg-storage.subpacket.pad.nonzero", PI_MALFORMED, PI_WARN,
+            "Subpacket pad is not zero (Core 3.2.3.4.1.2.2);"
+            " session state not tracked", EXPFILL }},
         { &ei_tcg_tper_reset_recv,
           { "tcg-storage.tper_reset.if_recv", PI_PROTOCOL, PI_NOTE,
             "No IF-RECV is defined for the TPER_RESET ComID 0x0004 (Opal SSC"
@@ -5154,6 +5653,8 @@ proto_register_tcg_storage(void)
         &ett_tcg_tok_seq,
         &ett_tcg_comid_mgmt,
         &ett_tcg_comid_mgmt_date,
+        &ett_tcg_block_sid_clear_events,
+        &ett_tcg_block_sid_freeze_sps,
         &ett_tcg_l0,
         &ett_tcg_l0_feat,
         &ett_tcg_l0_tper_flags,

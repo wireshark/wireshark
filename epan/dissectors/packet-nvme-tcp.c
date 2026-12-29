@@ -43,6 +43,7 @@
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 #include <wsutil/array.h>
+#include <wsutil/crc32.h>
 #include "packet-tcp.h"
 #include "packet-nvme.h"
 
@@ -87,43 +88,46 @@ enum nvme_tcp_pdu_type {
     nvme_tcp_kdresp = 0xb,
 };
 
+/* The PDU names of NVMe/TCP 1.3 Figure 10. */
 static const value_string nvme_tcp_pdu_type_vals[] = {
     { nvme_tcp_icreq, "ICReq" },
     { nvme_tcp_icresp, "ICResp" },
-    { nvme_tcp_h2c_term, "H2CTerm" },
-    { nvme_tcp_c2h_term, "C2HTerm" },
-    { nvme_tcp_cmd, "CapsuleCommand" },
-    { nvme_tcp_rsp, "CapsuleResponse" },
+    { nvme_tcp_h2c_term, "H2CTermReq" },
+    { nvme_tcp_c2h_term, "C2HTermReq" },
+    { nvme_tcp_cmd, "CapsuleCmd" },
+    { nvme_tcp_rsp, "CapsuleResp" },
     { nvme_tcp_h2c_data, "H2CData" },
     { nvme_tcp_c2h_data, "C2HData" },
-    { nvme_tcp_r2t, "Ready To Transfer" },
-    { nvme_tcp_kdreq, "Kickstart Discovery Request" },
-    { nvme_tcp_kdresp, "Kickstart Discovery Response" },
+    { nvme_tcp_r2t, "R2T" },
+    { nvme_tcp_kdreq, "KDReq" },
+    { nvme_tcp_kdresp, "KDResp" },
     { 0, NULL }
 };
 
 /* H2CTermReq (Figure 28), detected by the host. */
-static const value_string nvme_tcp_h2ctermreq_fes[] = {
-    {0x0, "Reserved"                        },
-    {0x1, "Invalid PDU Header Field"        },
-    {0x2, "PDU Sequence Error"              },
-    {0x3, "Header Digest Error"             },
-    {0x4, "Data Transfer Out of Range"      },
-    {0x5, "R2T Limit Exceeded"              },
-    {0x6, "Unsupported Parameter"           },
-    {0,   NULL                              },
+static const range_string nvme_tcp_h2ctermreq_fes[] = {
+    {0x0, 0x0,    "Reserved"                        },
+    {0x1, 0x1,    "Invalid PDU Header Field"        },
+    {0x2, 0x2,    "PDU Sequence Error"              },
+    {0x3, 0x3,    "Header Digest Error"             },
+    {0x4, 0x4,    "Data Transfer Out of Range"      },
+    {0x5, 0x5,    "R2T Limit Exceeded"              },
+    {0x6, 0x6,    "Unsupported Parameter"           },
+    {0x7, 0xFFFF, "Reserved"                        },
+    {0,   0,      NULL                              },
 };
 
 /* C2HTermReq (Figure 29), detected by the controller. */
-static const value_string nvme_tcp_c2htermreq_fes[] = {
-    {0x0, "Reserved"                        },
-    {0x1, "Invalid PDU Header Field"        },
-    {0x2, "PDU Sequence Error"              },
-    {0x3, "Header Digest Error"             },
-    {0x4, "Data Transfer Out of Range"      },
-    {0x5, "Data Transfer Limit Exceeded"    },
-    {0x6, "Unsupported Parameter"           },
-    {0,   NULL                              },
+static const range_string nvme_tcp_c2htermreq_fes[] = {
+    {0x0, 0x0,    "Reserved"                        },
+    {0x1, 0x1,    "Invalid PDU Header Field"        },
+    {0x2, 0x2,    "PDU Sequence Error"              },
+    {0x3, 0x3,    "Header Digest Error"             },
+    {0x4, 0x4,    "Data Transfer Out of Range"      },
+    {0x5, 0x5,    "Data Transfer Limit Exceeded"    },
+    {0x6, 0x6,    "Unsupported Parameter"           },
+    {0x7, 0xFFFF, "Reserved"                        },
+    {0,   0,      NULL                              },
 };
 
 enum nvme_tcp_fatal_error_status
@@ -142,6 +146,7 @@ enum nvme_tcp_pdu_flags {
     NVME_TCP_F_DDGST         = (1 << 1),
     NVME_TCP_F_DATA_LAST     = (1 << 2),
     NVME_TCP_F_DATA_SUCCESS  = (1 << 3),
+    NVME_TCP_F_KDCONN        = (1 << 7),
 };
 
 
@@ -180,14 +185,64 @@ static int hf_pdu_flags_hdgst;
 static int hf_pdu_flags_ddgst;
 static int hf_pdu_flags_data_last;
 static int hf_pdu_flags_data_success;
+static int hf_pdu_flags_kdconn;
 
-static int * const nvme_tcp_pdu_flags[] = {
-    &hf_pdu_flags_hdgst,
-    &hf_pdu_flags_ddgst,
-    &hf_pdu_flags_data_last,
-    &hf_pdu_flags_data_success,
-    NULL
-};
+/* The digest FLAGS bits that a PDU type defines (NVMe/TCP 1.3 Figures 26 to
+ * 37); elsewhere these bits are Reserved and no digest follows. */
+static uint8_t
+nvme_tcp_digest_flags(unsigned packet_type)
+{
+    switch (packet_type) {
+    case nvme_tcp_rsp:
+    case nvme_tcp_r2t:
+        return NVME_TCP_F_HDGST;
+    case nvme_tcp_cmd:
+    case nvme_tcp_h2c_data:
+    case nvme_tcp_c2h_data:
+    case nvme_tcp_kdreq:
+    case nvme_tcp_kdresp:
+        return NVME_TCP_F_HDGST | NVME_TCP_F_DDGST;
+    default:
+        return 0;
+    }
+}
+
+/* The FLAGS bits each PDU type defines (NVMe/TCP 1.3 Figures 26 to 37); NULL
+ * when all are Reserved. */
+static int * const *
+nvme_tcp_pdu_flags(unsigned packet_type)
+{
+    static int * const icreq[] = { &hf_pdu_flags_kdconn, NULL };
+    static int * const hdgst[] = { &hf_pdu_flags_hdgst, NULL };
+    static int * const digests[] = {
+        &hf_pdu_flags_hdgst, &hf_pdu_flags_ddgst, NULL
+    };
+    static int * const h2c_data[] = {
+        &hf_pdu_flags_hdgst, &hf_pdu_flags_ddgst, &hf_pdu_flags_data_last, NULL
+    };
+    static int * const c2h_data[] = {
+        &hf_pdu_flags_hdgst, &hf_pdu_flags_ddgst, &hf_pdu_flags_data_last,
+        &hf_pdu_flags_data_success, NULL
+    };
+
+    switch (packet_type) {
+    case nvme_tcp_icreq:
+        return icreq;
+    case nvme_tcp_rsp:
+    case nvme_tcp_r2t:
+        return hdgst;
+    case nvme_tcp_cmd:
+    case nvme_tcp_kdreq:
+    case nvme_tcp_kdresp:
+        return digests;
+    case nvme_tcp_h2c_data:
+        return h2c_data;
+    case nvme_tcp_c2h_data:
+        return c2h_data;
+    default:
+        return NULL;
+    }
+}
 
 static int hf_nvme_tcp_hdgst;
 static int hf_nvme_tcp_ddgst;
@@ -247,10 +302,40 @@ static int hf_nvme_tcp_pdu_ttag;
 static int hf_nvme_tcp_data_pdu_data_offset;
 static int hf_nvme_tcp_data_pdu_data_length;
 static int hf_nvme_tcp_data_pdu_data_resvd;
+static int hf_nvme_tcp_data_pdu_resvd0;
 
 static int ett_nvme_tcp;
 
 static expert_field ei_nvme_tcp_termreq_short;
+
+/* HPDA and CPDA: a 0's based number of dwords, 0 to 31 (NVMe/TCP 1.3 Figures
+ * 26 and 27). */
+static void
+add_nvme_tcp_pda(char *result, uint32_t val)
+{
+    if (val > 31)
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (out of range 0 to 31)", val);
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (%u-byte alignment)", val, (val + 1) * 4);
+}
+
+/* MAXR2T: a 0's based number of R2T PDUs (NVMe/TCP 1.3 Figure 26). */
+static void
+add_nvme_tcp_maxr2t(char *result, uint32_t val)
+{
+    snprintf(result, ITEM_LABEL_LENGTH, "%u (%" PRIu64 " outstanding R2T%s)", val,
+             (uint64_t)val + 1, val ? "s" : "");
+}
+
+/* The CRC32C of a digest as the PDU carries it, little endian (NVMe/TCP 1.3
+ * section 2); crc32c_tvb_offset_calculate() returns it byte swapped. */
+static uint32_t
+nvme_tcp_digest(tvbuff_t *tvb, unsigned offset, unsigned length)
+{
+    uint32_t crc = ~crc32c_tvb_offset_calculate(tvb, offset, length, CRC32C_PRELOAD);
+
+    return CRC32C_SWAP(crc);
+}
 
 static unsigned
 get_nvme_tcp_pdu_len(packet_info *pinfo _U_,
@@ -366,8 +451,10 @@ struct nvme_tcp_pdu_geom {
     unsigned hdgst_len;  /* 0, or the header digest this PDU carries */
     unsigned ddgst_len;  /* 0, or the data digest this PDU carries */
     /* Data span from nvme_tcp_resolve_data_span(), shared by the digest
-     * check and the handler. */
+     * check and the handler.  It comes from the header, so the capture may
+     * have cut the data itself. */
     bool     data_span_known;
+    bool     data_captured; /* a known span, with all its bytes */
     unsigned data_start;
     uint32_t data_length;
 };
@@ -419,7 +506,8 @@ dissect_nvme_tcp_command(tvbuff_t *tvb,
 
             ti = proto_tree_add_item(nvme_tcp_tree, hf_nvme_fabrics_cmd_data, tvb, data_start, data_len, ENC_NA);
             data_tree = proto_item_add_subtree(ti, ett_nvme_tcp);
-            dissect_nvmeof_cmd_data(tvb, pinfo, data_tree, data_start, &queue->n_q_ctx, &cmd_ctx->n_cmd_ctx, data_len);
+            /* In-capsule data is placed at offset 0; this path keeps no transfer offset. */
+            dissect_nvmeof_cmd_data(tvb, pinfo, data_tree, data_start, &cmd_ctx->n_cmd_ctx, data_len, 0);
         }
         return;
     }
@@ -457,6 +545,7 @@ dissect_nvme_tcp_data_pdu(tvbuff_t *tvb,
                           packet_info *pinfo,
                           int offset,
                           proto_tree *tree,
+                          bool c2h,
                           uint32_t *datao) {
     uint32_t data_length;
     proto_item *tf;
@@ -471,8 +560,13 @@ dissect_nvme_tcp_data_pdu(tvbuff_t *tvb,
     proto_tree_add_item(data_tree, hf_nvme_fabrics_cmd_cid, tvb, offset, 2,
             ENC_LITTLE_ENDIAN);
 
-    proto_tree_add_item(data_tree, hf_nvme_tcp_pdu_ttag, tvb, offset + 2, 2,
-            ENC_LITTLE_ENDIAN);
+    /* Only H2CData has a Transfer Tag (Figures 32/33). */
+    if (c2h)
+        proto_tree_add_item(data_tree, hf_nvme_tcp_data_pdu_resvd0, tvb,
+                offset + 2, 2, ENC_NA);
+    else
+        proto_tree_add_item(data_tree, hf_nvme_tcp_pdu_ttag, tvb, offset + 2, 2,
+                ENC_LITTLE_ENDIAN);
 
     /* Data Offset: this data's place in the command buffer (Figures 32/33). */
     proto_tree_add_item_ret_uint(data_tree, hf_nvme_tcp_data_pdu_data_offset, tvb,
@@ -507,7 +601,7 @@ nvme_tcp_data_span(const struct nvme_tcp_pdu_geom *geom,
     if (data_length == 0)
         return false;
     /* The data and any data digest have to fit inside the length the PDU
-     * declares; the caller checks the bytes are captured. */
+     * declares; the caller notes whether the bytes are captured. */
     if ((uint64_t)geom->pdo + data_length + geom->ddgst_len > geom->plen)
         return false;
 
@@ -517,8 +611,7 @@ nvme_tcp_data_span(const struct nvme_tcp_pdu_geom *geom,
 
 /* Resolve the data span once, before the data digest reads it. Data
  * transfers state their data length; a command capsule's data runs to the
- * data digest (Figure 30). A span that is not fully captured is not
- * resolved. */
+ * data digest (Figure 30). PDO places the data also when the capture cut it. */
 static void
 nvme_tcp_resolve_data_span(tvbuff_t *tvb, int pdu_offset, unsigned packet_type,
                            struct nvme_tcp_pdu_geom *geom)
@@ -528,6 +621,7 @@ nvme_tcp_resolve_data_span(tvbuff_t *tvb, int pdu_offset, unsigned packet_type,
     uint8_t expected_hlen;
 
     geom->data_span_known = false;
+    geom->data_captured   = false;
     geom->data_start      = 0;
     geom->data_length     = 0;
 
@@ -545,16 +639,27 @@ nvme_tcp_resolve_data_span(tvbuff_t *tvb, int pdu_offset, unsigned packet_type,
             return;
         data_length = geom->plen - geom->ddgst_len - geom->pdo;
         break;
+    case nvme_tcp_kdreq:
+    case nvme_tcp_kdresp:
+        /* PDO is Obsolete here and there is no padding: the data follows the
+         * header and its digest (Figures 35 and 37). */
+        data_start = (unsigned)geom->hlen + geom->hdgst_len;
+        if ((uint64_t)data_start + geom->ddgst_len >= geom->plen)
+            return;
+        geom->data_start      = data_start;
+        geom->data_length     = geom->plen - geom->ddgst_len - data_start;
+        geom->data_span_known = true;
+        geom->data_captured   = tvb_bytes_exist(tvb, data_start, geom->data_length);
+        return;
     default:
         return;
     }
 
     if (!nvme_tcp_data_span(geom, expected_hlen, data_length, &data_start))
         return;
-    if (!tvb_bytes_exist(tvb, data_start, data_length))
-        return;
 
     geom->data_span_known = true;
+    geom->data_captured   = tvb_bytes_exist(tvb, data_start, data_length);
     geom->data_start      = data_start;
     geom->data_length     = data_length;
 }
@@ -583,6 +688,19 @@ nvme_tcp_add_unknown_data(proto_tree *tree, tvbuff_t *tvb,
     proto_tree_add_item(tree, hf_nvme_tcp_unknown_data, tvb, start, len, ENC_NA);
 }
 
+/* A Fabrics command's name for the PDU item.  FCTYPE (SQE byte 4, NVMe Base
+ * 2.4 Figure 95) names none if the capture cut it off. */
+static const char *
+nvme_tcp_fctype_text(packet_info *pinfo, const struct nvme_cmd_ctx *cmd)
+{
+    uint8_t fctype = cmd->cmd_ctx.fabric_cmd.fctype;
+
+    if (cmd->sqe_cut > NVME_CMD_SIZE - 5)
+        return "Unknown (FCTYPE not captured)";
+    return wmem_strdup_printf(pinfo->pool, "%s (0x%02x)",
+                              get_nvmeof_cmd_string(fctype), fctype);
+}
+
 static void
 dissect_nvme_tcp_c2h_data(tvbuff_t *tvb,
                           packet_info *pinfo,
@@ -604,7 +722,7 @@ dissect_nvme_tcp_c2h_data(tvbuff_t *tvb,
 
     cmd_id = tvb_get_uint16(tvb, offset, ENC_LITTLE_ENDIAN);
     data_length = dissect_nvme_tcp_data_pdu(tvb, pinfo, offset, nvme_tcp_tree,
-            &datao);
+            true, &datao);
 
     /* This can identify our packet uniquely  */
     if (!PINFO_FD_VISITED(pinfo)) {
@@ -627,6 +745,7 @@ dissect_nvme_tcp_c2h_data(tvbuff_t *tvb,
             nvme_update_cmd_end_info(pinfo, &cmd_ctx->n_cmd_ctx);
             nvme_add_cmd_cqe_to_done_list(&queue->n_q_ctx, &cmd_ctx->n_cmd_ctx,
                     cmd_id);
+            nvme_note_success_flag(&cmd_ctx->n_cmd_ctx);
         }
     } else {
         cmd_ctx = (struct nvme_tcp_cmd_ctx*) nvme_lookup_data_tr_pkt(&queue->n_q_ctx,
@@ -643,10 +762,9 @@ dissect_nvme_tcp_c2h_data(tvbuff_t *tvb,
             hf_nvme_tcp_cmd_pkt, &cmd_ctx->n_cmd_ctx);
 
     if (cmd_ctx->n_cmd_ctx.fabric) {
-        cmd_string = get_nvmeof_cmd_string(cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype);
         proto_item_append_text(nvme_tcp_ti,
-                ", C2HData Fabrics Type: %s (0x%02x), Cmd ID: 0x%04x, Len: %u",
-                cmd_string, cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype, cmd_id, data_length);
+                ", C2HData Fabrics Type: %s, Cmd ID: 0x%04x, Len: %u",
+                nvme_tcp_fctype_text(pinfo, &cmd_ctx->n_cmd_ctx), cmd_id, data_length);
     } else {
         cmd_string = nvme_get_opcode_string(cmd_ctx->n_cmd_ctx.opcode,
                 queue->n_q_ctx.qid);
@@ -655,22 +773,23 @@ dissect_nvme_tcp_c2h_data(tvbuff_t *tvb,
                 cmd_string, cmd_ctx->n_cmd_ctx.opcode, cmd_id, data_length);
     }
 
-    /* Controller response data; retained only from a resolved span placed
-     * by its Data Offset. */
+    /* Controller response data, placed by its Data Offset; retained only
+     * from a known span that the capture holds in full. */
     span_known = geom->data_span_known;
     nvme_data = nvme_tcp_data_tvb(tvb, geom);
 
     /* NVMe/TCP 1.3 Figure 33: an initial non-final Security Receive is a
      * legal Level 0 prefix. */
-    bool level0_prefix = span_known && queue->n_q_ctx.qid == 0 &&
+    bool level0_prefix = geom->data_captured && queue->n_q_ctx.qid == 0 &&
                          cmd_ctx->n_cmd_ctx.opcode == NVME_AQ_OPC_SECURITY_RECV &&
                          datao == 0 &&
                          !(pdu_flags & (NVME_TCP_F_DATA_LAST | NVME_TCP_F_DATA_SUCCESS));
     struct nvme_data_origin origin = {
-        .prov = span_known ? NVME_DATA_PROV_RESPONSE : NVME_DATA_PROV_NONE,
+        .prov = geom->data_captured ? NVME_DATA_PROV_RESPONSE : NVME_DATA_PROV_NONE,
         .window = span_known ? NVME_DATA_WINDOW_EXPLICIT : NVME_DATA_WINDOW_UNKNOWN,
         .offset = span_known ? datao : 0,
         .level0_prefix = level0_prefix,
+        .more_follows = !(pdu_flags & NVME_TCP_F_DATA_LAST),
     };
 
     dissect_nvme_data_response(nvme_data, pinfo, root_tree, &queue->n_q_ctx,
@@ -733,7 +852,7 @@ dissect_nvme_tcp_h2c_data(tvbuff_t *tvb,
 
     cmd_id = tvb_get_uint16(tvb, offset, ENC_LITTLE_ENDIAN);
     data_length = dissect_nvme_tcp_data_pdu(tvb, pinfo, offset, nvme_tcp_tree,
-            &datao);
+            false, &datao);
 
     if (!PINFO_FD_VISITED(pinfo)) {
         cmd_ctx = (struct nvme_tcp_cmd_ctx*) nvme_lookup_cmd_in_pending_list(
@@ -761,13 +880,24 @@ dissect_nvme_tcp_h2c_data(tvbuff_t *tvb,
     nvme_publish_to_cmd_link(nvme_tcp_tree, tvb,
                 hf_nvme_tcp_cmd_pkt, &cmd_ctx->n_cmd_ctx);
 
-    /* fabrics commands should not have h2cdata*/
     if (cmd_ctx->n_cmd_ctx.fabric) {
-        cmd_string = get_nvmeof_cmd_string(cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype);
         proto_item_append_text(nvme_tcp_ti,
-                ", H2CData Fabrics Type: %s (0x%02x), Cmd ID: 0x%04x, Len: %u",
-                cmd_string, cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype, cmd_id, data_length);
-        nvme_tcp_add_unknown_data(root_tree, tvb, geom, data_length);
+                ", H2CData Fabrics Type: %s, Cmd ID: 0x%04x, Len: %u",
+                nvme_tcp_fctype_text(pinfo, &cmd_ctx->n_cmd_ctx), cmd_id, data_length);
+        /* FCTYPE bits 1:0 = 01b: the command sends data host to controller
+         * (NVMe Base 2.4 Figure 95), by H2CData when it is not in the
+         * capsule (NVMe/TCP 1.3 section 3.3.1). DATAO places it in the
+         * command's data (Figure 32). Other Fabrics commands send none. */
+        if ((cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype & 0x3) == 0x1 &&
+                geom->data_span_known) {
+            proto_item *ti = proto_tree_add_item(root_tree, hf_nvme_fabrics_cmd_data,
+                    tvb, geom->data_start, geom->data_length, ENC_NA);
+
+            dissect_nvmeof_cmd_data(tvb, pinfo, proto_item_add_subtree(ti, ett_nvme_tcp),
+                    geom->data_start, &cmd_ctx->n_cmd_ctx, geom->data_length, datao);
+        } else {
+            nvme_tcp_add_unknown_data(root_tree, tvb, geom, data_length);
+        }
         return;
     }
 
@@ -777,7 +907,7 @@ dissect_nvme_tcp_h2c_data(tvbuff_t *tvb,
             ", H2CData Opcode: %s (0x%02x), Cmd ID: 0x%04x, Len: %u",
             cmd_string, cmd_ctx->n_cmd_ctx.opcode, cmd_id, data_length);
 
-    /* The span the data digest covered, or the remainder. */
+    /* The span the header places, or the remainder. */
     span_known = geom->data_span_known;
     nvme_data = nvme_tcp_data_tvb(tvb, geom);
     /* Host write data: placed by Data Offset (Figure 32), never retained. */
@@ -803,8 +933,11 @@ dissect_nvme_tcp_h2ctermreq(tvbuff_t *tvb, packet_info *pinfo,
 
     col_set_str(pinfo->cinfo, COL_INFO,
                 "Host to Controller Termination Request");
+    /* The PDU specific header, which a short PLEN cuts. */
     tf = proto_tree_add_item(tree, hf_nvme_tcp_h2ctermreq,
-                             tvb, offset, 8, ENC_NA);
+                             tvb, offset + NVME_TCP_HEADER_SIZE,
+                             MIN(packet_len, NVME_TCP_TERMREQ_PDU_SIZE) - NVME_TCP_HEADER_SIZE,
+                             ENC_NA);
     h2ctermreq_tree = proto_item_add_subtree(tf, ett_nvme_tcp);
 
     /* tcp_dissect_pdus() only guarantees PLEN >= NVME_TCP_HEADER_SIZE, so a
@@ -853,8 +986,11 @@ dissect_nvme_tcp_c2htermreq(tvbuff_t *tvb, packet_info *pinfo,
 
     col_set_str(pinfo->cinfo, COL_INFO,
                 "Controller to Host Termination Request");
+    /* The PDU specific header, which a short PLEN cuts. */
     tf = proto_tree_add_item(tree, hf_nvme_tcp_c2htermreq,
-                             tvb, offset, 8, ENC_NA);
+                             tvb, offset + NVME_TCP_HEADER_SIZE,
+                             MIN(packet_len, NVME_TCP_TERMREQ_PDU_SIZE) - NVME_TCP_HEADER_SIZE,
+                             ENC_NA);
     c2htermreq_tree = proto_item_add_subtree(tf, ett_nvme_tcp);
 
     /* tcp_dissect_pdus() only guarantees PLEN >= NVME_TCP_HEADER_SIZE, so a
@@ -939,10 +1075,9 @@ dissect_nvme_tcp_cqe(tvbuff_t *tvb,
     nvme_update_cmd_end_info(pinfo, &cmd_ctx->n_cmd_ctx);
 
     if (cmd_ctx->n_cmd_ctx.fabric) {
-        cmd_string = get_nvmeof_cmd_string(cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype);
         proto_item_append_text(ti,
-                ", Cqe Fabrics Cmd: %s (0x%02x) Cmd ID: 0x%04x", cmd_string,
-               cmd_ctx->n_cmd_ctx.cmd_ctx.fabric_cmd.fctype , cmd_id);
+                ", Cqe Fabrics Cmd: %s Cmd ID: 0x%04x",
+                nvme_tcp_fctype_text(pinfo, &cmd_ctx->n_cmd_ctx), cmd_id);
 
         dissect_nvmeof_fabric_cqe(tvb, pinfo, nvme_tree, &cmd_ctx->n_cmd_ctx, offset);
     } else {
@@ -1001,6 +1136,8 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
     unsigned packet_type;
     uint8_t hlen, pdo;
     uint8_t pdu_flags;
+    uint8_t digests;
+    int * const *flag_fields;
     uint32_t plen;
     uint32_t incapsuled_data_size;
     uint32_t pdu_data_offset = 0;
@@ -1052,12 +1189,16 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
             ENC_NA);
 
     pdu_flags = tvb_get_uint8(tvb, offset + 1);
-    proto_tree_add_bitmask_value(nvme_tcp_tree, tvb, offset + 1, hf_nvme_tcp_flags,
-            ett_nvme_tcp, nvme_tcp_pdu_flags, (uint64_t)pdu_flags);
+    flag_fields = nvme_tcp_pdu_flags(packet_type);
+    if (flag_fields)
+        proto_tree_add_bitmask_value(nvme_tcp_tree, tvb, offset + 1, hf_nvme_tcp_flags,
+                ett_nvme_tcp, flag_fields, (uint64_t)pdu_flags);
+    else
+        proto_tree_add_uint(nvme_tcp_tree, hf_nvme_tcp_flags, tvb, offset + 1, 1,
+                pdu_flags);
 
-    hlen = tvb_get_uint8(tvb, offset + 2);
-    proto_tree_add_item(nvme_tcp_tree, hf_nvme_tcp_hlen, tvb, offset + 2, 1,
-            ENC_NA);
+    proto_tree_add_item_ret_uint8(nvme_tcp_tree, hf_nvme_tcp_hlen, tvb, offset + 2, 1,
+            ENC_NA, &hlen);
 
     pdo = tvb_get_uint8(tvb, offset + 3);
     proto_tree_add_uint(nvme_tcp_tree, hf_nvme_tcp_pdo, tvb, offset + 3, 1,
@@ -1066,17 +1207,23 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
             ENC_LITTLE_ENDIAN, &plen);
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "NVMe/TCP");
 
-    if (pdu_flags & NVME_TCP_F_HDGST) {
+    digests = pdu_flags & nvme_tcp_digest_flags(packet_type);
+    if (digests & NVME_TCP_F_HDGST) {
         unsigned hdgst_flags = PROTO_CHECKSUM_NO_FLAGS;
         uint32_t crc = 0;
 
-        if (nvme_tcp_check_hdgst) {
-            hdgst_flags = PROTO_CHECKSUM_VERIFY;
-            crc = ~crc32c_tvb_offset_calculate(tvb, 0, hlen, ~0);
+        /* A digest the capture cut is not shown, so the header is still
+         * decoded.  One past the end of the PDU is malformed. */
+        if (tvb_bytes_exist(tvb, hlen, NVME_TCP_DIGEST_LENGTH) ||
+            tvb_reported_length(tvb) < (unsigned)hlen + NVME_TCP_DIGEST_LENGTH) {
+            if (nvme_tcp_check_hdgst) {
+                hdgst_flags = PROTO_CHECKSUM_VERIFY;
+                crc = nvme_tcp_digest(tvb, 0, hlen);
+            }
+            proto_tree_add_checksum(nvme_tcp_tree, tvb, hlen, hf_nvme_tcp_hdgst,
+                        hf_nvme_tcp_hdgst_status, NULL, pinfo,
+                        crc, ENC_LITTLE_ENDIAN, hdgst_flags);
         }
-        proto_tree_add_checksum(nvme_tcp_tree, tvb, hlen, hf_nvme_tcp_hdgst,
-                    hf_nvme_tcp_hdgst_status, NULL, pinfo,
-                    crc, ENC_NA, hdgst_flags);
         pdu_data_offset = NVME_TCP_DIGEST_LENGTH;
     }
 
@@ -1096,13 +1243,14 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
     geom.pdo       = pdo;
     geom.plen      = plen;
     geom.hdgst_len = pdu_data_offset;
-    geom.ddgst_len = (pdu_flags & NVME_TCP_F_DDGST) ? NVME_TCP_DIGEST_LENGTH : 0;
+    geom.ddgst_len = (digests & NVME_TCP_F_DDGST) ? NVME_TCP_DIGEST_LENGTH : 0;
     geom.data_span_known = false;
+    geom.data_captured   = false;
     geom.data_start      = 0;
     geom.data_length     = 0;
     nvme_tcp_resolve_data_span(tvb, nvme_tcp_pdu_offset, packet_type, &geom);
 
-    if (pdu_flags & NVME_TCP_F_DDGST) {
+    if (digests & NVME_TCP_F_DDGST) {
         unsigned ddgst_flags = PROTO_CHECKSUM_NO_FLAGS;
         unsigned ddgst_offset;
         uint32_t crc = 0;
@@ -1116,22 +1264,20 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
 
         incapsuled_data_size -= NVME_TCP_DIGEST_LENGTH;
 
-        /* The digest follows a resolved span, else it ends the PDU and covers
+        /* The digest follows a known span, else it ends the PDU and covers
          * everything from PDO. */
         if (geom.data_span_known) {
             ddgst_offset = geom.data_start + geom.data_length;
-            if (nvme_tcp_check_ddgst) {
+            if (nvme_tcp_check_ddgst && geom.data_captured) {
                 ddgst_flags = PROTO_CHECKSUM_VERIFY;
-                crc = ~crc32c_tvb_offset_calculate(tvb, geom.data_start,
-                                                   geom.data_length, ~0);
+                crc = nvme_tcp_digest(tvb, geom.data_start, geom.data_length);
             }
         } else {
             ddgst_offset = plen - NVME_TCP_DIGEST_LENGTH;
             if (nvme_tcp_check_ddgst &&
                 tvb_bytes_exist(tvb, pdo, incapsuled_data_size)) {
                 ddgst_flags = PROTO_CHECKSUM_VERIFY;
-                crc = ~crc32c_tvb_offset_calculate(tvb, pdo,
-                                                   incapsuled_data_size, ~0);
+                crc = nvme_tcp_digest(tvb, pdo, incapsuled_data_size);
             }
         }
         /* A digest the capture cut is not shown, so binding below still runs. */
@@ -1139,7 +1285,7 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
             proto_tree_add_checksum(nvme_tcp_tree, tvb,
                              ddgst_offset, hf_nvme_tcp_ddgst,
                              hf_nvme_tcp_ddgst_status, NULL, pinfo,
-                             crc, ENC_NA, ddgst_flags);
+                             crc, ENC_LITTLE_ENDIAN, ddgst_flags);
         }
     }
 
@@ -1175,10 +1321,10 @@ dissect_nvme_tcp_pdu(tvbuff_t *tvb,
         dissect_nvme_tcp_r2t(tvb, pinfo, nvme_tcp_pdu_offset, nvme_tcp_tree);
         break;
     case nvme_tcp_h2c_term:
-        dissect_nvme_tcp_h2ctermreq(tvb, pinfo, tree, plen, offset);
+        dissect_nvme_tcp_h2ctermreq(tvb, pinfo, nvme_tcp_tree, plen, offset);
         break;
     case nvme_tcp_c2h_term:
-        dissect_nvme_tcp_c2htermreq(tvb, pinfo, tree, plen, offset);
+        dissect_nvme_tcp_c2htermreq(tvb, pinfo, nvme_tcp_tree, plen, offset);
         break;
     default:
         // TODO: nvme_tcp_kdreq, nvme_tcp_kdresp
@@ -1292,21 +1438,25 @@ void proto_register_nvme_tcp(void) {
            { "Pdu Specific Flags", "nvme-tcp.flags",
              FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL } },
        { &hf_pdu_flags_hdgst,
-           { "PDU Header Digest", "nvme-tcp.flags.pdu.hdgst",
+           { "PDU Header Digest Flag (HDGSTF)", "nvme-tcp.flags.pdu.hdgst",
              FT_BOOLEAN, 8, TFS(&tfs_set_notset),
              NVME_TCP_F_HDGST, NULL, HFILL} },
        { &hf_pdu_flags_ddgst,
-           { "PDU Data Digest", "nvme-tcp.flags.pdu.ddgst",
+           { "PDU Data Digest Flag (DDGSTF)", "nvme-tcp.flags.pdu.ddgst",
              FT_BOOLEAN, 8, TFS(&tfs_set_notset),
              NVME_TCP_F_DDGST, NULL, HFILL} },
        { &hf_pdu_flags_data_last,
-           { "PDU Data Last", "nvme-tcp.flags.pdu.data_last",
+           { "Last PDU (LAST_PDU)", "nvme-tcp.flags.pdu.data_last",
               FT_BOOLEAN, 8, TFS(&tfs_set_notset),
               NVME_TCP_F_DATA_LAST, NULL, HFILL} },
        { &hf_pdu_flags_data_success,
-          { "PDU Data Success", "nvme-tcp.flags.pdu.data_success",
+          { "SUCCESS (SCSS)", "nvme-tcp.flags.pdu.data_success",
             FT_BOOLEAN, 8, TFS(&tfs_set_notset),
             NVME_TCP_F_DATA_SUCCESS, NULL, HFILL} },
+       { &hf_pdu_flags_kdconn,
+          { "Kickstart Discovery Connection (KDCONN)", "nvme-tcp.flags.kdconn",
+            FT_BOOLEAN, 8, TFS(&tfs_set_notset),
+            NVME_TCP_F_KDCONN, NULL, HFILL} },
        { &hf_nvme_tcp_hdgst,
            { "PDU Header Digest", "nvme-tcp.hdgst",
             FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL } },
@@ -1328,35 +1478,35 @@ void proto_register_nvme_tcp(void) {
            { "Pdu Data Offset", "nvme-tcp.pdo",
              FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_plen,
-           { "Packet Length", "nvme-tcp.plen",
+           { "PDU Length (PLEN)", "nvme-tcp.plen",
             FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icreq,
            { "ICReq", "nvme-tcp.icreq",
              FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icreq_pfv,
-           { "Pdu Version Format", "nvme-tcp.icreq.pfv",
+           { "PDU Format Version (PFV)", "nvme-tcp.icreq.pfv",
             FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icreq_maxr2t,
-           { "Maximum r2ts per request", "nvme-tcp.icreq.maxr2t",
-             FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL } },
+           { "Maximum Number of Outstanding R2T (MAXR2T)", "nvme-tcp.icreq.maxr2t",
+             FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_tcp_maxr2t), 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icreq_hpda,
-           { "Host Pdu data alignment", "nvme-tcp.icreq.hpda",
-             FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL } },
+           { "Host PDU Data Alignment (HPDA)", "nvme-tcp.icreq.hpda",
+             FT_UINT8, BASE_CUSTOM, CF_FUNC(add_nvme_tcp_pda), 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icreq_digest,
-           { "Digest Types Enabled", "nvme-tcp.icreq.digest",
+           { "Digest (DGST)", "nvme-tcp.icreq.digest",
              FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icresp,
            { "ICResp", "nvme-tcp.icresp",
              FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icresp_pfv,
-           { "Pdu Version Format", "nvme-tcp.icresp.pfv",
+           { "PDU Format Version (PFV)", "nvme-tcp.icresp.pfv",
              FT_UINT16, BASE_DEC, NULL, 0x0,
              NULL, HFILL } },
        { &hf_nvme_tcp_icresp_cpda,
-           { "Controller Pdu data alignment", "nvme-tcp.icresp.cpda",
-             FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL } },
+           { "Controller PDU Data Alignment (CPDA)", "nvme-tcp.icresp.cpda",
+             FT_UINT8, BASE_CUSTOM, CF_FUNC(add_nvme_tcp_pda), 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icresp_digest,
-           { "Digest types enabled", "nvme-tcp.icresp.digest",
+           { "Digest (DGST)", "nvme-tcp.icresp.digest",
              FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_icresp_maxdata,
            { "Maximum H2CData PDU data length", "nvme-tcp.icresp.maxdata",
@@ -1367,7 +1517,7 @@ void proto_register_nvme_tcp(void) {
              FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_c2htermreq_fes,
            { "Fatal error status", "nvme-tcp.c2htermreq.fes",
-             FT_UINT16, BASE_HEX, VALS(nvme_tcp_c2htermreq_fes),
+             FT_UINT16, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_tcp_c2htermreq_fes),
              0x0, NULL, HFILL } },
        { &hf_nvme_tcp_c2htermreq_phfo,
            { "PDU header field offset", "nvme-tcp.c2htermreq.phfo",
@@ -1389,7 +1539,7 @@ void proto_register_nvme_tcp(void) {
              FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL } },
        { &hf_nvme_tcp_h2ctermreq_fes,
            { "Fatal error status", "nvme-tcp.h2ctermreq.fes",
-             FT_UINT16, BASE_HEX, VALS(nvme_tcp_h2ctermreq_fes),
+             FT_UINT16, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_tcp_h2ctermreq_fes),
              0x0, NULL, HFILL } },
        { &hf_nvme_tcp_h2ctermreq_phfo,
            { "PDU header field offset", "nvme-tcp.h2ctermreq.phfo",
@@ -1442,6 +1592,9 @@ void proto_register_nvme_tcp(void) {
              "Length of the data stream", HFILL } },
       { &hf_nvme_tcp_data_pdu_data_resvd,
            { "Reserved", "nvme-tcp.data.rsvd",
+             FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL } },
+      { &hf_nvme_tcp_data_pdu_resvd0,
+           { "Reserved", "nvme-tcp.data.rsvd0",
              FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL } },
       /* NVMEe TCP R2T pdu */
       { &hf_nvme_tcp_r2t_pdu,

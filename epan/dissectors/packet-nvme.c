@@ -13,8 +13,7 @@
 /* This file dissects NVMe packets received from the underlying
  * fabric such as RDMA, FC.
  * This is fabric agnostic dissector and depends on cmd_ctx and q_ctx
- * It currently aligns to below specification.
- * http://www.nvmexpress.org/wp-content/uploads/NVM-Express-1_2a.pdf
+ * Comments cite the specification that a decode follows, mostly NVMe Base 2.4.
  */
 
 #include "config.h"
@@ -22,11 +21,14 @@
 #include <epan/packet.h>
 #include <epan/expert.h>
 #include <epan/proto_data.h>
+#include <epan/reassemble.h>
 #include <epan/tfs.h>
 #include <epan/unit_strings.h>
 
 #include <wsutil/array.h>
+#include <wsutil/ws_roundup.h>
 #include "packet-nvme.h"
+#include "packet-tcg-storage.h"
 
 void proto_register_nvme(void);
 
@@ -36,13 +38,17 @@ static int proto_nvme;
  * Protocol (SECP); see struct nvme_security_info in packet-nvme.h. */
 static dissector_table_t nvme_security_secp_table;
 static dissector_table_t nvme_security_send_failed_table;
+/* TCG Security data split over several transport data blocks. */
+static reassembly_table nvme_security_reassembly_table;
 
 
 /* NVMeOF fields */
 /* NVMe Fabric Cmd */
 static int hf_nvmeof_cmd;
 static int hf_nvmeof_cmd_opc;
+static int hf_nvmeof_cmd_psdt;
 static int hf_nvmeof_cmd_rsvd;
+static int hf_nvmeof_cmd_fuse;
 static int hf_nvmeof_cmd_cid;
 static int hf_nvmeof_cmd_fctype;
 static int hf_nvmeof_cmd_connect_rsvd1;
@@ -50,9 +56,10 @@ static int hf_nvmeof_cmd_connect_sgl1;
 static int hf_nvmeof_cmd_connect_recfmt;
 static int hf_nvmeof_cmd_connect_qid;
 static int hf_nvmeof_cmd_connect_sqsize;
-static int hf_nvmeof_cmd_connect_cattr[5];
+static int hf_nvmeof_cmd_connect_cattr[6];
 static int hf_nvmeof_cmd_connect_rsvd2;
 static int hf_nvmeof_cmd_connect_kato;
+static int hf_nvmeof_cmd_connect_nvmsetid;
 static int hf_nvmeof_cmd_connect_rsvd3;
 static int hf_nvmeof_cmd_connect_data_hostid;
 static int hf_nvmeof_cmd_connect_data_cntlid;
@@ -68,6 +75,7 @@ static int hf_nvmeof_cmd_auth_spsp0;
 static int hf_nvmeof_cmd_auth_spsp1;
 static int hf_nvmeof_cmd_auth_secp;
 static int hf_nvmeof_cmd_auth_al;
+static int hf_nvmeof_cmd_auth_tl;
 static int hf_nvmeof_cmd_auth_rsdv3;
 
 static int hf_nvmeof_cmd_disconnect_rsvd0;
@@ -83,27 +91,37 @@ static int hf_nvmeof_cmd_prop_get_rsvd2;
 static int hf_nvmeof_cmd_prop_set_rsvd;
 
 static int hf_nvmeof_cmd_generic_rsvd1;
+static int hf_nvmeof_cmd_generic_sgl1;
 static int hf_nvmeof_cmd_generic_field;
 
 static int hf_nvmeof_prop_get_set_data;
 static int hf_nvmeof_prop_get_set_data_4B;
 static int hf_nvmeof_prop_get_set_data_4B_rsvd;
 static int hf_nvmeof_prop_get_set_data_8B;
-static int hf_nvmeof_prop_get_set_cc[10];
-static int hf_nvmeof_prop_get_set_csts[7];
+static int hf_nvmeof_prop_get_set_cc[11];
+static int hf_nvmeof_prop_get_set_csts[8];
 static int hf_nvmeof_prop_get_set_nssr[2];
 static int hf_nvmeof_prop_get_vs[4];
-static int hf_nvmeof_prop_get_ccap[17];
+static int hf_nvmeof_prop_get_ccap[21];
 
 
 /* NVMe Fabric CQE */
 static int hf_nvmeof_cqe;
 static int hf_nvmeof_cqe_sts;
+static int hf_nvmeof_cqe_rsvd;
 
 static int hf_nvmeof_cqe_connect_cntlid;
-static int hf_nvmeof_cqe_connect_authreq;
+static int hf_nvmeof_cqe_connect_authreq[5];
+static int hf_nvmeof_cqe_connect_ipo;
+static int hf_nvmeof_cqe_connect_iattr[3];
 static int hf_nvmeof_cqe_connect_rsvd;
 static int hf_nvmeof_cqe_prop_set_rsvd;
+
+/* NVMe Base 2.4 Figure 638, IATTR bit 0: where IPO counts from. */
+static const true_false_string nvmeof_cqe_connect_ips_tfs = {
+    "From the start of the data",
+    "From the start of the SQE"
+};
 
 /* tracking Cmd and its respective CQE */
 int hf_nvmeof_cmd_pkt;
@@ -112,15 +130,34 @@ static int hf_nvmeof_data_tr[NVME_CMD_MAX_TRS];
 static int hf_nvmeof_cqe_pkt;
 static int hf_nvmeof_cmd_latency;
 
+/* NVMe Base 2.4 Figure 630; its note 2 reserves the types not listed. */
 static const range_string fctype_tbl[] = {
     { NVME_FCTYPE_PROP_SET,      NVME_FCTYPE_PROP_SET,      "Property Set" },
     { NVME_FCTYPE_CONNECT,       NVME_FCTYPE_CONNECT,       "Connect" },
+    { 0x02, 0x03,                                           "Reserved" },
     { NVME_FCTYPE_PROP_GET,      NVME_FCTYPE_PROP_GET,      "Property Get" },
     { NVME_FCTYPE_AUTH_SEND,     NVME_FCTYPE_AUTH_SEND,     "Authentication Send" },
-    { NVME_FCTYPE_AUTH_RECV,     NVME_FCTYPE_AUTH_RECV,     "Authentication Recv" },
+    { NVME_FCTYPE_AUTH_RECV,     NVME_FCTYPE_AUTH_RECV,     "Authentication Receive" },
+    { 0x07, 0x07,                                           "Reserved" },
     { NVME_FCTYPE_DISCONNECT,    NVME_FCTYPE_DISCONNECT,    "Disconnect" },
+    { 0x09, 0xBF,                                           "Reserved" },
     { 0xC0, 0xFF,                                           "Vendor Specific" },
     { 0, 0, NULL}
+};
+
+/* NVMe Base 2.4 Figure 96: PSDT of a Fabrics command. */
+static const value_string nvmeof_psdt_tbl[] = {
+    { 0x0, "No Data Transferred" },
+    { 0x1, "Reserved" },
+    { 0x2, "Data Transferred" },
+    { 0x3, "Reserved" },
+    { 0, NULL}
+};
+
+/* Figure 635: Connect CATTR bit 4, Connecting Entity (CONNENT). */
+static const true_false_string connent_tfs = {
+    "Discovery controller",
+    "Host"
 };
 
 static const value_string pclass_tbl[] = {
@@ -131,40 +168,51 @@ static const value_string pclass_tbl[] = {
     { 0, NULL}
 };
 
-static const value_string prop_offset_tbl[] = {
-    { 0x0,      "Controller Capabilities"},
-    { 0x8,      "Version"},
-    { 0xc,      "Reserved"},
-    { 0x10,     "Reserved"},
-    { 0x14,     "Controller Configuration"},
-    { 0x18,     "Reserved"},
-    { 0x1c,     "Controller Status"},
-    { 0x20,     "NVM Subsystem Reset"},
-    { 0x24,     "Reserved"},
-    { 0x28,     "Reserved"},
-    { 0x30,     "Reserved"},
-    { 0x38,     "Reserved"},
-    { 0x3c,     "Reserved"},
-    { 0x40,     "Reserved"},
-    { 0x64,     "NVM Subsystem Shutdown"},
-    { 0x68,     "Controller Ready Timeouts"},
-    { 0, NULL}
+/* The message-based property map, NVMe Base 2.4 Figures 33 and 35.  The
+ * properties Figure 33 notes 2 and 3 reserve for message-based controllers
+ * (INTMS/INTMC, AQA to CMBSWTP, PMRCAP to PMRMSCU) are Reserved. */
+static const range_string prop_offset_tbl[] = {
+    { 0x0,    0x0,        "Controller Capabilities"},
+    { 0x8,    0x8,        "Version"},
+    { 0xc,    0x13,       "Reserved"},
+    { 0x14,   0x14,       "Controller Configuration"},
+    { 0x18,   0x1b,       "Reserved"},
+    { 0x1c,   0x1c,       "Controller Status"},
+    { 0x20,   0x20,       "NVM Subsystem Reset"},
+    { 0x24,   0x63,       "Reserved"},
+    { 0x64,   0x64,       "NVM Subsystem Shutdown"},
+    { 0x68,   0x68,       "Controller Ready Timeouts"},
+    { 0x6c,   0xfff,      "Reserved"},
+    { 0x1000, 0x12ff,     "Reserved for Fabrics"},
+    { 0x1300, 0xffffffff, "Vendor Specific"},
+    { 0, 0, NULL}
 };
 
 static const value_string attr_size_tbl[] = {
     { 0,       "4 bytes"},
     { 1,       "8 bytes"},
+    { 2,       "Reserved"},
+    { 3,       "Reserved"},
+    { 4,       "Reserved"},
+    { 5,       "Reserved"},
+    { 6,       "Reserved"},
+    { 7,       "Reserved"},
     { 0, NULL}
 };
 
 static const value_string css_table[] = {
      { 0x0, "NVM Command Set"},
+     { 0x1, "Reserved"},
+     { 0x2, "Reserved"},
+     { 0x3, "Reserved"},
+     { 0x4, "Reserved"},
+     { 0x5, "Reserved"},
      { 0x6, "All Supported I/O Command Sets"},
      { 0x7, "Admin Command Set Only"},
      { 0x0, NULL}
 };
 static const value_string sn_table[] = {
-    { 0x0, "No Shutdown"},
+    { 0x0, "No notification and no effect"},
     { 0x1, "Normal Shutdown"},
     { 0x2, "Abrupt Shutdown"},
     { 0x3, "Reserved"},
@@ -182,12 +230,35 @@ static const value_string ams_table[] = {
     { 0x0, NULL}
 };
 
+/* CC.CRIME, NVMe Base 2.4 Figure 41. */
+static const value_string cc_crime_table[] = {
+    { 0x0, "Controller Ready With Media Mode"},
+    { 0x1, "Controller Ready Independent of Media Mode"},
+    { 0x0, NULL}
+};
+
 /* Shared with the NVMe-MI Controller Health Data Structure CSTS.SHST decode. */
 const value_string shst_table[] = {
-    { 0x0, "No Shutdown"},
-    { 0x1, "Shutdown in Process"},
-    { 0x2, "Shutdown Complete"},
+    { 0x0, "Normal operation (no shutdown has been requested)"},
+    { 0x1, "Shutdown processing in progress"},
+    { 0x2, "Shutdown processing complete"},
     { 0x3, "Reserved"},
+    { 0x0, NULL}
+};
+
+/* CSTS.ST, NVMe Base 2.4 Figure 42; shared with the NVMe-MI Shutdown Status AE decode. */
+const value_string csts_st_table[] = {
+    { 0x0, "Controller Shutdown"},
+    { 0x1, "NVM Subsystem Shutdown"},
+    { 0x0, NULL}
+};
+
+/* CAP.CPS, NVMe Base 2.4 Figure 36. */
+static const val64_string ccap_cps_table[] = {
+    { 0x0, "Not Reported"},
+    { 0x1, "Controller scope"},
+    { 0x2, "Domain scope"},
+    { 0x3, "NVM subsystem scope"},
     { 0x0, NULL}
 };
 
@@ -218,6 +289,10 @@ static int hf_nvme_cmd_dword15;
 static int hf_nvme_cmd_slba;
 static int hf_nvme_cmd_nlb;
 static int hf_nvme_cmd_rsvd2;
+static int hf_nvme_cmd_rsvd2_write;
+static int hf_nvme_cmd_stc;
+static int hf_nvme_cmd_dtype;
+static int hf_nvme_cmd_cetype;
 static int hf_nvme_cmd_prinfo;
 static int hf_nvme_cmd_prinfo_prchk_lbrtag;
 static int hf_nvme_cmd_prinfo_prchk_apptag;
@@ -237,6 +312,8 @@ static int hf_nvme_cmd_dsm_access_lat;
 static int hf_nvme_cmd_dsm_seq_req;
 static int hf_nvme_cmd_dsm_incompressible;
 static int hf_nvme_cmd_rsvd3;
+static int hf_nvme_cmd_cev;
+static int hf_nvme_cmd_dspec;
 static int hf_nvme_identify_dword10[4];
 static int hf_nvme_identify_dword11[4];
 static int hf_nvme_identify_dword14[3];
@@ -270,23 +347,35 @@ static int hf_nvme_lidsp_allsubes;
 static int hf_nvme_lidsp_allhostes;
 static int hf_nvme_admin_ns_mgmt_sel;
 static int hf_nvme_admin_ns_csi;
+static int hf_nvme_admin_ns_mgmt_rsvd[2];
 static int hf_nvme_admin_ns_attach_sel;
+static int hf_nvme_admin_ns_attach_rsvd;
 static int hf_nvme_admin_vm_act;
 static int hf_nvme_admin_vm_rt;
 static int hf_nvme_admin_vm_cntlid;
 static int hf_nvme_admin_vm_nr;
+static int hf_nvme_admin_vm_rsvd[3];
 static int hf_nvme_admin_cap_oper;
 static int hf_nvme_admin_cap_elid;
 static int hf_nvme_admin_cap_capacity;
+static int hf_nvme_admin_cap_rsvd;
 static int hf_nvme_admin_export_ra;
 static int hf_nvme_admin_export_recv_sel;
 static int hf_nvme_admin_export_subsys_sel;
 static int hf_nvme_admin_export_ns_sel;
 static int hf_nvme_admin_export_port_sel;
+static int hf_nvme_admin_export_ecntlid;
+static int hf_nvme_admin_export_epid;
+static int hf_nvme_admin_export_andsf;
+static int hf_nvme_admin_export_gepid;
+static int hf_nvme_admin_export_mos;
+static int hf_nvme_admin_export_mose;
+static int hf_nvme_admin_export_rsvd[3];
 static int hf_nvme_admin_lba_slba;
 static int hf_nvme_admin_lba_mndw;
 static int hf_nvme_admin_lba_atype;
 static int hf_nvme_admin_lba_rl;
+static int hf_nvme_admin_lba_rsvd;
 static int hf_nvme_admin_sanns_act;
 static int hf_nvme_admin_sanns_ause;
 static int hf_nvme_admin_sanns_emvs;
@@ -361,6 +450,8 @@ static int hf_nvme_feat_fdpee;
 static int hf_nvme_feat_hsize;
 static int hf_nvme_feat_hmdlal;
 static int hf_nvme_feat_hmdlau;
+static int hf_nvme_feat_hmdlla;
+static int hf_nvme_feat_hmdlua;
 static int hf_nvme_feat_hmdlec;
 static int hf_nvme_feat_ehm;
 static int hf_nvme_feat_hmnare;
@@ -457,6 +548,8 @@ static int hf_nvme_security_send_dword11_tl;
 static int hf_nvme_security_spsp;
 static int hf_nvme_security_recv_dword11_al;
 static int hf_nvme_security_data;
+static int hf_nvme_security_data_part;
+static int hf_nvme_security_reassembled_in;
 static int hf_nvme_security_info;
 static int hf_nvme_security_info_rsvd;
 static int hf_nvme_security_info_list_len;
@@ -471,6 +564,7 @@ static int hf_nvme_cmd_set_features_dword11_pm[5];
 static int hf_nvme_cmd_set_features_dword11_lbart[3];
 static int hf_nvme_cmd_set_features_dword11_tt[6];
 static int hf_nvme_cmd_get_features_dword11_tt_tmpsel;
+static int hf_nvme_cmd_get_features_dword11_tt_thpsel;
 static int hf_nvme_cmd_set_features_dword11_erec[4];
 static int hf_nvme_cmd_set_features_dword11_vwce[3];
 static int hf_nvme_cmd_set_features_dword11_nq[3];
@@ -504,6 +598,14 @@ static int hf_nvme_cmd_set_features_dword11_plsc[3];
 static int hf_nvme_cmd_set_features_dword11_fdp[3];
 static int hf_nvme_cmd_set_features_dword11_fdpe[4];
 static int hf_nvme_cmd_set_features_dword11_bpwpc[4];
+static int hf_nvme_cqe_get_features_dword0_bpwps[2];
+static int hf_nvme_cmd_get_features_dword11_irqv_iv;
+static int hf_nvme_cmd_get_features_dword11_eg_endgid;
+static int hf_nvme_cmd_get_features_dword11_fdp_endgid;
+static int hf_nvme_cmd_get_features_dword11_fdpe_phndl;
+static int hf_nvme_cmd_get_features_dword11_hid_exhid;
+static int hf_nvme_cqe_get_features_dword0_iocsci;
+static int hf_nvme_cqe_get_features_dword0_plsm;
 static int hf_nvme_set_features_tr_lbart;
 static int hf_nvme_set_features_tr_lbart_type;
 static int hf_nvme_set_features_tr_lbart_attr[4];
@@ -535,6 +637,7 @@ static int hf_nvme_set_features_tr_hmd_rsvd;
 static int hf_nvme_set_features_tr_hmd_med;
 static int hf_nvme_set_features_tr_hmd_med_et;
 static int hf_nvme_set_features_tr_hmd_med_er;
+static int hf_nvme_set_features_tr_hmd_med_rsvd;
 static int hf_nvme_set_features_tr_hmd_med_elen;
 static int hf_nvme_set_features_tr_hmd_med_eval;
 static int hf_nvme_get_features_dword10[4];
@@ -586,7 +689,7 @@ static int hf_nvme_identify_ns_eui64;
 static int hf_nvme_identify_ns_lbafs;
 static int hf_nvme_identify_ns_lbaf;
 static int hf_nvme_identify_ns_vs;
-/* CNS 08h: I/O Command Set Independent Identify Namespace (Base 2.3 Fig 335) */
+/* CNS 08h: I/O Command Set Independent Identify Namespace (Base 2.4 Fig 346) */
 static int hf_nvme_identify_cs_ind_ns_nsfeat[6];
 static int hf_nvme_identify_cs_ind_ns_nmic[4];
 static int hf_nvme_identify_cs_ind_ns_rescap[9];
@@ -793,6 +896,8 @@ static int hf_nvme_identify_nsdesc_nidt;
 static int hf_nvme_identify_nsdesc_nidl;
 static int hf_nvme_identify_nsdesc_rsvd;
 static int hf_nvme_identify_nsdesc_nid;
+static int hf_nvme_identify_nsdesc_ieuid;
+static int hf_nvme_identify_nsdesc_nuuid;
 static int hf_nvme_identify_nsdesc_csi;
 
 /* Identify Controller List (CNS 12h/13h) response */
@@ -1143,7 +1248,7 @@ static int hf_nvme_pel_reserved;
 static int hf_nvme_pel_extension;
 static int hf_nvme_pel_events;
 static int hf_nvme_pel_past_tll;
-/* Persistent Event Log events (Base 2.3 Figures 231-243) */
+/* Persistent Event Log events (Base 2.4 Figures 234-246) */
 static int hf_nvme_pel_ev;
 static int hf_nvme_pel_ev_et;
 static int hf_nvme_pel_ev_etr;
@@ -1248,11 +1353,27 @@ static int hf_nvme_pel_vse_vsed;
 /* NVMe CQE fields */
 static int hf_nvme_cqe_dword0;
 static int hf_nvme_cqe_aev_dword0[6];
+static int hf_nvme_cqe_aev_lpi_raw;
+static int hf_nvme_cqe_aev_dw1_san_nsid;
+static int hf_nvme_cqe_aev_dw1_cdqid;
+static int hf_nvme_cqe_aev_dw1_cdq_rsvd;
+static int hf_nvme_cqe_aev_dw1_ipv;
+static int hf_nvme_cqe_aev_dw1_ips;
+static int hf_nvme_cqe_aev_dw1_pwr_rsvd0;
+static int hf_nvme_cqe_aev_dw1_pmt;
+static int hf_nvme_cqe_aev_dw1_pwr_rsvd1;
+static int hf_nvme_cqe_aev_dw1_ivm;
+static int hf_nvme_cqe_aev_dw1_vtht;
+static int hf_nvme_cqe_aev_dw1_vsent;
+static int hf_nvme_cqe_aev_dw1_volt_rsvd;
 static int hf_nvme_cqe_dword0_sf_nq[3];
 static int hf_nvme_cqe_fwc_dword0[4];
 static int hf_nvme_cqe_ns_mgmt_nsid;
 static int hf_nvme_cqe_cap_mgmt_dword0[3];
 static int hf_nvme_cqe_virt_mgmt_dword0[3];
+static int hf_nvme_cqe_abort_dword0[3];
+static int hf_nvme_cqe_get_ctrl_state_dword0[3];
+static int hf_nvme_cqe_cdq_dword0[3];
 
 static int hf_nvme_cqe_get_features_dword0_arb[6];
 static int hf_nvme_cqe_get_features_dword0_pm[5];
@@ -1283,13 +1404,13 @@ static int hf_nvme_cqe_get_features_dword0_caps[5];
 
 static int hf_nvme_cqe_dword1;
 static int hf_nvme_cqe_sqhd;
-static int hf_nvme_cqe_sqid;
+static int hf_nvme_cqe_rsvd;
 static int hf_nvme_cqe_cid;
 static int hf_nvme_cqe_status[7];
 static int hf_nvme_cqe_status_rsvd;
 
 /* tracking Cmd and its respective CQE */
-static int hf_nvme_cmd_pkt;
+int hf_nvme_cmd_pkt;
 static int hf_nvme_data_req;
 static int hf_nvme_data_tr[NVME_CMD_MAX_TRS];
 static int hf_nvme_cqe_pkt;
@@ -1464,6 +1585,7 @@ static expert_field ei_nvme_lbaf_count_invalid;
 static expert_field ei_nvme_data_len_exceeds_frame;
 static expert_field ei_nvme_logpage_window_misaligned;
 static expert_field ei_nvme_eom_desc_field_overrun;
+static expert_field ei_nvme_eom_desc_field_absent;
 static expert_field ei_nvme_eom_hsize_invalid;
 static expert_field ei_nvme_security_length;
 static expert_field ei_nvme_security_tper_reset_tl;
@@ -1471,11 +1593,18 @@ static expert_field ei_nvme_security_secp_send;
 static expert_field ei_nvme_security_secp_nvme;
 static expert_field ei_nvme_lp_layout;
 static expert_field ei_nvme_ctrl_list_count;
+static expert_field ei_nvme_id_list_order;
+static expert_field ei_nvme_id_list_count;
+static expert_field ei_nvme_identify_ctrl_vwcr;
 static expert_field ei_nvme_nidl_mismatch;
+static expert_field ei_nvme_nsdesc_nidt_repeated;
+static expert_field ei_nvme_nsdesc_nid_missing;
 static expert_field ei_nvme_identify_cns_reserved;
 static expert_field ei_nvme_id_nument_excess;
 static expert_field ei_nvme_logpage_lpo_misaligned;
+static expert_field ei_nvme_logpage_telemetry_block;
 static expert_field ei_nvme_data_wrong_direction;
+static expert_field ei_nvme_reply_sqe_cut;
 static expert_field ei_nvme_feat_sel_reserved;
 static expert_field ei_nvme_feat_sel_no_data;
 static expert_field ei_nvme_feat_sel_caps_data;
@@ -1771,7 +1900,8 @@ static const range_string nvme_cqe_sc_gen_tbl[] = {
     { NVME_CQE_SC_GEN_SANITIZE_NAMESPACE_FAILED, NVME_CQE_SC_GEN_SANITIZE_NAMESPACE_FAILED, "Sanitize Namespace Failed" },
     { NVME_CQE_SC_GEN_SANITIZE_NAMESPACE_IN_PROGRESS, NVME_CQE_SC_GEN_SANITIZE_NAMESPACE_IN_PROGRESS, "Sanitize Namespace In Progress" },
     { 0x2d, 0x2d, "Failed to Restore Configuration" },
-    { 0x2e, 0x7f, "Reserved" },
+    { 0x2e, 0x2e, "Failed to Apply Configuration" }, /* TP4219, later than Base 2.4 */
+    { 0x2f, 0x7f, "Reserved" },
     { NVME_CQE_SC_GEN_LBA_OUT_OF_RANGE, NVME_CQE_SC_GEN_LBA_OUT_OF_RANGE, "LBA Out of Range" },
     { NVME_CQE_SC_GEN_CAPACITY_EXCEED, NVME_CQE_SC_GEN_CAPACITY_EXCEED, "Capacity Exceeded" },
     { NVME_CQE_SC_GEN_NAMESPACE_NOT_ERADY, NVME_CQE_SC_GEN_NAMESPACE_NOT_ERADY, "Namespace Not Ready" },
@@ -1787,7 +1917,8 @@ static const range_string nvme_cqe_sc_gen_tbl[] = {
     { 0, 0, NULL },
 };
 
-/* Base 2.4 Figures 103/104. The Fabrics-specific table is independent. */
+/* Base 2.4 Figures 103/104. A Fabrics command takes 00h-7Fh and C0h-FFh from
+ * here and 80h-BFh from nvmeof_cqe_sc_cmd_tbl (section 4.2.3.2). */
 static const range_string nvme_cqe_sc_cmd_tbl[] = {
     { 0x00, 0x00, "Completion Queue Invalid" },
     { 0x01, 0x01, "Invalid Queue Identifier" },
@@ -1889,7 +2020,11 @@ static const range_string nvme_cqe_sc_cmd_tbl[] = {
     { 0x9a, 0x9a, "Program Index Not Downloadable" },
     { 0x9b, 0x9b, "Program Too Big" },
     { 0x9c, 0x9c, "Successful Media Verification Read" },
-    { 0x9d, 0xb7, "Reserved" },
+    { 0x9d, 0xb5, "Reserved" },
+    /* Zoned Namespace Command Set 1.2 and 1.4 Figure 11; Base 2.4 Figure 105
+     * still has these two as Reserved. */
+    { 0xb6, 0xb6, "Invalid Zone Operation Request" },
+    { 0xb7, 0xb7, "ZRWA Resources Unavailable" },
     { 0xb8, 0xb8, "Zoned Boundary Error" },
     { 0xb9, 0xb9, "Zone Is Full" },
     { 0xba, 0xba, "Zone Is Read Only" },
@@ -1902,16 +2037,20 @@ static const range_string nvme_cqe_sc_cmd_tbl[] = {
     { 0, 0, NULL },
 };
 
-static const value_string nvmeof_cqe_sc_cmd_tbl[] = {
-    { NVMEOF_CQE_SC_CMD_INCOMPAT_FORMAT, "Incompatible Format" },
-    { NVMEOF_CQE_SC_CMD_CONT_BUSY, "Controller Busy" },
-    { NVMEOF_CQE_SC_CMD_CNCT_INV_PARAMS, "Connect Invalid Parameters" },
-    { NVMEOF_CQE_SC_CMD_CNCT_RESTART_DISC, "Connect Restart Discovery" },
-    { NVMEOF_CQE_SC_CMD_CNCT_INV_HOST, "Connect Invalid Host" },
-    { NVMEOF_CQE_SC_CMD_INV_QUEUE_TYPE, "Invalid Queue Type" },
-    { NVMEOF_CQE_SC_CMD_DISC_RESTART, "Discover Restart" },
-    { NVMEOF_CQE_SC_CMD_AUTH_REQ, "Authentication Required" },
-    { 0, NULL },
+/* Base 2.4 Figure 106: Fabrics command status values 80h-BFh. */
+static const range_string nvmeof_cqe_sc_cmd_tbl[] = {
+    { NVMEOF_CQE_SC_CMD_INCOMPAT_FORMAT, NVMEOF_CQE_SC_CMD_INCOMPAT_FORMAT, "Incompatible Format" },
+    { NVMEOF_CQE_SC_CMD_CONT_BUSY, NVMEOF_CQE_SC_CMD_CONT_BUSY, "Controller Busy" },
+    { NVMEOF_CQE_SC_CMD_CNCT_INV_PARAMS, NVMEOF_CQE_SC_CMD_CNCT_INV_PARAMS, "Connect Invalid Parameters" },
+    { NVMEOF_CQE_SC_CMD_CNCT_RESTART_DISC, NVMEOF_CQE_SC_CMD_CNCT_RESTART_DISC, "Connect Restart Discovery" },
+    { NVMEOF_CQE_SC_CMD_CNCT_INV_HOST, NVMEOF_CQE_SC_CMD_CNCT_INV_HOST, "Connect Invalid Host" },
+    { NVMEOF_CQE_SC_CMD_INV_QUEUE_TYPE, NVMEOF_CQE_SC_CMD_INV_QUEUE_TYPE, "Invalid Queue Type" },
+    { 0x86, 0x8f, "Reserved" },
+    { NVMEOF_CQE_SC_CMD_DISC_RESTART, NVMEOF_CQE_SC_CMD_DISC_RESTART, "Discover Restart" },
+    { NVMEOF_CQE_SC_CMD_AUTH_REQ, NVMEOF_CQE_SC_CMD_AUTH_REQ, "Authentication Required" },
+    { 0x92, 0xaf, "Reserved" },
+    { 0xb0, 0xbf, "Transport Specific" },
+    { 0, 0, NULL },
 };
 
 static const range_string nvme_cqe_sc_media_tbl[] = {
@@ -1948,16 +2087,16 @@ static const range_string nvme_cqe_sc_path_tbl[] = {
 
 /* Base 2.4 Figure 143 */
 static const value_string aq_opc_tbl[] = {
-    { NVME_AQ_OPC_DELETE_SQ,     "Delete SQ"},
-    { NVME_AQ_OPC_CREATE_SQ,     "Create SQ"},
+    { NVME_AQ_OPC_DELETE_SQ,     "Delete I/O Submission Queue"},
+    { NVME_AQ_OPC_CREATE_SQ,     "Create I/O Submission Queue"},
     { NVME_AQ_OPC_GET_LOG_PAGE,  "Get Log Page"},
-    { NVME_AQ_OPC_DELETE_CQ,     "Delete CQ"},
-    { NVME_AQ_OPC_CREATE_CQ,     "Create CQ"},
+    { NVME_AQ_OPC_DELETE_CQ,     "Delete I/O Completion Queue"},
+    { NVME_AQ_OPC_CREATE_CQ,     "Create I/O Completion Queue"},
     { NVME_AQ_OPC_IDENTIFY,      "Identify"},
     { NVME_AQ_OPC_ABORT,         "Abort"},
     { NVME_AQ_OPC_SET_FEATURES,  "Set Features"},
     { NVME_AQ_OPC_GET_FEATURES,  "Get Features"},
-    { NVME_AQ_OPC_ASYNC_EVE_REQ, "Async Event Request"},
+    { NVME_AQ_OPC_ASYNC_EVE_REQ, "Asynchronous Event Request"},
     { NVME_AQ_OPC_NS_MGMT,       "Namespace Management"},
     { NVME_AQ_OPC_FW_COMMIT,     "Firmware Commit"},
     { NVME_AQ_OPC_FW_IMG_DOWNLOAD, "Firmware Image Download"},
@@ -1976,8 +2115,8 @@ static const value_string aq_opc_tbl[] = {
     { NVME_AQ_OPC_FABRIC_ZONING_LOOKUP, "Fabric Zoning Lookup"},
     { NVME_AQ_OPC_CLEAR_EXP_NVM_CFG, "Clear Exported NVM Resource Configuration"},
     { NVME_AQ_OPC_FABRIC_ZONING_SEND, "Fabric Zoning Send"},
-    { NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS, "Manage Exported NVM Subsystem Receive"},
-    { NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS, "Manage Exported NVM Subsystem Send"},
+    { NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV, "Manage Exported NVM Subsystem Receive"},
+    { NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND, "Manage Exported NVM Subsystem Send"},
     { NVME_AQ_OPC_MANAGE_EXP_NS, "Manage Exported Namespace"},
     { NVME_AQ_OPC_MANAGE_EXP_PORT, "Manage Exported Port"},
     { NVME_AQ_OPC_CROSS_CTRL_RESET, "Cross-Controller Reset"},
@@ -2018,11 +2157,12 @@ static const value_string ioq_opc_tbl[] = {
     { NVME_IOQ_OPC_CANCEL,        "Cancel"},
     { NVME_IOQ_OPC_COPY,          "Copy"},
     { NVME_IOQ_OPC_IO_MGMT_SEND,  "I/O Management Send"},
+    { NVME_FABRIC_OPC,            "Fabrics Commands"},
     { 0, NULL}
 };
 
 /* aq_opc_tbl/ioq_opc_tbl only cover the assigned opcode space; C0h-FFh
- * (Admin, NVM CS 1.2 Fig 21) and 80h-FFh (I/O, NVM CS 1.2 Fig 21) are
+ * (Admin, Base 2.4 Fig 143) and 80h-FFh (I/O, NVM CS 1.3 Fig 22) are
  * Vendor Specific, not Reserved -- special-case them the same way
  * get_logpage_name() does for the logpage table. */
 static const char *get_aq_opcode_name(uint8_t opcode)
@@ -2043,7 +2183,8 @@ static const char *get_ioq_opcode_name(uint8_t opcode)
 {
     if (opcode >= 0x80)
         return "Vendor Specific";
-    return val_to_str_const(opcode, ioq_opc_tbl, "Reserved");
+    /* Base 2.4 Figure 645 note 1. */
+    return val_to_str_const(opcode, ioq_opc_tbl, "I/O Command Set specific or Reserved");
 }
 
 #define NVME_CMD_SGL_DATA_DESC          0x0
@@ -2067,68 +2208,83 @@ static const value_string sgl_type_tbl[] = {
 
 #define NVME_CMD_SGL_SUB_DESC_ADDR      0x0
 #define NVME_CMD_SGL_SUB_DESC_OFFSET    0x1
-#define NVME_CMD_SGL_SUB_DESC_TRANSPORT 0xf
 
-static const value_string sgl_sub_type_tbl[] = {
-    { NVME_CMD_SGL_SUB_DESC_ADDR,      "Address"},
-    { NVME_CMD_SGL_SUB_DESC_OFFSET,    "Offset"},
-    { 0xa,                             "NVMe Transport Specific"},
-    { 0xb,                             "NVMe Transport Specific"},
-    { 0xc,                             "NVMe Transport Specific"},
-    { 0xd,                             "NVMe Transport Specific"},
-    { 0xe,                             "NVMe Transport Specific"},
-    { NVME_CMD_SGL_SUB_DESC_TRANSPORT, "Transport specific"},
-    { 0, NULL}
+/* NVMe Base 2.4 Figure 118: what a Sub Type means depends on the Type. */
+static const char *
+sgl_sub_type_name(uint8_t desc_type, uint8_t desc_sub_type)
+{
+    bool addr_type = desc_type == NVME_CMD_SGL_DATA_DESC ||
+                     desc_type == NVME_CMD_SGL_SEGMENT_DESC ||
+                     desc_type == NVME_CMD_SGL_LAST_SEGMENT_DESC;
+
+    if (desc_sub_type >= 0xa)
+        return "NVMe Transport Specific";
+    if (desc_sub_type == NVME_CMD_SGL_SUB_DESC_ADDR) {
+        if (addr_type || desc_type == NVME_CMD_SGL_KEYED_DATA_DESC)
+            return "Address";
+        if (desc_type == NVME_CMD_SGL_BIT_BUCKET_DESC)
+            return "Cleared (Bit Bucket)";
+    } else if (desc_sub_type == NVME_CMD_SGL_SUB_DESC_OFFSET) {
+        if (addr_type)
+            return "Offset";
+        if (desc_type == NVME_CMD_SGL_BIT_BUCKET_DESC ||
+            desc_type == NVME_CMD_SGL_KEYED_DATA_DESC)
+            return "Invalid for this Descriptor Type";
+    }
+    return "Reserved";
+}
+
+
+/* NVMe Base 2.4 Figure 336. */
+static const range_string cns_table[] = {
+    { 0x00, 0x00, "Namespace" },
+    { 0x01, 0x01, "Controller" },
+    { 0x02, 0x02, "Active Namespace List" },
+    { 0x03, 0x03, "Namespace Identification Descriptor" },
+    { 0x04, 0x04, "NVM Set List" },
+    { 0x05, 0x05, "I/O Command Set Specific Namespace" },
+    { 0x06, 0x06, "I/O Command Set Specific Controller" },
+    { 0x07, 0x07, "I/O Command Set Specific Active Namespace List" },
+    { 0x08, 0x08, "I/O Command Set Independent Namespace" },
+    { 0x09, 0x09, "NVM Command Set Namespace (Format Index)" },
+    { 0x0a, 0x0a, "I/O Command Set Specific Namespace (Format Index)" },
+    { 0x0b, 0x0f, "Reserved" },
+    { 0x10, 0x10, "Allocated Namespace ID List" },
+    { 0x11, 0x11, "Namespace (Allocated NSID)" },
+    { 0x12, 0x12, "Controller List Attached to NSID" },
+    { 0x13, 0x13, "Existing Controllers List" },
+    { 0x14, 0x14, "Primary Controller Capabilities" },
+    { 0x15, 0x15, "Secondary Controller List" },
+    { 0x16, 0x16, "Namespace Granularity List" },
+    { 0x17, 0x17, "UUID List" },
+    { 0x18, 0x18, "Domain List" },
+    { 0x19, 0x19, "Endurance Group List" },
+    { 0x1a, 0x1a, "I/O Command Set Specific Allocated Namespace ID List" },
+    { 0x1b, 0x1b, "I/O Command Set Specific Namespace (Allocated NSID)" },
+    { 0x1c, 0x1c, "I/O Command Set Data Structure" },
+    { 0x1d, 0x1d, "Get Underlying Namespace List" },
+    { 0x1e, 0x1e, "Get Ports List" },
+    { 0x1f, 0x1f, "I/O Command Set Independent Namespace (Allocated NSID)" },
+    { 0x20, 0x20, "Supported Controller State Formats" },
+    { 0x21, 0x21, "Get Underlying Controller List" },
+    { 0x22, 0x22, "Exported NVM Subsystem Template UUID List" },
+    { 0x23, 0xff, "Reserved" },
+    { 0, 0, NULL }
 };
 
-
-static const value_string cns_table[] = {
-    { 0, "Namespace"},
-    { 1, "Controller"},
-    { 2, "Active Namespace List"},
-    { 3, "Namespace Identification Descriptor"},
-    {4, "NVM Set List"},
-    {0x5, "I/O Command Set Specific Namespace"},
-    {0x6, "I/O Command Set Specific Controller"},
-    {0x7, "I/O Command Set Specific Active Namespace List"},
-    {0x8, "I/O Command Set Independent Namespace"},
-    {0x9, "NVM Command Set Namespace (Format Index)"},
-    {0xa, "I/O Command Set Specific Namespace (Format Index)"},
-    {0x10, "Allocated Namespace ID List"},
-    {0x11, "Namespace (Allocated NSID)"},
-    {0x12, "Controller List Attached to NSID"},
-    {0x13, "Existing Controllers List"},
-    {0x14, "Primary Controller Capabilities"},
-    {0x15, "Secondary Controller List"},
-    {0x16, "Namespace Granularity List"},
-    {0x17, "UUID List"},
-    {0x18, "Domain List"},
-    {0x19, "Endurance Group List"},
-    {0x1a, "I/O Command Set Specific Allocated Namespace ID List"},
-    {0x1b, "I/O Command Set Specific Namespace (Allocated NSID)"},
-    {0x1c, "I/O Command Set Data Structure"},
-    {0x1d, "Get Underlying Namespace List"},
-    {0x1e, "Get Ports List"},
-    {0x1f, "I/O Command Set Independent Namespace (Allocated NSID)"},
-    {0x20, "Supported Controller State Formats"},
-    {0x21, "Get Underlying Controller List"},
-    {0x22, "Exported NVM Subsystem Template UUID List"},
-    {0, NULL}
-};
-
-/* Namespace Identifier Type (NIDT), NVMe Base 2.3 "Identify – Namespace
+/* Namespace Identifier Type (NIDT), NVMe Base 2.4 "Identify – Namespace
  * Identification Descriptor". */
 static const range_string nidt_tbl[] = {
     { 0x0, 0x0, "Reserved" },
-    { 0x1, 0x1, "IEEE Extended Unique Identifier (EUI64)" },
+    { 0x1, 0x1, "IEEE Extended Unique Identifier (IEUID)" },
     { 0x2, 0x2, "Namespace Globally Unique Identifier (NGUID)" },
-    { 0x3, 0x3, "Namespace UUID" },
+    { 0x3, 0x3, "Namespace UUID (NUUID)" },
     { 0x4, 0x4, "Command Set Identifier (CSI)" },
     { 0x5, 0xff, "Reserved" },
     { 0, 0, NULL }
 };
 
-/* UUID List Entry Identifier Association (IDASSOC), NVMe Base 2.3 "UUID
+/* UUID List Entry Identifier Association (IDASSOC), NVMe Base 2.4 "UUID
  * List Entry". */
 static const value_string uuid_idassoc_tbl[] = {
     { 0x0, "No association reported" },
@@ -2138,6 +2294,7 @@ static const value_string uuid_idassoc_tbl[] = {
     { 0, NULL }
 };
 
+/* Read Access Frequency (NVM CS 1.3 Figure 55). */
 static const value_string dsm_acc_freq_tbl[] = {
     { 0, "No frequency"},
     { 1, "Typical"},
@@ -2147,7 +2304,19 @@ static const value_string dsm_acc_freq_tbl[] = {
     { 5, "Frequent Read/Write"},
     { 6, "One time read"},
     { 7, "Speculative read"},
-    { 8, "Likely tobe overwritten"},
+    { 8, "Likely to be overwritten"},
+    { 0, NULL}
+};
+
+/* Write Access Frequency (NVM CS 1.3 Figure 72): 7h-Fh are Reserved. */
+static const value_string dsm_acc_freq_write_tbl[] = {
+    { 0, "No frequency"},
+    { 1, "Typical"},
+    { 2, "Infrequent Read/Write"},
+    { 3, "Infrequent Writes, Frequent Reads"},
+    { 4, "Frequent Writes, Infrequent Reads"},
+    { 5, "Frequent Read/Write"},
+    { 6, "One time write"},
     { 0, NULL}
 };
 
@@ -2157,6 +2326,16 @@ static const value_string dsm_acc_lat_tbl[] = {
     { 2, "Normal (Typical)"},
     { 3, "Low (Smallest)"},
     { 0, NULL}
+};
+
+/* Directive Type in an I/O command (Base 2.4 Figure 703). */
+static const range_string rw_dtype_rvals[] = {
+    { 0x0, 0x0, "Directives not in use" },
+    { 0x1, 0x1, "Streams" },
+    { 0x2, 0x2, "Data Placement" },
+    { 0x3, 0xe, "Reserved" },
+    { 0xf, 0xf, "Vendor Specific" },
+    { 0, 0, NULL }
 };
 
 
@@ -2246,6 +2425,7 @@ static void nvme_add_data_request(struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx 
     wmem_tree_key_t tr_key[4];
 
     memset(cmd_ctx->data_tr_pkt_num, 0, sizeof(cmd_ctx->data_tr_pkt_num));
+    cmd_ctx->sgl1 = *req;
     nvme_build_pending_transfer_key(tr_key, req);
     wmem_tree_insert32_array(q_ctx->data_requests, tr_key, (void *)cmd_ctx);
 }
@@ -2288,7 +2468,7 @@ nvme_add_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t off, uint32_t frame_num)
     wmem_tree_insert32_array(q_ctx->data_offsets, cmd_key, GUINT_TO_POINTER(off));
 }
 
-static uint32_t
+uint32_t
 nvme_lookup_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t frame_num)
 {
     wmem_tree_key_t cmd_key[2];
@@ -2386,7 +2566,7 @@ nvme_publish_to_cqe_link(proto_tree *tree, tvbuff_t *tvb,
     nvme_publish_link(tree, tvb, hf_index, cmd_ctx->cqe_pkt_num, false);
 }
 
-void
+static void
 nvme_publish_to_data_req_link(proto_tree *tree, tvbuff_t *tvb,
                              int hf_index, struct nvme_cmd_ctx *cmd_ctx)
 {
@@ -2400,12 +2580,6 @@ nvme_publish_to_data_tr_links(proto_tree *tree, tvbuff_t *tvb,
     unsigned i;
     for (i = 0; i < NVME_CMD_MAX_TRS; i++)
         nvme_publish_link(tree, tvb, index_arr[i], cmd_ctx->data_tr_pkt_num[i], false);
-}
-
-void nvme_publish_to_data_resp_link(proto_tree *tree, tvbuff_t *tvb,
-                             int hf_index, struct nvme_cmd_ctx *cmd_ctx)
-{
-    nvme_publish_link(tree, tvb, hf_index, cmd_ctx->data_tr_pkt_num[0], false);
 }
 
 static
@@ -2433,7 +2607,7 @@ void dissect_nvme_cmd_sgl(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                         cmd_tvb,
                                         offset + 15, 1, ENC_LITTLE_ENDIAN);
     proto_item_append_text(sub_type_item, " %s",
-                           val_to_str_const(desc_sub_type, sgl_sub_type_tbl, "Reserved"));
+                           sgl_sub_type_name(desc_type, desc_sub_type));
 
     switch (desc_type) {
     case NVME_CMD_SGL_DATA_DESC:
@@ -2468,7 +2642,7 @@ void dissect_nvme_cmd_sgl(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
         break;
     }
     case NVME_CMD_SGL_TRANSPORT_DESC:
-        /* NVMe Base 2.3 Figure 123: no Address; 11:08 is the Length. */
+        /* NVMe Base 2.4 Figure 124: no Address; 11:08 is the Length. */
         proto_tree_add_item(sgl_tree, hf_nvme_cmd_sgl_desc_addr_rsvd, cmd_tvb,
                             offset, 8, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(sgl_tree, hf_nvme_cmd_sgl_desc_len, cmd_tvb,
@@ -2482,22 +2656,32 @@ void dissect_nvme_cmd_sgl(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
     }
 }
 
-static void
+/* Returns CDW12 CETYPE, which selects the CDW13 layout. */
+static uint32_t
 dissect_nvme_rwc_common_word_10_11_12_14_15(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                             bool is_write)
 {
     proto_item *ti, *prinfo_tree;
+    uint32_t cetype;
 
     /* word 10, 11 */
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_slba, cmd_tvb,
                         40, 8, ENC_LITTLE_ENDIAN);
 
-    /* word 12 */
+    /* word 12 (NVM CS 1.3 Figures 54/71): DTYPE is Write only */
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_nlb, cmd_tvb,
                         48, 2, ENC_LITTLE_ENDIAN);
 
-    proto_tree_add_item(cmd_tree, hf_nvme_cmd_rsvd2, cmd_tvb,
+    proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_cmd_cetype, cmd_tvb,
+                                 50, 2, ENC_LITTLE_ENDIAN, &cetype);
+    if (is_write)
+        proto_tree_add_item(cmd_tree, hf_nvme_cmd_dtype, cmd_tvb,
+                            50, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(cmd_tree, hf_nvme_cmd_stc, cmd_tvb,
                         50, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(cmd_tree,
+                        is_write ? hf_nvme_cmd_rsvd2_write : hf_nvme_cmd_rsvd2,
+                        cmd_tvb, 50, 2, ENC_LITTLE_ENDIAN);
 
     ti = proto_tree_add_item(cmd_tree, hf_nvme_cmd_prinfo, cmd_tvb, 50,
                              2, ENC_LITTLE_ENDIAN);
@@ -2517,7 +2701,7 @@ dissect_nvme_rwc_common_word_10_11_12_14_15(tvbuff_t *cmd_tvb, proto_tree *cmd_t
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_lr, cmd_tvb,
                         50, 2, ENC_LITTLE_ENDIAN);
 
-    /* word 14, 15 (NVM CS 1.2 Figures 56/57 Read, 73/74 Write) */
+    /* word 14, 15 (NVM CS 1.3 Figures 57/58 Read, 74/75 Write) */
     proto_tree_add_item(cmd_tree,
                         is_write ? hf_nvme_cmd_lbtl : hf_nvme_cmd_elbtl,
                         cmd_tvb, 56, 4, ENC_LITTLE_ENDIAN);
@@ -2527,10 +2711,11 @@ dissect_nvme_rwc_common_word_10_11_12_14_15(tvbuff_t *cmd_tvb, proto_tree *cmd_t
     proto_tree_add_item(cmd_tree,
                         is_write ? hf_nvme_cmd_lbatm : hf_nvme_cmd_elbatm,
                         cmd_tvb, 62, 2, ENC_LITTLE_ENDIAN);
+    return cetype;
 }
 
 
-/* Relative Performance (RP), LBA Format bits 25:24 (NVM CS 1.2 Figure 116). */
+/* Relative Performance (RP), LBA Format bits 25:24 (NVM CS 1.3 Figure 125). */
 static const value_string ns_lbaf_rp_tbl[] = {
     { 0, "Best performance" },
     { 1, "Better performance" },
@@ -2556,7 +2741,7 @@ static void dissect_nvme_identify_ns_lbafs(tvbuff_t *cmd_tvb, packet_info *pinfo
     if (!nvme_window_intersect(off, len, 128, 256, &rel, &n))
         return;
     /* NLBAF+1+NULBAF formats are supported, at most the 64 that 383:128
-     * holds (NVM CS 1.2 section 5.5); clamp there.  Without both counts in
+     * holds (NVM CS 1.3 section 5.6); clamp there.  Without both counts in
      * the window, label every complete visible slot instead. */
     if (!off && len >= 83) {
         nlbaf = tvb_get_uint8(cmd_tvb, 25) + 1 + tvb_get_uint8(cmd_tvb, 82);
@@ -2582,20 +2767,21 @@ static void dissect_nvme_identify_ns_lbafs(tvbuff_t *cmd_tvb, packet_info *pinfo
     for (i = first; i < last && i < nlbaf; i++) {
         unsigned lbaf_off = 128 + i * 4 - off;
 
-        /* NVM CS 1.2 Figure 116: MS 15:00, LBADS 23:16, RP 25:24. */
+        /* NVM CS 1.3 Figure 125: MS 15:00, LBADS 23:16, RP 25:24. */
         item = proto_tree_add_item_ret_uint(lbafs_tree, hf_nvme_identify_ns_lbaf,
                                    cmd_tvb, lbaf_off, 4, ENC_LITTLE_ENDIAN, &lbaf_raw);
         ms = lbaf_raw & 0xFFFF;
         lbads = (lbaf_raw >> 16) & 0xFF;
-        proto_item_append_text(item, " (LBAF%u: LBADS %d, MS %d, RP %s)", i, lbads, ms,
-                               val_to_str_const((lbaf_raw >> 24) & 0x3, ns_lbaf_rp_tbl, "Reserved"));
+        proto_item_append_text(item, " (LBAF%u: LBADS %d, MS %d, RP %s%s)", i, lbads, ms,
+                               val_to_str_const((lbaf_raw >> 24) & 0x3, ns_lbaf_rp_tbl, "Reserved"),
+                               lbads ? "" : ", not currently available");
     }
     unsigned tail = (n - lead) % 4;
     if (tail)
         proto_tree_add_item(cmd_tree, hf_nvme_window_partial, cmd_tvb, rel + n - tail, tail, ENC_NA);
 }
 
-/* Protection Information Type (PIT), NVM CS 1.2 Figure 114 byte 29. */
+/* Protection Information Type (PIT), NVM CS 1.3 Figure 123 byte 29. */
 static const range_string ns_dps_pit_tbl[] = {
     { 0, 0, "Protection information is not enabled" },
     { 1, 1, "Type 1 protection information is enabled" },
@@ -2755,6 +2941,7 @@ nvme_add_window_field(tvbuff_t *tvb, proto_tree *tree, int hf, unsigned off,
 }
 
 #define NVME_WINDOW_RAW "Structure-specific decode skipped; the bytes are shown raw"
+#define NVME_WINDOW_NO_COUNT "Entry count not seen for this command; the window is walked to its end or to zero fill"
 
 /* Why a window is not decoded further.  It is not an anomaly in the
  * packet, so it is shown under the item rather than as an expert info. */
@@ -2921,13 +3108,83 @@ nvme_add_window_list(tvbuff_t *tvb, proto_tree *tree, unsigned off, unsigned len
     }
 }
 
+/* Note that the field at off is reserved when all bits of mask are clear in
+ * the byte 'back' bytes before it.  No note when the window starts after that
+ * byte: the bits are not known then. */
+static void
+nvme_note_if_clear(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned back, uint8_t mask,
+                   const char *note)
+{
+    if (off >= back && !(tvb_get_uint8(tvb, off - back) & mask))
+        proto_item_append_text(ti, " (%s)", note);
+}
+
+/* NVM CS 1.3 Figures 123 and 124: NSFEAT (byte 24) bits 5:4, OPTPERF, tell
+ * which of NPWG, NPWA, NPDG, NPDA and NOWS (bytes 73:64) are supported.  All
+ * are at 01b and 11b, none at 00b, and all but NPDG at 10b. */
+#define NVME_NOTE_OPTPERF "reserved: not supported per OPTPERF"
+
+static void post_add_ns_npwg(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 64 - 24, 0x30, NVME_NOTE_OPTPERF);
+}
+
+static void post_add_ns_npwa(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 66 - 24, 0x30, NVME_NOTE_OPTPERF);
+}
+
+static void post_add_ns_npdg(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 68 - 24, 0x10, NVME_NOTE_OPTPERF);
+}
+
+static void post_add_ns_npda(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 70 - 24, 0x30, NVME_NOTE_OPTPERF);
+}
+
+static void post_add_ns_nows(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 72 - 24, 0x30, NVME_NOTE_OPTPERF);
+}
+
+/* NSFEAT bit 1, NSABP, does the same for NAWUN, NAWUPF and NACWU (bytes
+ * 39:34).  Their 0h already refers to the Identify Controller value. */
+static void nvme_note_nsabp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned back)
+{
+    if (tvb_get_letohs(tvb, off))
+        nvme_note_if_clear(ti, tvb, off, back, 0x02, "reserved: NSABP is 0");
+}
+
+static void post_add_ns_nawun(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_nsabp(ti, tvb, off, 34 - 24);
+}
+
+static void post_add_ns_nawupf(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_nsabp(ti, tvb, off, 36 - 24);
+}
+
+static void post_add_ns_nacwu(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_nsabp(ti, tvb, off, 38 - 24);
+}
+
+/* KPIOSNS is bit 1 of KPIOS (byte 81), KPIODAAG is at bytes 87:84. */
+static void post_add_ns_kpiodaag(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 84 - 81, 0x02, "reserved: KPIOSNS is 0");
+}
+
 static void dissect_nvme_identify_ns_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                             proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     proto_item *ti;
     unsigned start;
 
-    /* NVM 1.2 Figure 114 (also CNS 09h): each complete field only. */
+    /* NVM CS 1.3 Figure 123 (also CNS 09h): each complete field only. */
     static const nvme_window_field ns_fields[] = {
         NVME_WF(0, 8, hf_nvme_identify_ns_nsze, ENC_LITTLE_ENDIAN),
         NVME_WF(8, 8, hf_nvme_identify_ns_ncap, ENC_LITTLE_ENDIAN),
@@ -2942,26 +3199,26 @@ static void dissect_nvme_identify_ns_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
         NVME_WG(31, 1, hf_nvme_identify_ns_rescap),
         NVME_WG(32, 1, hf_nvme_identify_ns_fpi),
         NVME_WG(33, 1, hf_nvme_identify_ns_dlfeat),
-        NVME_WF(34, 2, hf_nvme_identify_ns_nawun, ENC_LITTLE_ENDIAN),
-        NVME_WF(36, 2, hf_nvme_identify_ns_nawupf, ENC_LITTLE_ENDIAN),
-        NVME_WF(38, 2, hf_nvme_identify_ns_nacwu, ENC_LITTLE_ENDIAN),
+        NVME_WFP(34, 2, hf_nvme_identify_ns_nawun, ENC_LITTLE_ENDIAN, post_add_ns_nawun),
+        NVME_WFP(36, 2, hf_nvme_identify_ns_nawupf, ENC_LITTLE_ENDIAN, post_add_ns_nawupf),
+        NVME_WFP(38, 2, hf_nvme_identify_ns_nacwu, ENC_LITTLE_ENDIAN, post_add_ns_nacwu),
         NVME_WF(40, 2, hf_nvme_identify_ns_nabsn, ENC_LITTLE_ENDIAN),
         NVME_WF(42, 2, hf_nvme_identify_ns_nabo, ENC_LITTLE_ENDIAN),
         NVME_WF(44, 2, hf_nvme_identify_ns_nabspf, ENC_LITTLE_ENDIAN),
         NVME_WF(46, 2, hf_nvme_identify_ns_noiob, ENC_LITTLE_ENDIAN),
         NVME_WFP(48, 16, hf_nvme_identify_ns_nvmcap, ENC_NA, post_add_bytes_from_16bytes),
-        NVME_WF(64, 2, hf_nvme_identify_ns_npwg, ENC_LITTLE_ENDIAN),
-        NVME_WF(66, 2, hf_nvme_identify_ns_npwa, ENC_LITTLE_ENDIAN),
-        NVME_WF(68, 2, hf_nvme_identify_ns_npdg, ENC_LITTLE_ENDIAN),
-        NVME_WF(70, 2, hf_nvme_identify_ns_npda, ENC_LITTLE_ENDIAN),
-        NVME_WF(72, 2, hf_nvme_identify_ns_nows, ENC_LITTLE_ENDIAN),
+        NVME_WFP(64, 2, hf_nvme_identify_ns_npwg, ENC_LITTLE_ENDIAN, post_add_ns_npwg),
+        NVME_WFP(66, 2, hf_nvme_identify_ns_npwa, ENC_LITTLE_ENDIAN, post_add_ns_npwa),
+        NVME_WFP(68, 2, hf_nvme_identify_ns_npdg, ENC_LITTLE_ENDIAN, post_add_ns_npdg),
+        NVME_WFP(70, 2, hf_nvme_identify_ns_npda, ENC_LITTLE_ENDIAN, post_add_ns_npda),
+        NVME_WFP(72, 2, hf_nvme_identify_ns_nows, ENC_LITTLE_ENDIAN, post_add_ns_nows),
         NVME_WF(74, 2, hf_nvme_identify_ns_mssrl, ENC_LITTLE_ENDIAN),
         NVME_WF(76, 4, hf_nvme_identify_ns_mcl, ENC_LITTLE_ENDIAN),
         NVME_WF(80, 1, hf_nvme_identify_ns_msrc, ENC_LITTLE_ENDIAN),
         NVME_WG(81, 1, hf_nvme_identify_ns_kpios),
         NVME_WF(82, 1, hf_nvme_identify_ns_nulbaf, ENC_LITTLE_ENDIAN),
         NVME_WF(83, 1, hf_nvme_identify_ns_rsvd0, ENC_NA),
-        NVME_WF(84, 4, hf_nvme_identify_ns_kpiodaag, ENC_LITTLE_ENDIAN),
+        NVME_WFP(84, 4, hf_nvme_identify_ns_kpiodaag, ENC_LITTLE_ENDIAN, post_add_ns_kpiodaag),
         NVME_WF(88, 4, hf_nvme_identify_ns_rsvd1, ENC_NA),
         NVME_WF(92, 4, hf_nvme_identify_ns_anagrpid, ENC_LITTLE_ENDIAN),
         NVME_WF(96, 3, hf_nvme_identify_ns_rsvd2, ENC_NA),
@@ -2990,7 +3247,7 @@ static void dissect_nvme_identify_ns_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
     }
 }
 
-/* NSTAT.IOI (I/O Impacted) sub-field, NVMe Base 2.3 Figure 335. */
+/* NSTAT.IOI (I/O Impacted) sub-field, NVMe Base 2.4 Figure 346. */
 static const value_string cs_ind_ns_ioi_tbl[] = {
     { 0, "I/O performance degradation is not reported" },
     { 1, "Reserved" },
@@ -3000,10 +3257,7 @@ static const value_string cs_ind_ns_ioi_tbl[] = {
 };
 
 /* Identify - I/O Command Set Independent Identify Namespace (CNS 08h), NVMe
- * Base 2.3 Figure 335.  The defined fields occupy bytes 23:00; 4095:24 is
- * reserved.  Windowed the same way as the sibling Identify decoders: each
- * field renders only when the transfer window starts at or before it, and
- * decoding stops cleanly on a DLEN-truncated chunk. */
+ * Base 2.4 Figure 346.  Bytes 4095:24 are reserved. */
 static void dissect_nvme_identify_cs_ind_ns_fields(tvbuff_t *cmd_tvb, proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     static const nvme_window_field cs_ind_ns_fields0[] = {
@@ -3026,7 +3280,7 @@ static void dissect_nvme_identify_cs_ind_ns_fields(tvbuff_t *cmd_tvb, proto_tree
                            array_length(cs_ind_ns_fields0));
 }
 
-/* CNS 08h and 1Fh (NVMe Base 2.3 section 5.2.13.2.20); cut fields raw. */
+/* CNS 08h and 1Fh (NVMe Base 2.4 section 5.2.14.2.21); cut fields raw. */
 static void dissect_nvme_identify_cs_ind_ns_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     unsigned end = off + len;
@@ -3037,10 +3291,64 @@ static void dissect_nvme_identify_cs_ind_ns_resp(tvbuff_t *cmd_tvb, proto_tree *
                             MAX(off, 24) - off, end - MAX(off, 24), ENC_NA);
 }
 
-static void dissect_nvme_identify_nslist_resp(tvbuff_t *cmd_tvb,
+#define NVME_ID_ORDER_START INT64_C(-1)
+#define NVME_ID_ORDER_REPORTED INT64_MAX
+
+/* The lists that the callers decode hold identifiers in increasing order
+ * (Base 2.4 Figures 139 and 140, sections 5.2.14.2.4, .15 and .16).  Reported
+ * once per list; prev starts as NVME_ID_ORDER_START. */
+static void
+nvme_check_id_order(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb,
+                    unsigned off, unsigned size, uint32_t id, int64_t *prev)
+{
+    if (*prev == NVME_ID_ORDER_REPORTED)
+        return;
+    if (id > *prev) {
+        *prev = id;
+        return;
+    }
+    proto_tree_add_expert_format(tree, pinfo, &ei_nvme_id_list_order, tvb, off, size,
+                                 "Identifier %u follows %" PRId64 "; the list shall be in"
+                                 " increasing order", id, *prev);
+    *prev = NVME_ID_ORDER_REPORTED;
+}
+
+/* The order of the 2-byte identifiers that start the entries of a list.  A
+ * count above the maximum is reported as such; its entries mean nothing. */
+static void
+nvme_check_list_order(packet_info *pinfo, proto_tree *tree, tvbuff_t *tvb, unsigned off,
+                      unsigned len, const nvme_window_list *l, unsigned count)
+{
+    int64_t prev = NVME_ID_ORDER_START;
+
+    if (count > l->max && count != NVME_LIST_COUNT_UNKNOWN)
+        return;
+    for (unsigned i = 0; i < MIN(count, l->max); i++) {
+        unsigned rel;
+        uint16_t id;
+
+        if (!nvme_field_in_window(off, len, l->first + i * l->stride, 2, &rel))
+            continue;
+        id = tvb_get_uint16(tvb, rel, ENC_LITTLE_ENDIAN);
+        /* Zero fill follows a list whose count is not known. */
+        if (id || count != NVME_LIST_COUNT_UNKNOWN)
+            nvme_check_id_order(pinfo, tree, tvb, rel, 2, id, &prev);
+    }
+}
+
+static void
+nvme_check_list_count(packet_info *pinfo, proto_item *ti, unsigned count, unsigned max)
+{
+    if (count > max)
+        expert_add_info_format(pinfo, ti, &ei_nvme_id_list_count,
+                               "%u entries exceed the %u that the list can hold", count, max);
+}
+
+static void dissect_nvme_identify_nslist_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     uint32_t nsid;
+    int64_t prev = NVME_ID_ORDER_START;
     proto_item *item;
     /* A window starting inside an entry leaves its cut bytes uninterpreted. */
     unsigned done = MIN((4 - off % 4) % 4, len);
@@ -3055,6 +3363,7 @@ static void dissect_nvme_identify_nslist_resp(tvbuff_t *cmd_tvb,
         item = proto_tree_add_uint(cmd_tree, hf_nvme_identify_nslist_nsid,
                                    cmd_tvb, done, 4, nsid);
         proto_item_set_text(item, "nsid[%u]: %u", (off + done) / 4, nsid);
+        nvme_check_id_order(pinfo, cmd_tree, cmd_tvb, done, 4, nsid, &prev);
     }
     /* Unused entries are raw; a trailing fragment is a partial field. */
     if (done < len) {
@@ -3064,11 +3373,9 @@ static void dissect_nvme_identify_nslist_resp(tvbuff_t *cmd_tvb,
     }
 }
 
-/* Namespace Identification Descriptor list (CNS 03h), NVMe Base 2.3 Figure
- * 331: a packed list of variable-length descriptors, each NIDT(1)+NIDL(1)+
- * reserved(2)+NID(NIDL), terminated by a descriptor with NIDL == 0.  The list
- * is self-delimiting and cannot be resynchronised from a mid-structure window,
- * so only a transfer starting at structure offset 0 is decoded. */
+/* Namespace Identification Descriptor list (CNS 03h), NVMe Base 2.4 Figure
+ * 342.  A window that starts inside the list cannot be resynchronised, so only
+ * a transfer from offset 0 is decoded. */
 static void dissect_nvme_identify_nsid_desc_list_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
@@ -3077,17 +3384,29 @@ static void dissect_nvme_identify_nsid_desc_list_resp(tvbuff_t *cmd_tvb, packet_
     unsigned want;
     uint8_t nidt;
     proto_item *ti;
+    bool seen[256] = { false };
+    bool ns_nid = false;    /* a descriptor of NIDT 1h, 2h or 3h */
 
-    if (off)
+    if (off) {
+        ti = proto_tree_add_item(cmd_tree, hf_nvme_gen_data, cmd_tvb, 0, len, ENC_NA);
+        nvme_add_window_note(ti, NVME_WINDOW_RAW);
         return;
+    }
 
     while (done + 4 <= len) {
         uint8_t nidl = tvb_get_uint8(cmd_tvb, done + 1);
         unsigned dlen;
         proto_tree *grp;
 
-        if (nidl == 0)
-            break;          /* NIDL 0h marks the end of the list */
+        if (nidl == 0) {
+            /* NIDL 0h marks the end of the list, so all of it is in view.
+             * Base 2.4 5.2.14.2.3: a controller shall return at least one
+             * descriptor of NIDT 1h, 2h or 3h. */
+            if (!ns_nid)
+                proto_tree_add_expert(cmd_tree, pinfo, &ei_nvme_nsdesc_nid_missing,
+                                      cmd_tvb, done, 4);
+            break;
+        }
         dlen = 4u + nidl;
         if (done + dlen > len)
             break;          /* descriptor would overrun the payload */
@@ -3095,32 +3414,55 @@ static void dissect_nvme_identify_nsid_desc_list_resp(tvbuff_t *cmd_tvb, packet_
         grp = proto_tree_add_subtree_format(cmd_tree, cmd_tvb, done, dlen,
                                             ett_data, NULL,
                                             "Namespace Identification Descriptor %u", idx);
-        proto_tree_add_item_ret_uint8(grp, hf_nvme_identify_nsdesc_nidt, cmd_tvb, done, 1, ENC_NA, &nidt);
+        ti = proto_tree_add_item_ret_uint8(grp, hf_nvme_identify_nsdesc_nidt, cmd_tvb, done, 1, ENC_NA, &nidt);
+        /* Base 2.4 5.2.14.2.3: no two descriptors have the same NIDT. */
+        if (seen[nidt])
+            expert_add_info_format(pinfo, ti, &ei_nvme_nsdesc_nidt_repeated,
+                                   "NIDT %u is repeated: a controller shall not return multiple Namespace Identification Descriptors with the same NIDT (NVMe Base 'Namespace Identification Descriptor list (CNS 03h)')",
+                                   nidt);
+        seen[nidt] = true;
+        if (nidt >= 1 && nidt <= 3)
+            ns_nid = true;
         ti = proto_tree_add_uint(grp, hf_nvme_identify_nsdesc_nidl, cmd_tvb, done + 1, 1, nidl);
-        /* Figure 331: each defined NIDT has a fixed NIDL. */
+        /* Figure 342: each defined NIDT has a fixed NIDL. */
         want = nidt == 1 ? 8 : (nidt == 2 || nidt == 3) ? 16 : nidt == 4 ? 1 : 0;
         if (want && nidl != want)
             expert_add_info_format(pinfo, ti, &ei_nvme_nidl_mismatch,
                                    "NIDL %u does not match the %u bytes NIDT %u requires (NVMe Base 'Identify - Namespace Identification Descriptor')",
                                    nidl, want, nidt);
         proto_tree_add_item(grp, hf_nvme_identify_nsdesc_rsvd, cmd_tvb, done + 2, 2, ENC_NA);
-        if (nidt == 4 && nidl == 1)
+        if (nidt == 4 && nidl == 1) {
             proto_tree_add_item(grp, hf_nvme_identify_nsdesc_csi, cmd_tvb, done + 4, 1, ENC_NA);
-        else
-            proto_tree_add_item(grp, hf_nvme_identify_nsdesc_nid, cmd_tvb, done + 4, nidl, ENC_NA);
+        } else {
+            ti = proto_tree_add_item(grp, hf_nvme_identify_nsdesc_nid, cmd_tvb, done + 4, nidl, ENC_NA);
+            /* Base 2.4 Figure 342: NIDT 1h holds the Identify Namespace
+             * EUI64 and 3h an RFC 9562 UUID, both big endian (sections
+             * 4.5.4 and 4.5.6).  An NGUID (2h) has no matching field type. */
+            if (nidt == 1 && nidl == 8)
+                proto_tree_add_item(proto_item_add_subtree(ti, ett_data),
+                                    hf_nvme_identify_nsdesc_ieuid, cmd_tvb, done + 4, 8, ENC_BIG_ENDIAN);
+            else if (nidt == 3 && nidl == 16)
+                proto_tree_add_item(proto_item_add_subtree(ti, ett_data),
+                                    hf_nvme_identify_nsdesc_nuuid, cmd_tvb, done + 4, 16, ENC_BIG_ENDIAN);
+        }
 
         done += dlen;
         idx++;
     }
+    /* The window ends inside a descriptor, unless what is left of the next
+     * one is the NIDL 0h that ends the list, or a first byte of 0h. */
+    if (done < len && tvb_get_uint8(cmd_tvb, len - done >= 2 ? done + 1 : done))
+        proto_tree_add_item(cmd_tree, hf_nvme_window_partial, cmd_tvb, done, len - done, ENC_NA);
 }
 
-/* Base 2.3 Fig 138; an impossible count is not clamped. */
+/* Base 2.4 Fig 139; an impossible count is not clamped. */
 unsigned
 nvme_dissect_controller_list(tvbuff_t *tvb, packet_info *pinfo,
     proto_tree *tree, unsigned off, unsigned len, int hf_count, int hf_id)
 {
-    uint32_t numcids;
+    uint32_t numcids, id;
     unsigned done = 2;
+    int64_t prev = NVME_ID_ORDER_START;
     proto_item *ti;
 
     if (len < 2)
@@ -3130,7 +3472,9 @@ nvme_dissect_controller_list(tvbuff_t *tvb, packet_info *pinfo,
     if (numcids > 2047)
         expert_add_info(pinfo, ti, &ei_nvme_ctrl_list_count);
     for (unsigned i = 0; i < numcids && done + 2 <= len; i++) {
-        proto_tree_add_item(tree, hf_id, tvb, off + done, 2, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item_ret_uint(tree, hf_id, tvb, off + done, 2, ENC_LITTLE_ENDIAN, &id);
+        if (numcids <= 2047)
+            nvme_check_id_order(pinfo, tree, tvb, off + done, 2, id, &prev);
         done += 2;
     }
     return done;
@@ -3147,7 +3491,7 @@ static void dissect_nvme_identify_ctrl_list_resp(tvbuff_t *tvb,
         proto_tree_add_item(tree, hf_nvme_gen_data, tvb, done, len - done, ENC_NA);
 }
 
-/* Base 2.3 Figs 310/328 256-byte NQN fields: raw unless whole. */
+/* Base 2.4 Figs 320/338 256-byte NQN fields: raw unless whole. */
 static void
 dissect_nvme_nqn(tvbuff_t *tvb, proto_tree *tree,
     int hf, unsigned off, unsigned len, unsigned roff, unsigned field_off,
@@ -3190,9 +3534,9 @@ static proto_tree *add_group_mask_entry(tvbuff_t *tvb, proto_tree *tree, unsigne
     return grp;
 }
 
-/* NVM Set List (CNS 04h), Base 2.3 Figures 333-334: a 1-byte NUMENT header
+/* NVM Set List (CNS 04h), Base 2.4 Figures 344-345: a 1-byte NUMENT header
  * (up to 31 entries), entries of 128 bytes from structure offset 128. */
-static void dissect_nvme_identify_nvmset_resp(tvbuff_t *cmd_tvb,
+static void dissect_nvme_identify_nvmset_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     static const nvme_window_field fields[] = {
@@ -3208,13 +3552,16 @@ static void dissect_nvme_identify_nvmset_resp(tvbuff_t *cmd_tvb,
     };
     uint32_t nument = NVME_LIST_COUNT_UNKNOWN;
 
-    if (!off && len >= 1)
-        proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_nvmset_num,
-                                     cmd_tvb, 0, 1, ENC_LITTLE_ENDIAN, &nument);
+    if (!off && len >= 1) {
+        proto_item *ti = proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_nvmset_num,
+                                                      cmd_tvb, 0, 1, ENC_LITTLE_ENDIAN, &nument);
+        nvme_check_list_count(pinfo, ti, nument, list.max);
+    }
     nvme_add_window_list(cmd_tvb, cmd_tree, off, len, &list, nument, true, true);
+    nvme_check_list_order(pinfo, cmd_tree, cmd_tvb, off, len, &list, nument);
 }
 
-/* Primary Controller Capabilities (CNS 14h), Base 2.3 Figure 346. */
+/* Primary Controller Capabilities (CNS 14h), Base 2.4 Figure 360. */
 static void dissect_nvme_identify_pri_ctrl_cap_resp(tvbuff_t *cmd_tvb,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
@@ -3240,9 +3587,9 @@ static void dissect_nvme_identify_pri_ctrl_cap_resp(tvbuff_t *cmd_tvb,
     nvme_add_identify_window_fields(cmd_tvb, cmd_tree, off, len, fields, array_length(fields));
 }
 
-/* Secondary Controller List (CNS 15h), Base 2.3 Figures 347-348: a 1-byte
+/* Secondary Controller List (CNS 15h), Base 2.4 Figures 361-362: a 1-byte
  * NUMENT header (up to 127 entries), entries of 32 bytes from offset 32. */
-static void dissect_nvme_identify_sec_ctrl_list_resp(tvbuff_t *cmd_tvb,
+static void dissect_nvme_identify_sec_ctrl_list_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     static const nvme_window_field fields[] = {
@@ -3258,16 +3605,18 @@ static void dissect_nvme_identify_sec_ctrl_list_resp(tvbuff_t *cmd_tvb,
     };
     uint32_t nument = NVME_LIST_COUNT_UNKNOWN;
 
-    if (!off && len >= 1)
-        proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_scl_num,
-                                     cmd_tvb, 0, 1, ENC_LITTLE_ENDIAN, &nument);
+    if (!off && len >= 1) {
+        proto_item *ti = proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_scl_num,
+                                                      cmd_tvb, 0, 1, ENC_LITTLE_ENDIAN, &nument);
+        nvme_check_list_count(pinfo, ti, nument, list.max);
+    }
     nvme_add_window_list(cmd_tvb, cmd_tree, off, len, &list, nument, true, true);
 }
 
-/* Namespace Granularity List (CNS 16h), NVM CS 1.2 Figures 123-124: NGA and a
+/* Namespace Granularity List (CNS 16h), NVM CS 1.3 Figures 132-133: NGA and a
  * 0's based ND count (up to 64 descriptors), descriptors of 16 bytes (NSG +
  * NCG) from offset 32. */
-static void dissect_nvme_identify_ns_gran_list_resp(tvbuff_t *cmd_tvb,
+static void dissect_nvme_identify_ns_gran_list_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     static const nvme_window_field fields[] = {
@@ -3285,14 +3634,15 @@ static void dissect_nvme_identify_ns_gran_list_resp(tvbuff_t *cmd_tvb,
 
     nvme_add_identify_window_fields(cmd_tvb, cmd_tree, off, len, header, array_length(header));
     if (nvme_field_in_window(off, len, 4, 1, &rel)) {
-        proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_ngl_nd,
-                                     cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN, &nd);
+        proto_item *ti = proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_ngl_nd,
+                                                      cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN, &nd);
         count = nd + 1;
+        nvme_check_list_count(pinfo, ti, count, list.max);
     }
     nvme_add_window_list(cmd_tvb, cmd_tree, off, len, &list, count, true, true);
 }
 
-/* UUID List (CNS 17h), Base 2.3 Figures 336-337: a 32-byte reserved header,
+/* UUID List (CNS 17h), Base 2.4 Figures 347-348: a 32-byte reserved header,
  * then UUID List Entries 1 to 127 of 32 bytes (IDASSOC, UUID at byte 16).
  * The first UUID cleared to 0h ends the list. */
 static void dissect_nvme_identify_uuid_list_resp(tvbuff_t *cmd_tvb,
@@ -3352,10 +3702,10 @@ static void dissect_nvme_identify_enst_list_resp(tvbuff_t *cmd_tvb,
 
 static void add_ctrl_x16_bytes( char *result, uint32_t val)
 {
-    snprintf(result, ITEM_LABEL_LENGTH, "%x (%"PRIu64" bytes)", val, ((uint64_t)val) * 16);
+    snprintf(result, ITEM_LABEL_LENGTH, "%u (%"PRIu64" bytes)", val, ((uint64_t)val) * 16);
 }
 
-/* NVMe Base 2.3 Figure 328 bytes 2047:1792, each field gated on its bytes. */
+/* NVMe Base 2.4 Figure 338 bytes 2047:1792, each field gated on its bytes. */
 static void dissect_nvme_identify_ctrl_resp_nvmeof(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                                    unsigned off, unsigned len)
 {
@@ -3389,25 +3739,91 @@ static const true_false_string units_watts = {
     "0 (0.01 Watt units)"
 };
 
-/* NVMe Base 2.3 Figure 328, bytes 99:96 bit 18: RHII is enumerated. */
+/* NVMe Base 2.4 Figure 338, bytes 99:96 bit 18: RHII is enumerated. */
 static const true_false_string ctratt_rhii_tfs = {
     "Host Identifier required to be non-zero to use reservations",
     "Not reported"
 };
 
-/* NVMe Base 2.3 Figure 328, byte 524 bit 3: set means not supported. */
+/* NVMe Base 2.4 Figure 338, byte 524 bit 3: set means not supported. */
 static const true_false_string fna_fnvmbs_tfs = {
     "Broadcast NSID (FFFFFFFFh) not supported",
     "Broadcast NSID (FFFFFFFFh) supported"
 };
 
-/* NVMe Base 2.3 Figure 328, byte 1802 bit 0: set means static. */
+/* NVMe Base 2.4 Figure 338, byte 134 bit 1: set means it does not change. */
+static const true_false_string crcap_rgidc_tfs = {
+    "RGRPID does not change while the namespace is attached",
+    "RGRPID may change while the namespace is attached"
+};
+
+/* NVMe Base 2.4 Figure 338, byte 76 bit 2. */
+static const true_false_string cmic_ft_tfs = {
+    "SR-IOV Virtual Function",
+    "PCI Function or Fabrics connection"
+};
+
+/* NVMe Base 2.4 Figure 338, byte 358 bit 1: ignored if KPIOS is 0. */
+static const true_false_string kpioc_kpiosc_tfs = {
+    "All namespaces in the NVM subsystem, if KPIOS is 1",
+    "Independently per namespace, if KPIOS is 1"
+};
+
+/* NVMe Base 2.4 Figure 338, bytes 315:312 bits 5:3. */
+static const range_string rpmbs_authm_tbl[] = {
+    { 0, 0, "HMAC SHA-256" },
+    { 1, 7, "Reserved" },
+    { 0, 0, NULL }
+};
+
+/* For BASE_SPECIAL_VALS: Identify fields whose 0h is not a quantity.  Any
+ * other value is shown as the plain number. */
+static const value_string id_zero_not_reported[] = {
+    { 0, "not reported" },
+    { 0, NULL }
+};
+
+static const val64_string id_zero_not_reported64[] = {
+    { 0, "not reported" },
+    { 0, NULL }
+};
+
+static const value_string id_zero_not_specified[] = {
+    { 0, "not specified" },
+    { 0, NULL }
+};
+
+static const value_string id_zero_no_limit[] = {
+    { 0, "no limit" },
+    { 0, NULL }
+};
+
+static const value_string id_zero_no_sensor[] = {
+    { 0, "sensor not supported" },
+    { 0, NULL }
+};
+
+/* NVM CS 1.3 Figure 129: which of the two is told by ONCS, which is in the
+ * Identify Controller data structure. */
+#define NVME_ZERO_SIZE_LIMIT "no recommended limit reported, or command not supported"
+
+static const value_string id_zero_size_limit[] = {
+    { 0, NVME_ZERO_SIZE_LIMIT },
+    { 0, NULL }
+};
+
+static const val64_string id_zero_size_limit64[] = {
+    { 0, NVME_ZERO_SIZE_LIMIT },
+    { 0, NULL }
+};
+
+/* NVMe Base 2.4 Figure 338, byte 1802 bit 0: set means static. */
 static const true_false_string fcatt_dcms_tfs = {
     "Static controller model",
     "Dynamic controller model"
 };
 
-/* NVMe Base 2.3 Figure 328 ONCS bits 1-3, 7: cleared means a size limit
+/* NVMe Base 2.4 Figure 338 ONCS bits 1-3, 7: cleared means a size limit
  * field indicates support, not that the command is unsupported. */
 static const true_false_string oncs_nvmwusv_tfs = {
     "Supported; WUSL is the recommended maximum data size",
@@ -3429,7 +3845,7 @@ static const true_false_string oncs_nvmvfys_tfs = {
     "Support indicated by a non-zero VSL instead"
 };
 
-/* NVMe Base 2.3 Figure 409 bits 18:15 name the event, but only control
+/* NVMe Base 2.4 Figure 474 bits 18:15 name the event, but only control
  * whether its notice is sent. */
 static const true_false_string aec_event_notice_tfs = {
     "Event sent to the host",
@@ -3445,7 +3861,7 @@ static const value_string power_scale_tbl[] = {
     { 0, NULL}
 };
 
-/* Time Scale Values, NVMe Base 2.3 Figure 330 (EPFRTS / FQVTS / EPFVTS) */
+/* Time Scale Values, NVMe Base 2.4 Figure 341 (EPFRTS / FQVTS / EPFVTS) */
 static const value_string time_scale_tbl[] = {
     { 0x0, "1 microsecond" },
     { 0x1, "10 microseconds" },
@@ -3466,7 +3882,7 @@ static const value_string time_scale_tbl[] = {
     { 0, NULL}
 };
 
-/* Max Bandwidth Scale, NVMe Base 2.3 Figure 329 (bits 234:232) */
+/* Max Bandwidth Scale, NVMe Base 2.4 Figure 340 (bits 234:232) */
 static const value_string max_bw_scale_tbl[] = {
     { 0, "1 MiB/second" },
     { 1, "10 MiB/second" },
@@ -3479,7 +3895,7 @@ static const value_string max_bw_scale_tbl[] = {
     { 0, NULL}
 };
 
-/* One Figure 329 descriptor, all 32 bytes in the window. */
+/* One Figure 340 descriptor, all 32 bytes in the window. */
 static void dissect_nvme_identify_ctrl_resp_power_state_descriptor(tvbuff_t *cmd_tvb, proto_tree *tree, uint8_t idx, unsigned off)
 {
     proto_item *ti;
@@ -3539,15 +3955,17 @@ static void dissect_nvme_identify_ctrl_resp_power_state_descriptor(tvbuff_t *cmd
     proto_tree_add_item(grp, hf_nvme_identify_ctrl_psd_miiell, cmd_tvb, off+30, 2, ENC_LITTLE_ENDIAN);
 }
 
-/* NVMe Base 2.3 Figure 328 bytes 3071:2048: PSD0..PSD31, whole ones only. */
-/* Active Power Workload (APW), Base 2.3 Figure 674. */
-static const value_string psd_apw_tbl[] = {
-    { 0, "No Workload" },
-    { 1, "Workload #1" },
-    { 2, "Workload #2" },
-    { 0, NULL }
+/* Active Power Workload (APW) and Power Management Workload Hint (WH), Base 2.4
+ * Figure 740. */
+static const range_string psd_apw_tbl[] = {
+    { 0, 0, "No Workload" },
+    { 1, 1, "Workload #1" },
+    { 2, 2, "Workload #2" },
+    { 3, 7, "Reserved" },
+    { 0, 0, NULL }
 };
 
+/* NVMe Base 2.4 Figure 338 bytes 3071:2048: PSD0..PSD31, whole ones only. */
 static void dissect_nvme_identify_ctrl_resp_power_state_descriptors(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                                                     unsigned off, unsigned len)
 {
@@ -3594,6 +4012,23 @@ static void add_ctrl_mdts(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "0x%x (unlimited)", val);
 }
 
+/* NVM CS 1.3 Figure 129 VSL, WZSL, WUSL, WZDSL: encoded as MDTS, but for 0h. */
+static void add_ctrl_size_limit(char *result, uint32_t val)
+{
+    if (val)
+        add_ctrl_mdts(result, val);
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "0x0 (" NVME_ZERO_SIZE_LIMIT ")");
+}
+
+static void add_ctrl_wzdsl(char *result, uint32_t val)
+{
+    if (val)
+        add_ctrl_mdts(result, val);
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "0x0 (limit does not depend on the Deallocate bit)");
+}
+
 static void add_ctrl_rtd3(char *result, uint32_t val)
 {
     if (!val)
@@ -3602,12 +4037,13 @@ static void add_ctrl_rtd3(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u (%u microsecond%s)", val, val, (val > 1) ? "s" : "");
 }
 
-static const value_string ctrl_type_tbl[] = {
-    { 0,  "Reserved (not reported)" },
-    { 1,  "I/O Controller" },
-    { 2,  "Discovery Controller" },
-    { 3,  "Administrative Controller" },
-    { 0, NULL}
+static const range_string ctrl_type_tbl[] = {
+    { 0, 0,    "Reserved (not reported)" },
+    { 1, 1,    "I/O Controller" },
+    { 2, 2,    "Discovery Controller" },
+    { 3, 3,    "Administrative Controller" },
+    { 4, 0xff, "Reserved" },
+    { 0, 0, NULL }
 };
 
 static const value_string ctrl_rpmbbpwps_tbl[] = {
@@ -3626,14 +4062,15 @@ static const value_string ctrl_mups_tbl[] = {
     { 0, NULL}
 };
 
-static const value_string ctrl_srs_tbl[] = {
-    { 0,  "Not reported" },
-    { 1,  "1 microsecond" },
-    { 2,  "10 microseconds" },
-    { 3,  "100 microseconds" },
-    { 4,  "1 millisecond" },
-    { 5,  "10 milliseconds" },
-    { 0, NULL}
+static const range_string ctrl_srs_tbl[] = {
+    { 0, 0,    "Not reported" },
+    { 1, 1,    "1 microsecond" },
+    { 2, 2,    "10 microseconds" },
+    { 3, 3,    "100 microseconds" },
+    { 4, 4,    "1 millisecond" },
+    { 5, 5,    "10 milliseconds" },
+    { 6, 0xff, "Reserved" },
+    { 0, 0, NULL }
 };
 
 static const value_string ctratt_iiellss_tbl[] = {
@@ -3715,7 +4152,7 @@ static void add_ctrl_100us(char *result, uint32_t val)
     if (val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u (%u us)", val, val * 100);
     else
-        snprintf(result, ITEM_LABEL_LENGTH, "0 (No minimum)");
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (no minimum, or not applicable)");
 }
 
 static void add_pm_iiell(char *result, uint32_t val)
@@ -3747,10 +4184,24 @@ static const range_string ctrl_dctype_tbl[] = {
     { 0, 0, NULL }
 };
 
+/* NVMe Base 2.4 PUSED and NVMe-MI 2.2 PDLU: "Percentages greater than 254
+ * shall be represented as 255". */
+void
+nvme_fmt_percent_used(char *result, uint32_t val)
+{
+    if (val == 255)
+        snprintf(result, ITEM_LABEL_LENGTH, "255%% (greater than 254%%)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u%%", val);
+}
+
 static void
 add_nvme_kelvins(char *result, uint32_t val)
 {
-    snprintf(result, ITEM_LABEL_LENGTH, "%u K", val);
+    if (val)
+        snprintf(result, ITEM_LABEL_LENGTH, "%u K", val);
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (not reported)");
 }
 
 static void
@@ -3818,17 +4269,48 @@ static void dissect_nvme_identify_ctrl_resp_fguid(tvbuff_t *cmd_tvb, proto_tree 
     proto_tree_add_item(grp, hf_nvme_identify_ctrl_fguid_ei, cmd_tvb, 123-off, 5, ENC_BIG_ENDIAN);
 }
 
-static void dissect_nvme_identify_ctrl_resp_mi(tvbuff_t *cmd_tvb, proto_tree *cmd_tree, uint32_t off)
+/* Base 2.4 Figure 338 byte 254 VWCR: in units of 256 bytes; 7Fh means 7Fh
+ * or more. */
+static void add_ctrl_vwcr(char *result, uint32_t val)
+{
+    snprintf(result, ITEM_LABEL_LENGTH, "%u%s (256-byte units)", val,
+             val == 0x7f ? " or more" : "");
+}
+
+static void dissect_nvme_identify_ctrl_resp_mi(tvbuff_t *cmd_tvb, packet_info *pinfo,
+                                               proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     proto_item *ti;
     proto_tree *grp;
+    unsigned rel, n;
 
-    ti = proto_tree_add_item(cmd_tree, hf_nvme_identify_ctrl_mi, cmd_tvb, 240-off, 16, ENC_NA);
+    if (!nvme_window_intersect(off, len, 240, 16, &rel, &n))
+        return;
+    ti = proto_tree_add_item(cmd_tree, hf_nvme_identify_ctrl_mi, cmd_tvb, rel, n, ENC_NA);
     grp =  proto_item_add_subtree(ti, ett_data);
-    proto_tree_add_item(grp, hf_nvme_identify_ctrl_mi_rsvd, cmd_tvb, 240-off, 13, ENC_NA);
-    add_group_mask_entry(cmd_tvb, grp, 253-off, 1, ASPEC(hf_nvme_identify_ctrl_mi_nvmsr));
-    add_group_mask_entry(cmd_tvb, grp, 254-off, 1, ASPEC(hf_nvme_identify_ctrl_mi_vwci));
-    add_group_mask_entry(cmd_tvb, grp, 255-off, 1, ASPEC(hf_nvme_identify_ctrl_mi_mec));
+    nvme_add_identify_window_field(cmd_tvb, grp, hf_nvme_identify_ctrl_mi_rsvd, off, len, 240, 13, ENC_NA);
+    if (nvme_field_in_window(off, len, 253, 1, &rel))
+        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_identify_ctrl_mi_nvmsr));
+    if (nvme_field_in_window(off, len, 254, 1, &rel)) {
+        proto_item *vwci_ti;
+        proto_tree *vwci_tree;
+        uint32_t vwci;
+
+        /* add_group_mask_entry() opened out, so the byte is read once and the
+         * expert hangs from it.  Base 2.4 Figure 338 byte 254: with VWCRV
+         * cleared, VWCR "shall be cleared to a value of 0h". */
+        vwci_ti = proto_tree_add_item_ret_uint(grp, hf_nvme_identify_ctrl_mi_vwci[0], cmd_tvb,
+                                               rel, 1, ENC_LITTLE_ENDIAN, &vwci);
+        vwci_tree = proto_item_add_subtree(vwci_ti, ett_data);
+        proto_tree_add_item(vwci_tree, hf_nvme_identify_ctrl_mi_vwci[1], cmd_tvb, rel, 1,
+                            ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(vwci_tree, hf_nvme_identify_ctrl_mi_vwci[2], cmd_tvb, rel, 1,
+                            ENC_LITTLE_ENDIAN);
+        if (!(vwci & 0x80) && (vwci & 0x7f))
+            expert_add_info(pinfo, vwci_ti, &ei_nvme_identify_ctrl_vwcr);
+    }
+    if (nvme_field_in_window(off, len, 255, 1, &rel))
+        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_identify_ctrl_mi_mec));
 }
 
 static void add_ctrl_commands(char *result, uint32_t val)
@@ -3854,6 +4336,86 @@ static void add_ctrl_states(char *result, uint32_t val)
 static void add_ctrl_hmpre(char *result, uint32_t val)
 {
     snprintf(result, ITEM_LABEL_LENGTH, "0x%x (%"PRIu64" bytes)", val, ((uint64_t)(val)) * 4096);
+}
+
+/* Fields whose 0h (FWUG: also FFh) has a meaning of its own, NVMe Base 2.4
+ * Figures 338 and 340.  CRDT1-3 keep add_ctrl_ms (0h is no delay) and HMMIN
+ * keeps add_ctrl_hmpre (0h is any amount up to HMPRE). */
+static void add_ctrl_hmpre_pref(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0x0 (Host Memory Buffer not supported)");
+    else
+        add_ctrl_hmpre(result, val);
+}
+
+static void add_ctrl_ms_or(char *result, uint32_t val, const char *zero)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (%s)", zero);
+    else
+        add_ctrl_ms(result, val);
+}
+
+static void add_ctrl_mtfa(char *result, uint32_t val)
+{
+    add_ctrl_ms_or(result, val, "undefined");
+}
+
+static void add_ctrl_mptfawr(char *result, uint32_t val)
+{
+    add_ctrl_ms_or(result, val, "no time estimate reported");
+}
+
+static void add_ctrl_kas(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (Keep Alive Timer not supported)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (%u ms granularity)", val, val * 100);
+}
+
+static void add_ctrl_fwug(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (no granularity information)");
+    else if (val == 0xff)
+        snprintf(result, ITEM_LABEL_LENGTH, "255 (no restriction)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (%u KiB)", val, val * 4);
+}
+
+static void add_unit_or_not_reported(char *result, uint32_t val, const unit_name_string *units)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (not reported)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u%s", val, unit_name_string_get_value(val, units));
+}
+
+static void add_ctrl_nssl(char *result, uint32_t val)
+{
+    add_unit_or_not_reported(result, val, &units_microseconds);
+}
+
+static void add_ctrl_cqt(char *result, uint32_t val)
+{
+    add_unit_or_not_reported(result, val, &units_milliseconds);
+}
+
+static void add_ctrl_rhiri(char *result, uint32_t val)
+{
+    add_unit_or_not_reported(result, val, &units_day_days);
+}
+
+static void add_ctrl_hirt(char *result, uint32_t val)
+{
+    add_unit_or_not_reported(result, val, &units_minutes);
+}
+
+static void add_ctrl_psd_lat(char *result, uint32_t val)
+{
+    add_unit_or_not_reported(result, val, &units_microsecond_microseconds);
 }
 
 /* Append the magnitude of an exact 128-bit byte count. */
@@ -3884,7 +4446,17 @@ static void post_add_bytes_from_16bytes(proto_item *ti, tvbuff_t *tvb, unsigned 
     }
 }
 
-/* NVMe Base 2.3 Figure 210: V * 512,000 bytes is an upper bound. */
+/* NVMe Base 2.4 Figures 225, 267, 338 and 351: an Endurance Group capacity of
+ * 0h is not reported. */
+static void post_add_egroup_capacity(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    if (nvme_tvb_is_zero(tvb, off, 16))
+        proto_item_append_text(ti, " (not reported)");
+    else
+        post_add_bytes_from_16bytes(ti, tvb, off);
+}
+
+/* NVMe Base 2.4 Figure 213: V * 512,000 bytes is an upper bound. */
 static void post_add_smart_data_units(proto_item *ti, tvbuff_t *tvb, unsigned off)
 {
     static const char *const units[] = {"bytes", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB"};
@@ -3919,7 +4491,7 @@ static void post_add_smart_data_units(proto_item *ti, tvbuff_t *tvb, unsigned of
 static void add_ctrl_tmt(char *result, uint32_t val)
 {
     if (!val)
-        snprintf(result, ITEM_LABEL_LENGTH, "0 (not supported)");
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (not reported, or feature not supported)");
     else
         snprintf(result, ITEM_LABEL_LENGTH, "%u degrees K", val);
 }
@@ -3964,7 +4536,53 @@ static const value_string fcb_type_tbl[] = {
 
 static void add_ctrl_lblocks(char *result, uint32_t val)
 {
-    snprintf(result, ITEM_LABEL_LENGTH, "%u logical block%s", val + 1, val ? "s" : "");
+    snprintf(result, ITEM_LABEL_LENGTH, "%" PRIu64 " logical block%s", (uint64_t)val + 1,
+             val ? "s" : "");
+}
+
+/* NVM CS 1.3 Figure 123 NAWUN, NAWUPF, NACWU: 0h is the Identify Controller
+ * AWUN, AWUPF or ACWU; any other value is 0's based logical blocks. */
+static void add_ns_atomic_lblocks(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (same as the Identify Controller value)");
+    else
+        add_ctrl_lblocks(result, val);
+}
+
+/* NVM CS 1.3 Figure 123 NABSN, NABSPF: 0h means no atomic boundaries. */
+static void add_ns_boundary_lblocks(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (no atomic boundaries)");
+    else
+        add_ctrl_lblocks(result, val);
+}
+
+/* NVM CS 1.3 Figure 123 NOIOB: 0h means no boundary is reported. */
+static void add_ns_noiob(char *result, uint32_t val)
+{
+    if (!val)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (not reported)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (0x%04x)", val, val);
+}
+
+/* Base 2.4 Figure 338: MUP is in units of MUPS, bits 1:0 of MUPA (byte
+ * 385), which precedes MUP by five bytes whenever both are in the window;
+ * 00b and 11b are Reserved. */
+static void post_add_ctrl_mup(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    uint32_t mup, mups;
+
+    if (off < 5)
+        return;
+    mup = tvb_get_letohs(tvb, off);
+    mups = tvb_get_uint8(tvb, off - 5) & 0x3;
+    if (mups == 1)
+        proto_item_append_text(ti, " (%u.%04u W)", mup / 10000, mup % 10000);
+    else if (mups == 2)
+        proto_item_append_text(ti, " (%u.%02u W)", mup / 100, mup % 100);
 }
 
 static const value_string sgls_ify_type_tbl[] = {
@@ -3975,12 +4593,20 @@ static const value_string sgls_ify_type_tbl[] = {
     { 0, NULL}
 };
 
-/* Defined further down with the Get Log Page helpers; used here for the two
- * 16-byte count fields (MAXDNA) in the Identify Controller structure. */
+/* Defined further down with the Get Log Page helpers. */
 static void post_add_intval_from_16bytes(proto_item *ti, tvbuff_t *tvb, unsigned off);
 
-static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
-                                            unsigned off, unsigned len)
+/* NVMe Base 2.4 Figure 338: MAXDNA 0h specifies no maximum. */
+static void post_add_ctrl_maxdna(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    if (nvme_tvb_is_zero(tvb, off, 16))
+        proto_item_append_text(ti, " (not specified)");
+    else
+        post_add_intval_from_16bytes(ti, tvb, off);
+}
+
+static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
+                                            proto_tree *cmd_tree, unsigned off, unsigned len)
 {
     proto_item *ti;
     unsigned rel, n;
@@ -4051,17 +4677,7 @@ static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_t
     if (!nvme_add_identify_window_fields(cmd_tvb, cmd_tree, off, len, ctrl_fields2,
                                 array_length(ctrl_fields2)))
         return;
-    if (nvme_window_cut(off, len, 240, 16)) {
-        nvme_add_identify_window_field(cmd_tvb, cmd_tree, hf_nvme_identify_ctrl_mi, off, len,
-                              240, 16, ENC_NA);
-        return;
-    }
-    if (off > 240 && off < 256 &&
-        !nvme_add_identify_window_field(cmd_tvb, cmd_tree, hf_nvme_identify_ctrl_mi, off, len,
-                               240, 16, ENC_NA))
-        return;
-    if (off <= 240)
-        dissect_nvme_identify_ctrl_resp_mi(cmd_tvb, cmd_tree, off);
+    dissect_nvme_identify_ctrl_resp_mi(cmd_tvb, pinfo, cmd_tree, off, len);
     static const nvme_window_field ctrl_fields3[] = {
         NVME_WG(256, 2, hf_nvme_identify_ctrl_oacs),
         NVME_WF(258, 1, hf_nvme_identify_ctrl_acl, ENC_LITTLE_ENDIAN),
@@ -4103,12 +4719,12 @@ static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_t
         NVME_WF(360, 2, hf_nvme_identify_ctrl_mptfawr, ENC_LITTLE_ENDIAN),
         NVME_WG(362, 1, hf_nvme_identify_ctrl_rmdca),
         NVME_WF(363, 5, hf_nvme_identify_ctrl_rsvd7, ENC_NA),
-        NVME_WFP(368, 16, hf_nvme_identify_ctrl_megcap, ENC_NA, post_add_bytes_from_16bytes),
+        NVME_WFP(368, 16, hf_nvme_identify_ctrl_megcap, ENC_NA, post_add_egroup_capacity),
         NVME_WG(384, 1, hf_nvme_identify_ctrl_tmpthha),
         NVME_WG(385, 1, hf_nvme_identify_ctrl_mupa),
         NVME_WF(386, 2, hf_nvme_identify_ctrl_cqt, ENC_LITTLE_ENDIAN),
         NVME_WG(388, 2, hf_nvme_identify_ctrl_cdpa),
-        NVME_WF(390, 2, hf_nvme_identify_ctrl_mup, ENC_LITTLE_ENDIAN),
+        NVME_WFP(390, 2, hf_nvme_identify_ctrl_mup, ENC_LITTLE_ENDIAN, post_add_ctrl_mup),
         NVME_WG(392, 2, hf_nvme_identify_ctrl_ipmsr),
         NVME_WF(394, 2, hf_nvme_identify_ctrl_msmt, ENC_LITTLE_ENDIAN),
         NVME_WF(396, 2, hf_nvme_identify_ctrl_mnens, ENC_LITTLE_ENDIAN),
@@ -4150,7 +4766,7 @@ static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_t
     if (off <= 532)  {
         uint32_t acwu;
 
-        /* NVM CS 1.2 Figure 117: ACWU is 0's based logical blocks. */
+        /* NVM CS 1.3 Figure 126: ACWU is 0's based logical blocks. */
         ti = proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_identify_ctrl_acwu, cmd_tvb,
                                           532-off, 2, ENC_LITTLE_ENDIAN, &acwu);
         /* 0h also means Compare and Write is not supported. */
@@ -4161,7 +4777,7 @@ static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_t
         NVME_WG(534, 2, hf_nvme_identify_ctrl_cdfs),
         NVME_WG(536, 4, hf_nvme_identify_ctrl_sgls),
         NVME_WF(540, 4, hf_nvme_identify_ctrl_mnan, ENC_LITTLE_ENDIAN),
-        NVME_WFP(544, 16, hf_nvme_identify_ctrl_maxdna, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(544, 16, hf_nvme_identify_ctrl_maxdna, ENC_NA, post_add_ctrl_maxdna),
         NVME_WF(560, 4, hf_nvme_identify_ctrl_maxcna, ENC_LITTLE_ENDIAN),
         NVME_WF(564, 4, hf_nvme_identify_ctrl_oaqd, ENC_LITTLE_ENDIAN),
         NVME_WF(568, 1, hf_nvme_identify_ctrl_rhiri, ENC_LITTLE_ENDIAN),
@@ -4183,7 +4799,7 @@ static void dissect_nvme_identify_ctrl_resp(tvbuff_t *cmd_tvb, proto_tree *cmd_t
                                 array_length(ctrl_fields4)))
         return;
 
-    /* MI 2.1 Fig 136 allows windows that only intersect SUBNQN. */
+    /* MI 2.2 Fig 139 allows windows that only intersect SUBNQN. */
     dissect_nvme_nqn(cmd_tvb, cmd_tree, hf_nvme_identify_ctrl_subnqn, 0, len, off, 768, true);
     if (nvme_window_cut(off, len, 1024, 768)) {
         nvme_add_identify_window_field(cmd_tvb, cmd_tree, hf_nvme_identify_ctrl_rsvd5, off, len,
@@ -4216,7 +4832,7 @@ static const range_string nvm_ns_stmla_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* NVM CS 1.2 Figure 119 PIF and QPIF. */
+/* NVM CS 1.3 Figure 128 PIF and QPIF. */
 static const value_string nvm_ns_pif_tbl[] = {
     { 0, "16b Guard Protection Information" },
     { 1, "32b Guard Protection Information" },
@@ -4233,7 +4849,7 @@ static const range_string nvm_ns_qpif_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* NVM CS 1.2 Figure 120 LBAMQF. */
+/* NVM CS 1.3 Figure 129 LBAMQF. */
 static const range_string nvm_ctrl_lbamqf_tbl[] = {
     { 0x00, 0x00, "Type 0" },
     { 0x01, 0xbf, "Reserved" },
@@ -4241,7 +4857,13 @@ static const range_string nvm_ctrl_lbamqf_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* CSI 00h only, NVM 1.2 Figures 118-120. */
+/* NVM CS 1.3 Figure 129: SLS is bit 1 of RLA (byte 25), SLMC is at 27:26. */
+static void post_add_nvm_ctrl_slmc(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    nvme_note_if_clear(ti, tvb, off, 26 - 25, 0x02, "ignored: SLS is 0");
+}
+
+/* CSI 00h only, NVM CS 1.3 Figures 127-129. */
 static void
 dissect_nvme_identify_nvm_specific(tvbuff_t *tvb, proto_tree *tree, unsigned off,
                                   unsigned len, bool controller)
@@ -4259,7 +4881,7 @@ dissect_nvme_identify_nvm_specific(tvbuff_t *tvb, proto_tree *tree, unsigned off
         NVME_WG(20, 4, hf_nvme_id_nvm_ctrl_ver),
         NVME_WF(24, 1, hf_nvme_id_nvm_ctrl[7], ENC_LITTLE_ENDIAN),
         NVME_WG(25, 1, hf_nvme_id_nvm_ctrl_rla),     /* NVM CS 1.3 Figure 129 */
-        NVME_WF(26, 2, hf_nvme_id_nvm_ctrl_slmc, ENC_LITTLE_ENDIAN),
+        NVME_WFP(26, 2, hf_nvme_id_nvm_ctrl_slmc, ENC_LITTLE_ENDIAN, post_add_nvm_ctrl_slmc),
     };
     static const nvme_window_field ns_head[] = {
         NVME_WF(0, 8, hf_nvme_id_lbstm, ENC_LITTLE_ENDIAN),
@@ -4292,10 +4914,23 @@ dissect_nvme_identify_nvm_specific(tvbuff_t *tvb, proto_tree *tree, unsigned off
         unsigned count = (n - lead) / 4;
         for (unsigned i = first; i < first + count && i < 64; i++) {
             unsigned field_rel;
+            uint32_t pif;
+            proto_item *ti;
+            proto_tree *grp;
+
             if (!nvme_field_in_window(off, len, 12 + i * 4, 4, &field_rel))
                 continue;
-            proto_item_append_text(proto_tree_get_parent(
-                add_group_mask_entry(tvb, tree, field_rel, 4, ASPEC(hf_nvme_id_elbaf))), " (ELBAF%u)", i);
+            /* add_group_mask_entry() opened out, to reach the QPIF item. */
+            ti = proto_tree_add_item(tree, hf_nvme_id_elbaf[0], tvb, field_rel, 4, ENC_LITTLE_ENDIAN);
+            proto_item_append_text(ti, " (ELBAF%u)", i);
+            grp = proto_item_add_subtree(ti, ett_data);
+            proto_tree_add_item(grp, hf_nvme_id_elbaf[1], tvb, field_rel, 4, ENC_LITTLE_ENDIAN);
+            proto_tree_add_item_ret_uint(grp, hf_nvme_id_elbaf[2], tvb, field_rel, 4, ENC_LITTLE_ENDIAN, &pif);
+            ti = proto_tree_add_item(grp, hf_nvme_id_elbaf[3], tvb, field_rel, 4, ENC_LITTLE_ENDIAN);
+            /* NVM CS 1.3 Figure 128. */
+            if (pif != 3)
+                proto_item_append_text(ti, " (ignored: PIF is not Qualified Type)");
+            proto_tree_add_item(grp, hf_nvme_id_elbaf[4], tvb, field_rel, 4, ENC_LITTLE_ENDIAN);
         }
         unsigned tail = (n - lead) % 4;
         if (tail)
@@ -4308,12 +4943,12 @@ static void
 dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                               uint8_t cns, unsigned off, unsigned len)
 {
-    /* Base 2.3 Figure 340. */
+    /* Base 2.4 Figure 351. */
     static const nvme_window_field domain_fields[] = {
         NVME_WF(0, 2, hf_nvme_id_domain_id, ENC_LITTLE_ENDIAN),
         NVME_WFP(16, 16, hf_nvme_id_domain_capacity[0], ENC_NA, post_add_bytes_from_16bytes),
         NVME_WFP(32, 16, hf_nvme_id_domain_capacity[1], ENC_NA, post_add_bytes_from_16bytes),
-        NVME_WFP(48, 16, hf_nvme_id_domain_capacity[2], ENC_NA, post_add_bytes_from_16bytes),
+        NVME_WFP(48, 16, hf_nvme_id_domain_capacity[2], ENC_NA, post_add_egroup_capacity),
     };
     static const nvme_window_list domain_list = {
         128, 128, 31, 0, "Domain Attributes Entry", domain_fields, array_length(domain_fields)
@@ -4324,7 +4959,8 @@ dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
     static const nvme_window_list eg_list = {
         2, 2, 2047, 0, NULL, eg_fields, array_length(eg_fields)
     };
-    /* Base 2.3 Figure 352; 16 + 7 * 576 entries fit the 4 KiB structure. */
+    /* Base 2.4 Figures 363-364, entries numbered from 1; 16 + 7 * 576 entries
+     * fit the 4 KiB structure. */
     static const nvme_window_field port_fields[] = {
         NVME_WF(0, 256, hf_nvme_id_traddr, ENC_ASCII),
         NVME_WF(256, 256, hf_nvme_id_tsas, ENC_NA),
@@ -4334,31 +4970,36 @@ dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
         NVME_WG(516, 1, hf_nvme_id_treq),
     };
     static const nvme_window_list port_list = {
-        16, 576, 7, 0, "Underlying Fabrics Transport Entry", port_fields, array_length(port_fields)
+        16, 576, 7, 1, "Underlying Fabrics Transport Entry", port_fields, array_length(port_fields)
     };
     unsigned rel, count;
     uint32_t num;
+    proto_item *ti;
 
     switch (cns) {
-    case 0x18: /* Base 2.3 Figures 339-340. */
+    case 0x18: /* Base 2.4 Figures 350-351. */
         count = NVME_LIST_COUNT_UNKNOWN;
         if (nvme_field_in_window(off, len, 0, 1, &rel)) {
-            proto_tree_add_item_ret_uint(tree, hf_nvme_id_domain_num, tvb, rel, 1,
-                                         ENC_LITTLE_ENDIAN, &num);
+            ti = proto_tree_add_item_ret_uint(tree, hf_nvme_id_domain_num, tvb, rel, 1,
+                                              ENC_LITTLE_ENDIAN, &num);
             count = num;
+            nvme_check_list_count(pinfo, ti, count, domain_list.max);
         }
         nvme_add_window_list(tvb, tree, off, len, &domain_list, count, false, true);
+        nvme_check_list_order(pinfo, tree, tvb, off, len, &domain_list, count);
         break;
-    case 0x19: /* Base 2.3 Figure 342. */
+    case 0x19: /* Base 2.4 Figure 353. */
         count = NVME_LIST_COUNT_UNKNOWN;
         if (nvme_field_in_window(off, len, 0, 2, &rel)) {
-            proto_tree_add_item_ret_uint(tree, hf_nvme_id_eg_num, tvb, rel, 2,
-                                         ENC_LITTLE_ENDIAN, &num);
+            ti = proto_tree_add_item_ret_uint(tree, hf_nvme_id_eg_num, tvb, rel, 2,
+                                              ENC_LITTLE_ENDIAN, &num);
             count = num;
+            nvme_check_list_count(pinfo, ti, count, eg_list.max);
         }
         nvme_add_window_list(tvb, tree, off, len, &eg_list, count, false, true);
+        nvme_check_list_order(pinfo, tree, tvb, off, len, &eg_list, count);
         break;
-    case 0x1c: { /* Base 2.3 Figures 343-344; fixed 512-vector array. */
+    case 0x1c: { /* Base 2.4 Figures 354-355; fixed 512-vector array. */
         /* Whole vectors only; partial ones stay raw. */
         unsigned lead = MIN((8 - off % 8) % 8, len), tail;
         if (lead)
@@ -4383,8 +5024,8 @@ dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
         }
         {
             uint64_t entries;
-            proto_item *ti = proto_tree_add_item_ret_uint64(tree, hf_nvme_id_nument, tvb, rel, 8,
-                                                            ENC_LITTLE_ENDIAN, &entries);
+            ti = proto_tree_add_item_ret_uint64(tree, hf_nvme_id_nument, tvb, rel, 8,
+                                                ENC_LITTLE_ENDIAN, &entries);
             if (entries > NVME_UNDERLYING_NS_MAX)
                 expert_add_info(pinfo, ti, &ei_nvme_id_nument_excess);
             count = (unsigned)MIN(MIN(entries, NVME_UNDERLYING_NS_MAX),
@@ -4398,7 +5039,7 @@ dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
             }
         }
         break;
-    case 0x1e: /* Base 2.3 Figures 351-352. */
+    case 0x1e: /* Base 2.4 Figures 363-364. */
         nvme_add_identify_window_field(tvb, tree, hf_nvme_id_genctr, off, len, 0, 8, ENC_LITTLE_ENDIAN);
         count = NVME_LIST_COUNT_UNKNOWN;
         if (nvme_field_in_window(off, len, 8, 8, &rel)) {
@@ -4409,7 +5050,7 @@ dissect_nvme_identify_extended(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tr
         }
         nvme_add_window_list(tvb, tree, off, len, &port_list, count, false, true);
         break;
-    case 0x20: /* Base 2.3 Figure 345. UUID list origin depends on NV. */
+    case 0x20: /* Base 2.4 Figure 358. UUID list origin depends on NV. */
         nvme_add_identify_window_field(tvb, tree, hf_nvme_id_state_nv, off, len, 0, 1, ENC_LITTLE_ENDIAN);
         nvme_add_identify_window_field(tvb, tree, hf_nvme_id_state_nuuid, off, len, 1, 1, ENC_LITTLE_ENDIAN);
         if (off || len < 2)
@@ -4441,17 +5082,17 @@ static void dissect_nvme_identify_resp(tvbuff_t *cmd_tvb, packet_info *pinfo, pr
         dissect_nvme_identify_ns_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_IDENTIFY_CTRL:
-        dissect_nvme_identify_ctrl_resp(cmd_tvb, cmd_tree, off, len);
+        dissect_nvme_identify_ctrl_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_IDENTIFY_NSLIST:
     case NVME_IDENTIFY_CNS_NS_ALLOC_LIST:   /* same Namespace ID list structure */
-        dissect_nvme_identify_nslist_resp(cmd_tvb, cmd_tree, off, len);
+        dissect_nvme_identify_nslist_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_NSID_DESC_LIST:
         dissect_nvme_identify_nsid_desc_list_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_NVM_SET_LIST:
-        dissect_nvme_identify_nvmset_resp(cmd_tvb, cmd_tree, off, len);
+        dissect_nvme_identify_nvmset_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_CS_IND_NS:
     case 0x1f:
@@ -4466,12 +5107,12 @@ static void dissect_nvme_identify_resp(tvbuff_t *cmd_tvb, packet_info *pinfo, pr
         dissect_nvme_identify_pri_ctrl_cap_resp(cmd_tvb, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_SEC_CTRL_LIST:
-        dissect_nvme_identify_sec_ctrl_list_resp(cmd_tvb, cmd_tree, off, len);
+        dissect_nvme_identify_sec_ctrl_list_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case NVME_IDENTIFY_CNS_NS_GRAN_LIST:
         /* Layout set by the I/O Command Set (Base 2.4 section 5.2.14.2.13). */
         if (csi == 0)
-            dissect_nvme_identify_ns_gran_list_resp(cmd_tvb, cmd_tree, off, len);
+            dissect_nvme_identify_ns_gran_list_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         else
             proto_tree_add_item(cmd_tree, hf_nvme_gen_data, cmd_tvb, 0, len, ENC_NA);
         break;
@@ -4497,7 +5138,7 @@ static void dissect_nvme_identify_resp(tvbuff_t *cmd_tvb, packet_info *pinfo, pr
     case 0x1a:
         /* Unknown command sets do not inherit the NVM structure. */
         if (cmd_ctx->cmd_ctx.cmd_identify.csi <= 4)
-            dissect_nvme_identify_nslist_resp(cmd_tvb, cmd_tree, off, len);
+            dissect_nvme_identify_nslist_resp(cmd_tvb, pinfo, cmd_tree, off, len);
         break;
     case 0x18:
     case 0x19:
@@ -4530,7 +5171,7 @@ static void dissect_nvme_identify_cmd(tvbuff_t *cmd_tvb, proto_tree *cmd_tree)
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_dword15, cmd_tvb, 60, 4, ENC_LITTLE_ENDIAN);
 }
 
-/* Log Page Identifiers (NVMe Base 2.3 "Get Log Page – Log Page
+/* Log Page Identifiers (NVMe Base 2.4 "Get Log Page – Log Page
  * Identifiers").  LID 0Eh is defined by the
  * NVM Command Set Specification (LBA Status Information). */
 typedef enum {
@@ -4702,24 +5343,30 @@ static void dissect_nvme_get_logpage_ify_rcrd_tsas_tcp(tvbuff_t *cmd_tvb, proto_
     proto_tree_add_item(grp, hf_nvme_get_logpage_ify_rcrd_tsas_tcp_rsvd, cmd_tvb, off+1, 255, ENC_NA);
 }
 
-static const value_string qp_type_tbl[] = {
-    { 1, "Reliable Connected" },
-    { 2, "Reliable Datagram" },
-    { 0, NULL }
+static const range_string qp_type_tbl[] = {
+    { 0, 0, "Reserved" },
+    { 1, 1, "Reliable Connected" },
+    { 2, 2, "Reliable Datagram" },
+    { 3, 255, "Reserved" },
+    { 0, 0, NULL }
 };
 
-static const value_string pr_type_tbl[] = {
-    { 1, "No provider specified" },
-    { 2, "InfiniBand" },
-    { 3, "RoCE (v1)" },
-    { 4, "RoCE (v2)" },
-    { 5, "iWARP" },
-    { 0, NULL }
+static const range_string pr_type_tbl[] = {
+    { 0, 0, "Reserved" },
+    { 1, 1, "No provider specified" },
+    { 2, 2, "InfiniBand" },
+    { 3, 3, "RoCE (v1)" },
+    { 4, 4, "RoCE (v2)" },
+    { 5, 5, "iWARP" },
+    { 6, 255, "Reserved" },
+    { 0, 0, NULL }
 };
 
-static const value_string cms_type_tbl[] = {
-    { 1, "RDMA_IP_CM" },
-    { 0, NULL }
+static const range_string cms_type_tbl[] = {
+    { 0, 0, "Reserved" },
+    { 1, 1, "RDMA_IP_CM" },
+    { 2, 255, "Reserved" },
+    { 0, 0, NULL }
 };
 
 static void dissect_nvme_get_logpage_ify_rcrd_tsas_rdma(tvbuff_t *cmd_tvb, proto_item *ti, unsigned off)
@@ -4746,6 +5393,19 @@ static const range_string trt_type_tbl[] = {
     { 0, 0, NULL }
 };
 
+/* TRTYPE of an Error Information Log Entry (Base 2.4 Figure 212): as
+ * trt_type_tbl, but 0h is an error that is not transport related. */
+static const range_string errinf_trt_type_tbl[] = {
+    { 0, 0, "Not transport related" },
+    { 1, 1, "RDMA Transport" },
+    { 2, 2, "Fibre Channel Transport" },
+    { 3, 3, "TCP Transport" },
+    { 4, 253, "Reserved" },
+    { 254, 254, "Intra-host Transport" },
+    { 255, 255, "Reserved" },
+    { 0, 0, NULL }
+};
+
 static const range_string adrfam_type_tbl[] = {
     { 0, 0, "Reserved" },
     { 1, 1, "AF_INET" },
@@ -4758,7 +5418,7 @@ static const range_string adrfam_type_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* Command Set Identifiers, NVMe Base 2.4 Figure 326. */
+/* Command Set Identifiers, NVMe Base 2.4 Figure 337. */
 static const range_string csi_tbl[] = {
     { 0x00, 0x00, "NVM Command Set" },
     { 0x01, 0x01, "Key Value Command Set" },
@@ -4780,7 +5440,7 @@ static const range_string sub_type_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* TREQ bits 1:0, NVMe Base 2.3 Figure 310 */
+/* TREQ bits 1:0, NVMe Base 2.4 Figure 320 */
 static const value_string treq_tsc_tbl[] = {
     { 0, "Not specified" },
     { 1, "Required" },
@@ -4789,7 +5449,7 @@ static const value_string treq_tsc_tbl[] = {
     { 0, NULL }
 };
 
-/* TREQ bits 5:4, NVMe Base 2.3 Figure 310 */
+/* TREQ bits 5:4, NVMe Base 2.4 Figure 320 */
 static const value_string treq_tasc_tbl[] = {
     { 0, "Not specified" },
     { 1, "Authentication required" },
@@ -4798,7 +5458,7 @@ static const value_string treq_tasc_tbl[] = {
     { 0, NULL }
 };
 
-/* Extended Attribute Type (EXATTYPE), NVMe Base 2.3 Figure 533. */
+/* Extended Attribute Type (EXATTYPE), NVMe Base 2.4 Figure 600. */
 static const range_string exattype_tbl[] = {
     { 0x0000, 0x0000, "Reserved" },
     { 0x0001, 0x0001, "Host Identifier" },
@@ -4809,13 +5469,13 @@ static const range_string exattype_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* One (Extended) Discovery Log Page Entry (NVMe Base 2.3 Figures 310/311). */
+/* One (Extended) Discovery Log Page Entry (NVMe Base 2.4 Figures 320/321). */
 static void dissect_nvme_get_logpage_ify_rcrd_resp(tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, proto_tree *tree, uint64_t rcrd, unsigned roff, int off, unsigned len, unsigned ent_len)
 {
     proto_item *ti;
     proto_tree *grp;
     unsigned tr_type;
-    /* Discovery Log Page Entry bytes 255:01 (NVMe Base 2.3 Figure 311). */
+    /* Discovery Log Page Entry bytes 255:01 (NVMe Base 2.4 Figure 321). */
     static const nvme_window_field ify_rcrd_fields[] = {
         NVME_WF(1, 1, hf_nvme_get_logpage_ify_rcrd_adrfam, ENC_LITTLE_ENDIAN),
         NVME_WF(2, 1, hf_nvme_get_logpage_ify_rcrd_subtype, ENC_LITTLE_ENDIAN),
@@ -4857,7 +5517,7 @@ static void dissect_nvme_get_logpage_ify_rcrd_resp(tvbuff_t *cmd_tvb, struct nvm
             dissect_nvme_get_logpage_ify_rcrd_tsas_tcp(cmd_tvb, ti, off-roff+768);
     }
 
-    /* Extended entries only (Figure 311). */
+    /* Extended entries only (Figure 321). */
     if (ent_len <= 1024)
         return;
 
@@ -4877,7 +5537,7 @@ static void dissect_nvme_get_logpage_ify_rcrd_resp(tvbuff_t *cmd_tvb, struct nvm
     if (roff > 1032 || (1032-roff) > len)
         return;
 
-    /* Extended Attribute list (Figure 533), walked by EXATLEN. */
+    /* Extended Attribute list (Figure 600), walked by EXATLEN. */
     unsigned exat_pos = 1032;
     unsigned nexat = 0;
     while (exat_pos + 4 <= ent_len && (exat_pos + 4 - roff) <= len &&
@@ -4914,13 +5574,30 @@ static void dissect_nvme_get_logpage_ify_rcrd_resp(tvbuff_t *cmd_tvb, struct nvm
     }
 }
 
+/* A header value that bounds a log page's data, such as its entry count:
+ * *bound as read from this window ('here'), else as an earlier window of the
+ * command gave it.  False if none did. */
+static bool
+nvme_logpage_bound(struct nvme_cmd_ctx *cmd_ctx, bool here, unsigned *bound)
+{
+    if (here) {
+        cmd_ctx->cmd_ctx.get_logpage.records = *bound;
+        cmd_ctx->cmd_ctx.get_logpage.records_valid = true;
+    } else if (cmd_ctx->cmd_ctx.get_logpage.records_valid) {
+        *bound = cmd_ctx->cmd_ctx.get_logpage.records;
+    }
+    return cmd_ctx->cmd_ctx.get_logpage.records_valid;
+}
+
 static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
     proto_tree *grp;
     unsigned poff;
     unsigned rel;
     uint64_t rcrd;
-    uint64_t recnum = 0;
+    uint64_t numrec;
+    unsigned recnum = 0;
+    bool have_recnum;
     uint32_t tdlpl = 0;
     uint64_t page_end = 0;
     uint64_t pos;
@@ -4932,8 +5609,8 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
 
     grp =  proto_item_add_subtree(ti, ett_data);
 
-    /* OT=1/LPO=0 selects the header; past it no boundary is known (Base 2.3
-     * Figures 203/205/311/312). */
+    /* OT=1/LPO=0 selects the header; past it no boundary is known (Base 2.4
+     * Figures 206/208/321/322). */
     if (indexed && off > 1024) {
         nvme_add_window_note(ti, NVME_WINDOW_RAW);
         return;
@@ -4942,18 +5619,18 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
     if (nvme_field_in_window(off, len, 0, 8, &rel))
         proto_tree_add_item(grp, hf_nvme_get_logpage_ify_genctr, cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
 
-    if (nvme_field_in_window(off, len, 8, 8, &rel))
-        proto_tree_add_item_ret_uint64(grp, hf_nvme_get_logpage_ify_numrec, cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN, &recnum);
-
-    if (nvme_field_in_window(off, len, 16, 2, &rel)) {
-        proto_tree_add_item(grp, hf_nvme_get_logpage_ify_recfmt, cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-        cmd_ctx->cmd_ctx.get_logpage.records = (recnum & 0xffffffff);
-    } else if (off) {
-        /* NUMREC is not in this window: use an earlier window's count. */
-        recnum = cmd_ctx->cmd_ctx.get_logpage.records;
+    have_recnum = nvme_field_in_window(off, len, 8, 8, &rel);
+    if (have_recnum) {
+        proto_tree_add_item_ret_uint64(grp, hf_nvme_get_logpage_ify_numrec, cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN, &numrec);
+        recnum = (unsigned)MIN(numrec, UINT_MAX);
     }
+    /* A NUMREC of 0h is a page without entries, not an unknown count. */
+    have_recnum = nvme_logpage_bound(cmd_ctx, have_recnum, &recnum);
 
-    /* Bytes 23:18: DLPF, Reserved, TDLPL (NVMe Base 2.3 Figure 312). */
+    if (nvme_field_in_window(off, len, 16, 2, &rel))
+        proto_tree_add_item(grp, hf_nvme_get_logpage_ify_recfmt, cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
+
+    /* Bytes 23:18: DLPF, Reserved, TDLPL (NVMe Base 2.4 Figure 322). */
     if (nvme_field_in_window(off, len, 18, 1, &rel)) {
         add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_ify_dlpf));
         extended = (tvb_get_uint8(cmd_tvb, rel) & 0x1) != 0;
@@ -4966,11 +5643,12 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
     if (nvme_field_in_window(off, len, 24, 1000, &rel))
         proto_tree_add_item(grp, hf_nvme_get_logpage_ify_rsvd, cmd_tvb, rel, 1000, ENC_NA);
 
-    /* TDLPL bounds the entry list (Figure 312); 0h bounds nothing. */
-    if (tdlpl > 1024) {
+    /* TDLPL bounds the entry list (Figure 322); 0h bounds nothing, and 1,024
+     * is a header without entries. */
+    if (tdlpl >= 1024)
         page_end = tdlpl;
+    if (tdlpl > 1024)
         extended = true;
-    }
 
     if (off <= 1024) {
         poff = 1024 - off;
@@ -4980,7 +5658,7 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
         pos = 1024;
         len -= poff;
     } else if (!extended && !((off - 1024) % 1024)) {
-        /* A whole number of 1,024-byte entries past the header (Figure 312).
+        /* A whole number of 1,024-byte entries past the header (Figure 322).
          * Extended entries have their own TEL, so no offset proves a boundary. */
         poff = 0;
         pos = off;
@@ -4991,10 +5669,13 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
         return;
     }
 
-    /* The stride is each entry's TEL (Figures 311/312).  NUMREC (Figure 312)
+    /* The stride is each entry's TEL (Figures 321/322).  NUMREC (Figure 322)
      * counts the page's entries, so a window that starts at or past entry
-     * NUMREC holds none. */
-    while (len && !(recnum && rcrd >= recnum)) {
+     * NUMREC holds none.  Without NUMREC or TDLPL the walk ends at zero fill:
+     * no entry is all zero, as a TRTYPE of 00h is Reserved (Figure 320). */
+    bool no_count = !have_recnum && !page_end;
+    unsigned end = no_count ? nvme_tvb_nonzero_end(cmd_tvb, poff, poff + len) : poff + len;
+    while (poff < end && !(have_recnum && rcrd >= recnum)) {
         unsigned ent_len = 1024;
         unsigned max_bytes;
         bool next_boundary = !indexed || (have_dlpf && !extended);
@@ -5024,16 +5705,18 @@ static void dissect_nvme_get_logpage_ify_resp(proto_item *ti, tvbuff_t *cmd_tvb,
         pos += max_bytes;
         rcrd++;
 
-        /* NUMREC (Figure 312) bounds the walk when known. */
-        if (recnum && rcrd >= recnum)
+        /* NUMREC (Figure 322) bounds the walk when known. */
+        if (have_recnum && rcrd >= recnum)
             break;
         if (page_end && pos >= page_end)
             break;
         if (len && !next_boundary) {
             nvme_add_window_note(ti, NVME_WINDOW_RAW);
-            break;
+            return;
         }
     }
+    if (no_count)
+        nvme_add_window_note(ti, NVME_WINDOW_NO_COUNT);
 }
 
 /* True if field [struct_off, struct_off+field_len) lies wholly in window
@@ -5076,17 +5759,48 @@ nvme_logpage_dword_array(proto_item *ti, packet_info *pinfo, unsigned off,
     return proto_item_add_subtree(ti, ett_data);
 }
 
-/* Error Information log page: 64-byte entries, no header (5.2.12.1.2). */
+/* Error Information log page: 64-byte entries, no header (5.2.13.1.2). */
 #define NVME_ERR_INF_ENTRY_LEN   64
-/* ELPE (Figure 328, byte 262): at most 256 entries, 16,384 bytes. */
+/* ELPE (Figure 338, byte 262): at most 256 entries, 16,384 bytes. */
 #define NVME_ERR_INF_MAX_ENTRIES 256
+
+static void
+post_add_errinf_pel(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    proto_tree *pel_tree;
+
+    /* FFFFh is no location (Base 2.4 Figure 212). */
+    if (tvb_get_letohs(tvb, off) == 0xffff) {
+        proto_item_append_text(ti, " (not specific to a command parameter)");
+        return;
+    }
+    pel_tree = proto_item_add_subtree(ti, ett_data);
+    for (unsigned i = 1; i < array_length(hf_nvme_get_logpage_errinf_pel); i++)
+        proto_tree_add_item(pel_tree, hf_nvme_get_logpage_errinf_pel[i], tvb, off, 2, ENC_LITTLE_ENDIAN);
+}
 
 /* One Error Information Log Entry, fields wholly in the window only. */
 static void dissect_nvme_get_logpage_err_inf_entry(proto_tree *tree, tvbuff_t *cmd_tvb,
                                                    unsigned base, unsigned off, unsigned len,
                                                    unsigned eidx)
 {
-    proto_item *ti;
+    static const nvme_window_field fields[] = {
+        NVME_WF(0, 8, hf_nvme_get_logpage_errinf_errcnt, ENC_LITTLE_ENDIAN),
+        NVME_WF(8, 2, hf_nvme_get_logpage_errinf_sqid, ENC_LITTLE_ENDIAN),
+        NVME_WF(10, 2, hf_nvme_get_logpage_errinf_cid, ENC_LITTLE_ENDIAN),
+        NVME_WG(12, 2, hf_nvme_get_logpage_errinf_sf),
+        NVME_WFP(14, 2, hf_nvme_get_logpage_errinf_pel[0], ENC_LITTLE_ENDIAN, post_add_errinf_pel),
+        NVME_WF(16, 8, hf_nvme_get_logpage_errinf_lba, ENC_LITTLE_ENDIAN),
+        NVME_WF(24, 4, hf_nvme_get_logpage_errinf_ns, ENC_LITTLE_ENDIAN),
+        NVME_WF(28, 1, hf_nvme_get_logpage_errinf_vsi, ENC_LITTLE_ENDIAN),
+        NVME_WF(29, 1, hf_nvme_get_logpage_errinf_trtype, ENC_LITTLE_ENDIAN),
+    };
+    static const nvme_window_field tail[] = {
+        NVME_WF(32, 8, hf_nvme_get_logpage_errinf_csi, ENC_LITTLE_ENDIAN),
+        NVME_WF(40, 2, hf_nvme_get_logpage_errinf_tsi, ENC_LITTLE_ENDIAN),
+        NVME_WF(42, 21, hf_nvme_get_logpage_errinf_rsvd1, ENC_NA),
+    };
+    proto_item *ti, *csi_ti = NULL, *opc_ti = NULL;
     proto_tree *grp;
     unsigned rel;
 
@@ -5095,40 +5809,27 @@ static void dissect_nvme_get_logpage_err_inf_entry(proto_tree *tree, tvbuff_t *c
                                      NULL, "Error Information Log Entry %u", eidx);
     grp = proto_item_add_subtree(ti, ett_data);
 
-    if (nvme_field_in_window(off, len, 0, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_errcnt, cmd_tvb, base+rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 8, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_sqid, cmd_tvb, base+rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 10, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_cid, cmd_tvb, base+rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 12, 2, &rel))
-        add_group_mask_entry(cmd_tvb, grp, base+rel, 2, ASPEC(hf_nvme_get_logpage_errinf_sf));
-    if (nvme_field_in_window(off, len, 14, 2, &rel))
-        add_group_mask_entry(cmd_tvb, grp, base+rel, 2, ASPEC(hf_nvme_get_logpage_errinf_pel));
-    if (nvme_field_in_window(off, len, 16, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_lba, cmd_tvb, base+rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 24, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_ns, cmd_tvb, base+rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 28, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_vsi, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 29, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_trtype, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
+    nvme_add_window_fields_at(cmd_tvb, grp, base, off, len, fields, array_length(fields));
     /* The spec's "CSI" here is Command Set Identifier (byte 30), but the
      * ".csi" filter name was already taken upstream in 2021 by Command
      * Specific Information (byte 32, below) and has shipped since 3.6.0, so
      * this field uses ".cmdset" rather than silently repurposing it. */
     if (nvme_field_in_window(off, len, 30, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_cmdset, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
+        csi_ti = proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_cmdset, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
     if (nvme_field_in_window(off, len, 31, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_opc, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 32, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_csi, cmd_tvb, base+rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 40, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_tsi, cmd_tvb, base+rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 42, 21, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_rsvd1, cmd_tvb, base+rel, 21, ENC_NA);
-    if (nvme_field_in_window(off, len, 63, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_lpver, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
+        opc_ti = proto_tree_add_item(grp, hf_nvme_get_logpage_errinf_opc, cmd_tvb, base+rel, 1, ENC_LITTLE_ENDIAN);
+    nvme_add_window_fields_at(cmd_tvb, grp, base, off, len, tail, array_length(tail));
+    if (nvme_field_in_window(off, len, 63, 1, &rel)) {
+        uint32_t lpver;
+
+        proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_errinf_lpver, cmd_tvb, base+rel, 1,
+                                     ENC_LITTLE_ENDIAN, &lpver);
+        /* Base 2.4 Figure 212: both fields need version 1h or later. */
+        if (!lpver) {
+            proto_item_append_text(csi_ti, " (not valid in Log Page Version 0h)");
+            proto_item_append_text(opc_ti, " (not valid in Log Page Version 0h)");
+        }
+    }
 }
 
 static void dissect_nvme_get_logpage_err_inf_resp(proto_item *ti, tvbuff_t *cmd_tvb, unsigned off, unsigned len)
@@ -5136,7 +5837,7 @@ static void dissect_nvme_get_logpage_err_inf_resp(proto_item *ti, tvbuff_t *cmd_
     proto_tree *grp;
     unsigned eidx, in_entry, base = 0, max_len;
 
-    /* Walk every entry in the window (5.2.12.1.2), up to ELPE's 256. */
+    /* Walk every entry in the window (5.2.13.1.2), up to ELPE's 256. */
     if (off >= NVME_ERR_INF_MAX_ENTRIES * NVME_ERR_INF_ENTRY_LEN)
         return;
     max_len = NVME_ERR_INF_MAX_ENTRIES * NVME_ERR_INF_ENTRY_LEN - off;
@@ -5164,25 +5865,39 @@ static void dissect_nvme_get_logpage_err_inf_resp(proto_item *ti, tvbuff_t *cmd_
     }
 }
 
+/* Append the exact decimal value of a 128-bit count. */
 static void post_add_intval_from_16bytes(proto_item *ti, tvbuff_t *tvb, unsigned off)
 {
     /* The 128-bit value is little-endian on the wire: byte `off` holds the
      * low-order 64 bits and byte `off+8` holds the high-order 64 bits. */
     uint64_t lo = tvb_get_uint64(tvb, off, ENC_LITTLE_ENDIAN);
     uint64_t hi = tvb_get_uint64(tvb, off+8, ENC_LITTLE_ENDIAN);
-    double res;
+    uint32_t limb[4] = { (uint32_t)(hi >> 32), (uint32_t)hi, (uint32_t)(lo >> 32), (uint32_t)lo };
+    uint32_t chunk[5];
+    unsigned n = 0;
 
-    res = (double)hi;
-    res *= (((uint64_t)1) << 63);
-    res *= 2;
-    res += lo;
-    if (res > 99999999)
-        proto_item_append_text(ti, " (%.8le)", res);
-    else
-        proto_item_append_text(ti, " (%.0lf)", res);
+    if (!hi) {
+        proto_item_append_text(ti, " (%" PRIu64 ")", lo);
+        return;
+    }
+    /* Divide by 10^9 until zero, 32 bits at a time so that every step fits
+     * in 64 bits; 2^128 - 1 has 39 digits, so at most 5 chunks. */
+    while (limb[0] | limb[1] | limb[2] | limb[3]) {
+        uint64_t rem = 0;
+        for (unsigned i = 0; i < 4; i++) {
+            uint64_t cur = (rem << 32) | limb[i];
+            limb[i] = (uint32_t)(cur / 1000000000);
+            rem = cur % 1000000000;
+        }
+        chunk[n++] = (uint32_t)rem;
+    }
+    proto_item_append_text(ti, " (%u", chunk[--n]);
+    while (n)
+        proto_item_append_text(ti, "%09u", chunk[--n]);
+    proto_item_append_text(ti, ")");
 }
 
-/* NVMe Base 2.3 Figure 222: billions of bytes, rounded up, not SMART-scaled. */
+/* NVMe Base 2.4 Figure 225: billions of bytes, rounded up, not SMART-scaled. */
 static void post_add_egroup_data_units(proto_item *ti, tvbuff_t *tvb, unsigned off)
 {
     uint64_t lo = tvb_get_uint64(tvb, off, ENC_LITTLE_ENDIAN);
@@ -5234,7 +5949,7 @@ static void decode_smart_resp_temps(proto_tree *grp, tvbuff_t *cmd_tvb, unsigned
     }
 }
 
-/* NVMe Base 2.3 Figure 210, Interval Power Measurement bits 17:16 */
+/* NVMe Base 2.4 Figure 213, Interval Power Measurement bits 17:16 */
 static const value_string smart_ipms_tbl[] = {
     { 0, "Not reported" },
     { 1, "0.0001 W" },
@@ -5243,7 +5958,7 @@ static const value_string smart_ipms_tbl[] = {
     { 0, NULL }
 };
 
-/* NVMe Base 2.3 Figure 679: Power Measurement Types */
+/* NVMe Base 2.4 Figure 745: Power Measurement Types */
 static const range_string smart_pmt_tbl[] = {
     { 0, 0, "NVM subsystem total power" },
     { 1, 11, "Reserved" },
@@ -5253,89 +5968,48 @@ static const range_string smart_pmt_tbl[] = {
 
 static void dissect_nvme_get_logpage_smart_resp(proto_item *ti, tvbuff_t *cmd_tvb, unsigned off, unsigned len)
 {
+    static const nvme_window_field fields[] = {
+        NVME_WG(0, 1, hf_nvme_get_logpage_smart_cw),
+        NVME_WF(1, 2, hf_nvme_get_logpage_smart_ct, ENC_LITTLE_ENDIAN),
+        NVME_WF(3, 1, hf_nvme_get_logpage_smart_asc, ENC_LITTLE_ENDIAN),
+        NVME_WF(4, 1, hf_nvme_get_logpage_smart_ast, ENC_LITTLE_ENDIAN),
+        NVME_WF(5, 1, hf_nvme_get_logpage_smart_lpu, ENC_LITTLE_ENDIAN),
+        NVME_WG(6, 1, hf_nvme_get_logpage_smart_egcws),
+        NVME_WG(7, 1, hf_nvme_get_logpage_smart_infw),
+        NVME_WF(8, 24, hf_nvme_get_logpage_smart_rsvd0, ENC_NA),
+        NVME_WFP(32, 16, hf_nvme_get_logpage_smart_dur, ENC_NA, post_add_smart_data_units),
+        NVME_WFP(48, 16, hf_nvme_get_logpage_smart_duw, ENC_NA, post_add_smart_data_units),
+        NVME_WFP(64, 16, hf_nvme_get_logpage_smart_hrc, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(80, 16, hf_nvme_get_logpage_smart_hwc, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(96, 16, hf_nvme_get_logpage_smart_cbt, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(112, 16, hf_nvme_get_logpage_smart_pc, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(128, 16, hf_nvme_get_logpage_smart_poh, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(144, 16, hf_nvme_get_logpage_smart_us, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(160, 16, hf_nvme_get_logpage_smart_mie, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(176, 16, hf_nvme_get_logpage_smart_ele, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WF(192, 4, hf_nvme_get_logpage_smart_wctt, ENC_LITTLE_ENDIAN),
+        NVME_WF(196, 4, hf_nvme_get_logpage_smart_cctt, ENC_LITTLE_ENDIAN),
+    };
+    static const nvme_window_field tail[] = {
+        NVME_WF(216, 4, hf_nvme_get_logpage_smart_tmt1c, ENC_LITTLE_ENDIAN),
+        NVME_WF(220, 4, hf_nvme_get_logpage_smart_tmt2c, ENC_LITTLE_ENDIAN),
+        NVME_WF(224, 4, hf_nvme_get_logpage_smart_tmt1t, ENC_LITTLE_ENDIAN),
+        NVME_WF(228, 4, hf_nvme_get_logpage_smart_tmt2t, ENC_LITTLE_ENDIAN),
+        /* NVMe Base 2.4 Figure 213: OLEC 239:232, IPM 243:240. */
+        NVME_WF(232, 8, hf_nvme_get_logpage_smart_olec, ENC_LITTLE_ENDIAN),
+        NVME_WG(240, 4, hf_nvme_get_logpage_smart_ipm),
+    };
     proto_tree *grp;
-    unsigned rel;
 
     if (off >= 512)
         return; /* max allowed offset is < 512 */
 
     grp =  proto_item_add_subtree(ti, ett_data);
-    if (nvme_field_in_window(off, len, 0, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_smart_cw));
-    if (nvme_field_in_window(off, len, 1, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_ct,  cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 3, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_asc,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 4, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_ast,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 5, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_lpu,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 6, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_smart_egcws));
-    if (nvme_field_in_window(off, len, 7, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_smart_infw));
-    if (nvme_field_in_window(off, len, 8, 24, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_rsvd0,  cmd_tvb, rel, 24, ENC_NA);
-    if (nvme_field_in_window(off, len, 32, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_dur,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_smart_data_units(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 48, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_duw,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_smart_data_units(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 64, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_hrc,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 80, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_hwc,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 96, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_cbt,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 112, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_pc,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 128, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_poh,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 144, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_us,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 160, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_mie,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 176, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_smart_ele,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 192, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_wctt,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 196, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_cctt,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
+    nvme_add_window_fields(cmd_tvb, grp, off, len, fields, array_length(fields));
 
     decode_smart_resp_temps(grp, cmd_tvb, off, len);
 
-    if (nvme_field_in_window(off, len, 216, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_tmt1c,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 220, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_tmt2c,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 224, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_tmt1t,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 228, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_tmt2t,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    /* NVMe Base 2.3 Figure 210: OLEC 239:232, IPM 243:240. */
-    if (nvme_field_in_window(off, len, 232, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_smart_olec, cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 240, 4, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 4, ASPEC(hf_nvme_get_logpage_smart_ipm));
+    nvme_add_window_fields(cmd_tvb, grp, off, len, tail, array_length(tail));
     if (off < 512) {
         unsigned poff = (off < 244) ? (244 - off) : 0;
         unsigned max_len = (off <= 244) ? 268 : 512 - off;
@@ -5375,7 +6049,7 @@ static void decode_fw_slot_frs(proto_tree *grp, tvbuff_t *cmd_tvb, uint32_t off,
         unsigned pos = 8 + i * 8;
         unsigned rel;
         if (nvme_field_in_window(off, len, pos, 8, &rel))
-            /* Base 2.3 Fig 212: "The firmware revision is indicated as an
+            /* Base 2.4 section 5.2.13.1.4: "The firmware revision is indicated as an
              * ASCII string." The raw bytes remain visible in the hex dump
              * of the reassembled message if needed. */
             proto_tree_add_item(grp, hf_nvme_get_logpage_fw_slot_frs_ascii[i],  cmd_tvb, rel, 8, ENC_ASCII);
@@ -5405,7 +6079,7 @@ static const value_string pel_event_type_tbl[] = {
     { 0, NULL }
 };
 
-/* Event Header Additional Information PIT, Base 2.3 Figure 231. */
+/* Event Header Additional Information PIT, Base 2.4 Figure 234. */
 static const value_string pel_pit_tbl[] = {
     { 0, "Port identifier not reported" },
     { 1, "NVM subsystem port" },
@@ -5423,7 +6097,7 @@ static const value_string pel_rcpit_tbl[] = {
     { 0, NULL }
 };
 
-/* Firmware Activation, Base 2.3 Figure 238. */
+/* Firmware Activation, Base 2.4 Figure 241. */
 static const value_string pel_por_fa_tbl[] = {
     { 0, "No firmware activation" },
     { 1, "New firmware activated due to this power-on or reset" },
@@ -5431,7 +6105,7 @@ static const value_string pel_por_fa_tbl[] = {
     { 0, NULL }
 };
 
-/* NVM Subsystem Hardware Error Event Codes, Base 2.3 Figure 240. */
+/* NVM Subsystem Hardware Error Event Codes, Base 2.4 Figure 243. */
 static const value_string pel_hwe_code_tbl[] = {
     { 0x01, "PCIe Correctable Error" },
     { 0x02, "PCIe Uncorrectable Non fatal Error" },
@@ -5447,7 +6121,7 @@ static const value_string pel_hwe_code_tbl[] = {
     { 0, NULL }
 };
 
-/* Thermal Excursion THRESH, Base 2.3 Figure 252. */
+/* Thermal Excursion THRESH, Base 2.4 Figure 255. */
 static const range_string pel_te_thresh_rvals[] = {
     { 0x01, 0x01, "Composite Temperature reached WCTEMP" },
     { 0x02, 0x02, "Composite Temperature reached CCTEMP" },
@@ -5476,7 +6150,7 @@ static const value_string pel_ensc_otyp_tbl[] = {
     { 0, NULL }
 };
 
-/* Vendor Specific Event Data Type, Base 2.3 Figure 256. */
+/* Vendor Specific Event Data Type, Base 2.4 Figure 260. */
 static const value_string pel_vse_vsedt_tbl[] = {
     { 0x01, "Event Name" },
     { 0x02, "ASCII String" },
@@ -5485,7 +6159,7 @@ static const value_string pel_vse_vsedt_tbl[] = {
     { 0, NULL }
 };
 
-/* What one event's header says (Base 2.3 Figure 231), offsets event-relative. */
+/* What one event's header says (Base 2.4 Figure 234), offsets event-relative. */
 typedef struct {
     uint32_t start;     /* log offset of the event */
     uint32_t total;     /* EHL + 3 + EL */
@@ -5494,7 +6168,7 @@ typedef struct {
     int64_t sel;        /* the data field selecting the layout, or -1 when unseen */
 } nvme_pel_event;
 
-/* The reporting context of one scope (Base 2.3 section 5.2.12.1.14). */
+/* The reporting context of one scope (Base 2.4 section 5.2.13.1.14). */
 typedef struct {
     uint64_t tll;
     uint32_t hlen;
@@ -5540,7 +6214,7 @@ pel_region(const nvme_pel_walk *w, uint32_t e, uint32_t a, uint32_t n,
     return true;
 }
 
-/* Base 2.3 Figure 235. */
+/* Base 2.4 Figure 238. */
 static void
 pel_decode_fw_commit(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5556,7 +6230,7 @@ pel_decode_fw_commit(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned ro
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 236; the Timestamp follows Base 2.4 Figure 480. */
+/* Base 2.4 Figure 239; the Timestamp follows Figure 480. */
 static void
 pel_decode_ts_change(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5570,7 +6244,7 @@ pel_decode_ts_change(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned ro
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figures 237 and 238. */
+/* Base 2.4 Figures 240 and 241. */
 static void
 pel_decode_power_on(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff,
                     unsigned avail, unsigned dlen)
@@ -5611,7 +6285,7 @@ pel_decode_power_on(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned rof
     }
 }
 
-/* Base 2.3 Figures 239-243: the AHEI starts at byte 4. */
+/* Base 2.4 Figures 242-246: the AHEI starts at byte 4. */
 static void
 pel_decode_hw_error(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff,
                     unsigned avail, unsigned dlen, int32_t code)
@@ -5620,7 +6294,7 @@ pel_decode_hw_error(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned rof
         NVME_WF(0, 2, hf_nvme_pel_hwe_code, ENC_LITTLE_ENDIAN),
         NVME_WF(2, 2, hf_nvme_pel_ev_rsvd, ENC_NA),
     };
-    /* Figure 243; bytes 79:16 may be omitted. */
+    /* Figure 245; bytes 79:16 may be omitted. */
     static const nvme_window_field pcie[] = {
         NVME_WF(4, 2, hf_nvme_pel_hwe_pciedsr, ENC_LITTLE_ENDIAN),
         NVME_WF(6, 1, hf_nvme_pel_hwe_pcieaers, ENC_LITTLE_ENDIAN),
@@ -5701,7 +6375,7 @@ pel_decode_hw_error(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned rof
 static const char *get_feature_id_name(uint8_t fid);
 static void dissect_nvme_get_logpage_telemetry_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, uint64_t off, unsigned len);
 
-/* Base 2.3 Figure 244; FLBAS and DPS per NVM Command Set 1.2 Figure 108. */
+/* Base 2.4 Figure 247; FLBAS and DPS per NVM Command Set 1.3 Figure 112. */
 static void
 pel_decode_change_ns(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5723,7 +6397,7 @@ pel_decode_change_ns(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned ro
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 245. */
+/* Base 2.4 Figure 248. */
 static void
 pel_decode_format_start(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5736,7 +6410,7 @@ pel_decode_format_start(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 246; STATUS is the completion Status field (Figure 100). */
+/* Base 2.4 Figure 249; STATUS is the completion Status field (Figure 101). */
 static void
 pel_decode_format_cmpl(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5751,7 +6425,7 @@ pel_decode_format_cmpl(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned 
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 247. */
+/* Base 2.4 Figure 250. */
 static void
 pel_decode_sanitize_start(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5764,7 +6438,7 @@ pel_decode_sanitize_start(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsign
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 248; SPROG and SSTAT use the Sanitize Status log formats. */
+/* Base 2.4 Figure 251; SPROG and SSTAT use the Sanitize Status log formats. */
 static void
 pel_decode_sanitize_cmpl(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5790,7 +6464,7 @@ pel_add_span(tvbuff_t *tvb, proto_tree *tree, int hf, unsigned base, unsigned ro
         proto_tree_add_item(tree, hf, tvb, base + lo - roff, hi - lo, ENC_NA);
 }
 
-/* Base 2.3 Figure 250, laid out by the SFEL in sel. */
+/* Base 2.4 Figure 253, laid out by the SFEL in sel. */
 static void
 pel_decode_set_feature(tvbuff_t *tvb, packet_info *pinfo, proto_item *di, unsigned base,
                        unsigned roff, unsigned avail, unsigned dlen, int64_t sel)
@@ -5829,7 +6503,7 @@ pel_decode_set_feature(tvbuff_t *tvb, packet_info *pinfo, proto_item *di, unsign
         proto_tree_add_item(tree, hf_nvme_pel_sfe_ccdw0, tvb, base + rel, 4, ENC_LITTLE_ENDIAN);
 }
 
-/* Base 2.3 Figure 251: a copy of the first 512 bytes of the Telemetry log
+/* Base 2.4 Figure 254: a copy of the first 512 bytes of the Telemetry log
  * named by its Log Identifier byte (sel). */
 static void
 pel_decode_telemetry(tvbuff_t *tvb, proto_item *di, unsigned base, unsigned roff,
@@ -5850,7 +6524,7 @@ pel_decode_telemetry(tvbuff_t *tvb, proto_item *di, unsigned base, unsigned roff
     }
 }
 
-/* Base 2.3 Figure 252. */
+/* Base 2.4 Figure 255. */
 static void
 pel_decode_thermal(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff, unsigned avail)
 {
@@ -5861,7 +6535,7 @@ pel_decode_thermal(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, array_length(f));
 }
 
-/* Base 2.3 Figure 253. */
+/* Base 2.4 Figure 256. */
 static void
 pel_decode_cdp(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned roff,
                unsigned avail, unsigned dlen)
@@ -5929,7 +6603,7 @@ pel_decode_exported_ns(tvbuff_t *tvb, proto_tree *tree, unsigned base, unsigned 
     nvme_add_window_fields_at(tvb, tree, base, roff, avail, f, n);
 }
 
-/* Base 2.3 Figures 254-256: a list of descriptors filling the event data.
+/* Base 2.4 Figures 258-260: a list of descriptors filling the event data.
  * Walked only from a window that holds the start of the data. */
 static void
 pel_decode_vendor(tvbuff_t *tvb, packet_info *pinfo, proto_item *di, unsigned base,
@@ -5999,8 +6673,8 @@ pel_learn_event(nvme_pel_context *ctx, const nvme_pel_event *ev)
                        wmem_memdup(wmem_file_scope(), ev, sizeof(*ev)));
 }
 
-/* Known event types: ETR, event data length bounds (Base 2.3 Figures
- * 234-253, Base 2.4 Figure 257), and the data field that selects the rest
+/* Known event types: ETR, event data length bounds (Base 2.4 Figures
+ * 237-257), and the data field that selects the rest
  * of the layout, kept so a later window can decode a continuation. */
 typedef struct {
     uint8_t type, rev;
@@ -6220,7 +6894,7 @@ static void post_add_pel_seb(proto_item *ti, tvbuff_t *tvb, unsigned off)
     proto_item_append_text(ti, " (%u supported)", n);
 }
 
-/* Base 2.3 Figures 229-243; timestamp attributes follow Base 2.4 Figure 480.
+/* Base 2.4 Figures 232-246; timestamp attributes follow Figure 480.
  * An NVMe-MI endpoint's reads share one reporting context, so a window that
  * starts after the header resumes the events an earlier read placed. */
 static void
@@ -6266,7 +6940,7 @@ dissect_nvme_get_logpage_pel_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pi
     int rce = -1;
     unsigned rel;
 
-    /* Release (ACT 10b) returns no data (Figure 229). */
+    /* Release (ACT 10b) returns no data (Figure 232). */
     if (act == 2) {
         nvme_add_window_note(ti, NVME_WINDOW_RAW);
         return;
@@ -6339,7 +7013,7 @@ dissect_nvme_get_logpage_pel_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pi
     uint64_t tll = tll_w != UINT64_MAX ? tll_w : known.tll;
     uint32_t hlen = hlen_w ? hlen_w : known.hlen;
 
-    /* Data at or beyond TLL is not part of the log (Figure 201): raw. */
+    /* Data at or beyond TLL is not part of the log (Figure 233): raw. */
     unsigned in_len = len;
     if (tll != UINT64_MAX) {
         if ((uint64_t)off >= tll) {
@@ -6396,7 +7070,7 @@ dissect_nvme_get_logpage_pel_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pi
                     break;
                 e = next;
             }
-            /* Figure 230: TNEV counts the events the whole log holds. */
+            /* Figure 233: TNEV counts the events the whole log holds. */
             if (off <= hlen && r == PEL_EV_DONE && e == tll && tnev >= 0 &&
                 count != tnev)
                 expert_add_info_format(pinfo, ti, &ei_nvme_pel_tnev_mismatch,
@@ -6442,6 +7116,7 @@ static void dissect_nvme_get_logpage_changed_nslist_resp(proto_item *ti, tvbuff_
 {
     proto_tree *grp;
     unsigned poff = 0;
+    int64_t prev = NVME_ID_ORDER_START;
     /* Page is 1024 four-byte entries = 4096 bytes; a nonzero window offset
      * moves where the spec-mandated 4096-byte ceiling falls relative to
      * this window, and (if 4-byte aligned) where cmd_tvb position 0 lands
@@ -6461,14 +7136,15 @@ static void dissect_nvme_get_logpage_changed_nslist_resp(proto_item *ti, tvbuff_
         uint32_t nsid = tvb_get_uint32(cmd_tvb, poff, ENC_LITTLE_ENDIAN);
         proto_item *item;
 
-        /* NVMe Base 2.3 Figure 139: the first 0h ends the list. */
+        /* NVMe Base 2.4 Figure 140: the first 0h ends the list. */
         if (!nsid)
             break;
 
         item = proto_tree_add_uint(grp, hf_nvme_get_logpage_changed_nslist, cmd_tvb, poff, 4, nsid);
-        /* FFFFFFFFh first means the list overflowed (5.2.12.1.5). */
+        /* FFFFFFFFh first means the list overflowed (5.2.13.1.5). */
         if (nsid == 0xFFFFFFFF)
             proto_item_append_text(item, " (more than 1,024 namespaces changed)");
+        nvme_check_id_order(pinfo, grp, cmd_tvb, poff, 4, nsid, &prev);
         len -= 4;
         poff += 4;
     }
@@ -6478,7 +7154,7 @@ static const range_string lockdown_scope_rvals[] = {
     { 0x0, 0x0, "Admin Command Set opcodes" },
     { 0x1, 0x1, "Reserved" },
     { 0x2, 0x2, "Feature Identifiers" },
-    { 0x3, 0x3, "NVMe-MI Command Set opcodes" },
+    { 0x3, 0x3, "Management Interface Command Set opcodes" },
     { 0x4, 0x4, "PCIe Command Set opcodes" },
     { 0x5, 0xf, "Reserved" },
     { 0, 0, NULL }
@@ -6520,15 +7196,15 @@ static const value_string lsp_nlt_vals[] = {
 static const range_string cmd_eff_cse_tbl[] = {
     { 0, 0, "No command submission or execution restriction" },
     { 1, 1, "One concurrent command per namespace" },
-    { 2, 2, "One concurrent command per system" },
+    { 2, 2, "No other outstanding command affecting any namespace" },
     { 3, 7, "Reserved" },
     { 0, 0, NULL}
 };
 
-/* NVMe Base 2.3 Figure 214, bits 15:14. */
+/* NVMe Base 2.4 Figure 217, bits 15:14. */
 static const range_string cmd_eff_cser_tbl[] = {
     { 0, 0, "No relaxed recommendation; use CSE" },
-    { 1, 1, "One concurrent Admin command per system" },
+    { 1, 1, "No other outstanding Admin command affecting any namespace" },
     { 2, 3, "Reserved" },
     { 0, 0, NULL}
 };
@@ -6559,7 +7235,7 @@ static void dissect_nvme_get_logpage_cmd_sup_and_eff_resp(proto_item *ti, tvbuff
     if (off >= 4096)
         return; /* max allowed offset is < 4096 */
 
-    /* 4-byte records (NVMe Base 2.3 Figure 213). */
+    /* 4-byte records (NVMe Base 2.4 Figure 216). */
     if (!nvme_offset_record_aligned(off, 4)) {
         expert_add_info(pinfo, ti, &ei_nvme_logpage_window_misaligned);
         return;
@@ -6579,7 +7255,7 @@ static void dissect_nvme_get_logpage_cmd_sup_and_eff_resp(proto_item *ti, tvbuff
         return;
 
     fidx = (off > 1024) ? (off - 1024) / 4 : 0;
-    /* IOCS0..IOCS255 are bytes 2047:1024 (Figure 213). */
+    /* IOCS0..IOCS255 are bytes 2047:1024 (Figure 216). */
     if (fidx >= 256)
         return;
     if (nrec > (256 - fidx))
@@ -6613,12 +7289,12 @@ static const range_string stest_result_tbl[] = {
     { 8, 8, "Operation was aborted for unknown reason" },
     { 9, 9, "Operation was aborted due to a sanitize operation" },
     { 0xA, 0xE, "Reserved" },
-    { 0xF, 0xF, "Entry not used (does not contain a test result)" },
+    { 0xF, 0xF, "Entry is empty (does not contain a test result)" },
     { 0, 0, NULL}
 };
 
-/* DSTC of a *completed* result (Base 2.3 Figure 216), not the in-progress
- * operation status of Figure 215 that stest_type_active_tbl names. */
+/* DSTC of a *completed* result (Base 2.4 Figure 219), not the in-progress
+ * operation status of Figure 218 that stest_type_active_tbl names. */
 static const range_string stest_type_done_tbl[] = {
     { 0, 0, "Entry is empty" },
     { 1, 1, "Short device self-test operation" },
@@ -6634,7 +7310,7 @@ static void dissect_nvme_get_logpage_selftest_result(proto_tree *grp, tvbuff_t *
 {
     proto_item *ti;
 
-    /* Base 2.3 Figure 216: 28 bytes; Figure 215 numbers RDS1 first. */
+    /* Base 2.4 Figure 219: 28 bytes; Figure 218 numbers RDS1 first. */
     ti = proto_tree_add_bytes_format(grp, hf_nvme_get_logpage_selftest_res, cmd_tvb, off, 28, NULL,
                                 "Self-test Result Data Structure %u (RDS%u)", tst_idx + 1, tst_idx + 1);
     grp =  proto_item_add_subtree(ti, ett_data);
@@ -6660,7 +7336,7 @@ static void dissect_nvme_get_logpage_selftest_resp(proto_item *ti, tvbuff_t *cmd
     unsigned rel;
 
     if (off > 536)
-        return; /* max offset is <= 536 (Base 2.3 Figure 215) */
+        return; /* max offset is <= 536 (Base 2.4 Figure 218) */
 
     grp =  proto_item_add_subtree(ti, ett_data);
 
@@ -6688,7 +7364,7 @@ static void dissect_nvme_get_logpage_selftest_resp(proto_item *ti, tvbuff_t *cmd
         len -= skip;
         off = skip;
     }
-    /* Figure 215: exactly 20 results, so the page is 564 bytes. */
+    /* Figure 218: exactly 20 results, so the page is 564 bytes. */
     while (len >= 28 && tst_idx < 20) {
         dissect_nvme_get_logpage_selftest_result(grp, cmd_tvb, off, tst_idx);
         off += 28;
@@ -6697,7 +7373,7 @@ static void dissect_nvme_get_logpage_selftest_resp(proto_item *ti, tvbuff_t *cmd
     }
 }
 
-/* NVMe Base 2.3 "Telemetry Host-Initiated Log Page" / "Telemetry
+/* NVMe Base 2.4 "Telemetry Host-Initiated Log Page" / "Telemetry
  * Controller-Initiated Log Page" (Telemetry Scope) */
 static const range_string telemetry_scope_tbl[] = {
     { 0, 0, "Not reported" },
@@ -6719,14 +7395,41 @@ static const range_string telemetry_data_available_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* Telemetry offsets may exceed 4 GiB (NVMe Base 2.3 Figures 218/220). */
+/* Telemetry offsets may exceed 4 GiB (NVMe Base 2.4 Figures 221/223). */
 static void dissect_nvme_get_logpage_telemetry_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, uint64_t off, unsigned len)
 {
+    static const nvme_window_field header[] = {
+        NVME_WF(0, 1, hf_nvme_get_logpage_telemetry_li, ENC_LITTLE_ENDIAN),
+        NVME_WF(1, 4, hf_nvme_get_logpage_telemetry_rsvd0, ENC_LITTLE_ENDIAN),
+        NVME_WF(5, 3, hf_nvme_get_logpage_telemetry_ieee, ENC_LITTLE_ENDIAN),
+        NVME_WF(8, 2, hf_nvme_get_logpage_telemetry_da1lb, ENC_LITTLE_ENDIAN),
+        NVME_WF(10, 2, hf_nvme_get_logpage_telemetry_da2lb, ENC_LITTLE_ENDIAN),
+        NVME_WF(12, 2, hf_nvme_get_logpage_telemetry_da3lb, ENC_LITTLE_ENDIAN),
+        NVME_WF(14, 2, hf_nvme_get_logpage_telemetry_rsvd1, ENC_NA),
+        NVME_WF(16, 4, hf_nvme_get_logpage_telemetry_da4lb, ENC_LITTLE_ENDIAN),
+    };
+    static const nvme_window_field host[] = {
+        /* Telemetry Host-Initiated Log Page: bytes 379:20 reserved, 380 THS,
+         * 381 THDGN */
+        NVME_WF(20, 360, hf_nvme_get_logpage_telemetry_rsvd2, ENC_NA),
+        NVME_WF(380, 1, hf_nvme_get_logpage_telemetry_scope, ENC_LITTLE_ENDIAN),
+        NVME_WF(381, 1, hf_nvme_get_logpage_telemetry_hdgn, ENC_LITTLE_ENDIAN),
+    };
+    static const nvme_window_field ctrl[] = {
+        /* Telemetry Controller-Initiated Log Page: bytes 380:20 reserved,
+         * 381 TCS */
+        NVME_WF(20, 361, hf_nvme_get_logpage_telemetry_rsvd2, ENC_NA),
+        NVME_WF(381, 1, hf_nvme_get_logpage_telemetry_scope, ENC_LITTLE_ENDIAN),
+    };
+    static const nvme_window_field tail[] = {
+        NVME_WF(382, 1, hf_nvme_get_logpage_telemetry_da, ENC_LITTLE_ENDIAN),
+        NVME_WF(383, 1, hf_nvme_get_logpage_telemetry_dgn, ENC_LITTLE_ENDIAN),
+        NVME_WF(384, 128, hf_nvme_get_logpage_telemetry_ri, ENC_NA),
+    };
     proto_tree *grp;
     uint64_t next_block;
     uint32_t poff;
     unsigned hoff;
-    unsigned rel;
     bool host_init = (cmd_ctx->cmd_ctx.get_logpage.lid == 0x7);
     const char *pfx = host_init ? "Host-Initiated" : "Controller-Initiated";
 
@@ -6747,47 +7450,12 @@ static void dissect_nvme_get_logpage_telemetry_resp(proto_item *ti, tvbuff_t *cm
     if (poff >= len && off > 384)
         return;
 
-    if (nvme_field_in_window(hoff, len, 0, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_li, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 1, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_rsvd0, cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 5, 3, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_ieee, cmd_tvb, rel, 3, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 8, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_da1lb, cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 10, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_da2lb, cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 12, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_da3lb, cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 14, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_rsvd1, cmd_tvb, rel, 2, ENC_NA);
-    if (nvme_field_in_window(hoff, len, 16, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_da4lb, cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (host_init) {
-        /* Telemetry Host-Initiated Log Page: bytes 379:20 reserved, 380 THS,
-         * 381 THDGN */
-        if (nvme_field_in_window(hoff, len, 20, 360, &rel))
-            proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_rsvd2, cmd_tvb, rel, 360, ENC_NA);
-        if (nvme_field_in_window(hoff, len, 380, 1, &rel))
-            proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_scope, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-        if (nvme_field_in_window(hoff, len, 381, 1, &rel))
-            proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_hdgn, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    } else {
-        /* Telemetry Controller-Initiated Log Page: bytes 380:20 reserved,
-         * 381 TCS */
-        if (nvme_field_in_window(hoff, len, 20, 361, &rel))
-            proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_rsvd2, cmd_tvb, rel, 361, ENC_NA);
-        if (nvme_field_in_window(hoff, len, 381, 1, &rel))
-            proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_scope, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    }
-    if (nvme_field_in_window(hoff, len, 382, 1, &rel)) {
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_da,
-                            cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    }
-    if (nvme_field_in_window(hoff, len, 383, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_dgn, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(hoff, len, 384, 128, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_telemetry_ri, cmd_tvb, rel, 128, ENC_NA);
+    nvme_add_window_fields(cmd_tvb, grp, hoff, len, header, array_length(header));
+    if (host_init)
+        nvme_add_window_fields(cmd_tvb, grp, hoff, len, host, array_length(host));
+    else
+        nvme_add_window_fields(cmd_tvb, grp, hoff, len, ctrl, array_length(ctrl));
+    nvme_add_window_fields(cmd_tvb, grp, hoff, len, tail, array_length(tail));
 
     if (len < poff)
         return;
@@ -6803,11 +7471,31 @@ static void dissect_nvme_get_logpage_telemetry_resp(proto_item *ti, tvbuff_t *cm
 
 static void dissect_nvme_get_logpage_egroup_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
+    static const nvme_window_field fields[] = {
+        NVME_WG(1, 1, hf_nvme_get_logpage_egroup_egfeat),
+        NVME_WF(2, 1, hf_nvme_get_logpage_egroup_rsvd0, ENC_LITTLE_ENDIAN),
+        NVME_WF(3, 1, hf_nvme_get_logpage_egroup_as, ENC_LITTLE_ENDIAN),
+        NVME_WF(4, 1, hf_nvme_get_logpage_egroup_ast, ENC_LITTLE_ENDIAN),
+        NVME_WF(5, 1, hf_nvme_get_logpage_egroup_pu, ENC_LITTLE_ENDIAN),
+        NVME_WF(6, 2, hf_nvme_get_logpage_egroup_did, ENC_LITTLE_ENDIAN),
+        NVME_WF(8, 24, hf_nvme_get_logpage_egroup_rsvd1, ENC_NA),
+        NVME_WFP(32, 16, hf_nvme_get_logpage_egroup_ee, ENC_NA, post_add_egroup_data_units),
+        NVME_WFP(48, 16, hf_nvme_get_logpage_egroup_dur, ENC_NA, post_add_egroup_data_units),
+        NVME_WFP(64, 16, hf_nvme_get_logpage_egroup_duw, ENC_NA, post_add_egroup_data_units),
+        /* MUW is reported like DUR and DUW (Figure 225). */
+        NVME_WFP(80, 16, hf_nvme_get_logpage_egroup_muw, ENC_NA, post_add_egroup_data_units),
+        NVME_WFP(96, 16, hf_nvme_get_logpage_egroup_hrc, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(112, 16, hf_nvme_get_logpage_egroup_hwc, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(128, 16, hf_nvme_get_logpage_egroup_mdie, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(144, 16, hf_nvme_get_logpage_egroup_ele, ENC_NA, post_add_intval_from_16bytes),
+        NVME_WFP(160, 16, hf_nvme_get_logpage_egroup_tegcap, ENC_NA, post_add_egroup_capacity),
+        NVME_WFP(176, 16, hf_nvme_get_logpage_egroup_uegcap, ENC_NA, post_add_egroup_capacity),
+    };
     proto_tree *grp;
     unsigned rel;
 
-    /* Figure 222 has no Endurance Group ID: name it from the request's LSI
-     * (Base 2.3 Figure 221). The stored LID selected this decoder, so LSI is set. */
+    /* Figure 225 has no Endurance Group ID: name it from the request's LSI
+     * (Base 2.4 Figure 224). The stored LID selected this decoder, so LSI is set. */
     proto_item_append_text(ti, ", Endurance Group %u", cmd_ctx->cmd_ctx.get_logpage.lsi);
 
     if (off >= 512)
@@ -6820,61 +7508,7 @@ static void dissect_nvme_get_logpage_egroup_resp(proto_item *ti, tvbuff_t *cmd_t
         proto_tree_add_item(cw, hf_nvme_get_logpage_egroup_cw[5],
                             cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
     }
-    if (nvme_field_in_window(off, len, 1, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_egroup_egfeat));
-    if (nvme_field_in_window(off, len, 2, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_rsvd0,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 3, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_as,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 4, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_ast,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 5, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_pu,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 6, 2, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_did,  cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 8, 24, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_rsvd1,  cmd_tvb, rel, 24, ENC_NA);
-    if (nvme_field_in_window(off, len, 32, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_ee,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 48, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_dur,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_egroup_data_units(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 64, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_duw,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_egroup_data_units(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 80, 16, &rel)) {
-        /* MUW is reported like DUR and DUW (Figure 222). */
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_muw,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_egroup_data_units(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 96, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_hrc,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 112, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_hwc,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 128, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_mdie,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 144, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_ele,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_intval_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 160, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_tegcap,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_bytes_from_16bytes(ti, cmd_tvb, rel);
-    }
-    if (nvme_field_in_window(off, len, 176, 16, &rel)) {
-        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_egroup_uegcap,  cmd_tvb, rel, 16, ENC_NA);
-        post_add_bytes_from_16bytes(ti, cmd_tvb, rel);
-    }
+    nvme_add_window_fields(cmd_tvb, grp, off, len, fields, array_length(fields));
     if (off <= 508 && (512 - off) <= len) {
         unsigned poff = (off <= 192) ? (192 - off) : 0;
         /* poff isn't derived from (512-off), so the guard above doesn't by
@@ -6901,49 +7535,35 @@ static const range_string plat_status_tbl[] = {
 
 static void dissect_nvme_get_logpage_pred_lat_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
+    static const nvme_window_field fields[] = {
+        NVME_WG(0, 1, hf_nvme_get_logpage_pred_lat_status),
+        NVME_WF(1, 1, hf_nvme_get_logpage_pred_lat_rsvd0, ENC_LITTLE_ENDIAN),
+        NVME_WG(2, 2, hf_nvme_get_logpage_pred_lat_etype),
+        NVME_WF(4, 28, hf_nvme_get_logpage_pred_lat_rsvd1, ENC_NA),
+        NVME_WF(32, 8, hf_nvme_get_logpage_pred_lat_dtwin_rt, ENC_LITTLE_ENDIAN),
+        NVME_WF(40, 8, hf_nvme_get_logpage_pred_lat_dtwin_wt, ENC_LITTLE_ENDIAN),
+        NVME_WF(48, 8, hf_nvme_get_logpage_pred_lat_dtwin_tm, ENC_LITTLE_ENDIAN),
+        NVME_WF(56, 8, hf_nvme_get_logpage_pred_lat_ndwin_tmh, ENC_LITTLE_ENDIAN),
+        NVME_WF(64, 8, hf_nvme_get_logpage_pred_lat_ndwin_tml, ENC_LITTLE_ENDIAN),
+        NVME_WF(72, 56, hf_nvme_get_logpage_pred_lat_rsvd2, ENC_NA),
+        NVME_WF(128, 8, hf_nvme_get_logpage_pred_lat_dtwin_re, ENC_LITTLE_ENDIAN),
+        NVME_WF(136, 8, hf_nvme_get_logpage_pred_lat_dtwin_we, ENC_LITTLE_ENDIAN),
+        NVME_WF(144, 8, hf_nvme_get_logpage_pred_lat_dtwin_te, ENC_LITTLE_ENDIAN),
+    };
     proto_tree *grp;
     unsigned poff;
-    unsigned rel;
 
-    /* As for the Endurance Group log page above: Figure 224 does not echo the
-     * NVM Set Identifier, which is carried only in the Log Specific Identifier
-     * of the request (NVMe Base 2.3 section 5.2.12.1.11 and Figure 223).
-     * There is one such log page per NVM Set, so the label is what tells them
-     * apart. */
+    /* Figure 227 does not echo the NVM Set Identifier; only the request's Log
+     * Specific Identifier has it (NVMe Base 2.4 Figure 226). */
     proto_item_append_text(ti, ", NVM Set %u", cmd_ctx->cmd_ctx.get_logpage.lsi);
 
     if (off > 508)
         return; /* max allowed offset is < 508 */
 
     grp =  proto_item_add_subtree(ti, ett_data);
-    if (nvme_field_in_window(off, len, 0, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_pred_lat_status));
-    if (nvme_field_in_window(off, len, 1, 1, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_rsvd0,  cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 2, 2, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 2, ASPEC(hf_nvme_get_logpage_pred_lat_etype));
-    if (nvme_field_in_window(off, len, 4, 28, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_rsvd1,  cmd_tvb, rel, 28, ENC_NA);
-    if (nvme_field_in_window(off, len, 32, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_rt,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 40, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_wt,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 48, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_tm,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 56, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_ndwin_tmh,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 64, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_ndwin_tml,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 72, 56, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_rsvd2,  cmd_tvb, rel, 56, ENC_NA);
-    if (nvme_field_in_window(off, len, 128, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_re,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 136, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_we,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 144, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_pred_lat_dtwin_te,  cmd_tvb, rel, 8, ENC_LITTLE_ENDIAN);
+    nvme_add_window_fields(cmd_tvb, grp, off, len, fields, array_length(fields));
     poff = (off <= 152) ? (152 - off) : 0;
-    if (poff > len)
+    if (poff >= len)
         return;
     {
         /* Remaining room at tvb position poff is (512-off)-poff, not the
@@ -6957,7 +7577,7 @@ static void dissect_nvme_get_logpage_pred_lat_resp(proto_item *ti, tvbuff_t *cmd
     }
 }
 
-/* LID 0Bh and 0Fh (NVMe Base 2.3 Figures 225/257). */
+/* LID 0Bh and 0Fh (NVMe Base 2.4 Figures 228/261). */
 static void dissect_nvme_get_logpage_event_aggreg_resp(proto_item *ti, tvbuff_t *cmd_tvb, packet_info *pinfo,
                                                        unsigned off, unsigned len, int hf_ne, int hf_entry,
                                                        int hf_fill)
@@ -7015,7 +7635,7 @@ static const range_string ana_state_tbl[] = {
     { 0, 0, NULL}
 };
 
-/* The part of an ANA Group Descriptor (Base 2.3 Figure 228) in this
+/* The part of an ANA Group Descriptor (Base 2.4 Figure 231) in this
  * window, resumed via tr_off/tr_sub_entries; returns the bytes used. */
 static unsigned dissect_nvme_get_logpage_ana_resp_grp(proto_tree *grp, tvbuff_t *cmd_tvb,  struct nvme_cmd_ctx *cmd_ctx, unsigned len, uint32_t poff)
 {
@@ -7035,10 +7655,10 @@ static unsigned dissect_nvme_get_logpage_ana_resp_grp(proto_tree *grp, tvbuff_t 
 
     if (pos) {
         group_id = cmd_ctx->cmd_ctx.get_logpage.tr_rcrd_id;
-        proto_item_append_text(ti, " %u (continued)", group_id);
+        proto_item_append_text(ti, " (ANA Group ID %u, continued)", group_id);
     } else if (len >= 4) {
         proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_ana_grp_id,  cmd_tvb, poff, 4, ENC_LITTLE_ENDIAN, &group_id);
-        proto_item_append_text(ti, " %u", group_id);
+        proto_item_append_text(ti, " (ANA Group ID %u)", group_id);
         cmd_ctx->cmd_ctx.get_logpage.tr_rcrd_id = group_id;
     }
 
@@ -7055,8 +7675,13 @@ static unsigned dissect_nvme_get_logpage_ana_resp_grp(proto_tree *grp, tvbuff_t 
     bytes = (desc_len && desc_len - pos < len) ? (unsigned)(desc_len - pos) : len;
     proto_item_set_len(ti, bytes);
 
-    if (nvme_field_in_window(pos, bytes, 8, 8, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_ana_grp_chcnt,  cmd_tvb, poff + rel, 8, ENC_LITTLE_ENDIAN);
+    if (nvme_field_in_window(pos, bytes, 8, 8, &rel)) {
+        uint64_t chcnt;
+
+        ti = proto_tree_add_item_ret_uint64(grp, hf_nvme_get_logpage_ana_grp_chcnt,  cmd_tvb, poff + rel, 8, ENC_LITTLE_ENDIAN, &chcnt);
+        if (!chcnt)
+            proto_item_append_text(ti, " (not reported)");
+    }
     if (nvme_field_in_window(pos, bytes, 16, 1, &rel))
         add_group_mask_entry(cmd_tvb, grp, poff + rel, 1, ASPEC(hf_nvme_get_logpage_ana_grp_anas));
     if (nvme_field_in_window(pos, bytes, 17, 15, &rel))
@@ -7069,7 +7694,7 @@ static unsigned dissect_nvme_get_logpage_ana_resp_grp(proto_tree *grp, tvbuff_t 
         cmd_ctx->cmd_ctx.get_logpage.tr_off = 0;
         cmd_ctx->cmd_ctx.get_logpage.tr_sub_entries = 0;
         cmd_ctx->cmd_ctx.get_logpage.tr_rcrd_id = 0;
-        /* Without NAGD there is no count to spend (Figure 227). */
+        /* Without NAGD there is no count to spend (Figure 230). */
         if (cmd_ctx->cmd_ctx.get_logpage.records_valid)
             cmd_ctx->cmd_ctx.get_logpage.records--;
     } else if (desc_len || pos + bytes == 4) {
@@ -7111,15 +7736,16 @@ static void dissect_nvme_get_logpage_ana_resp(proto_item *ti, tvbuff_t *cmd_tvb,
     unsigned poff = 0;
     unsigned groups = 0;
     bool have_nagd = false;
+    bool inferred = false;
     uint64_t next_off;
 
     grp =  proto_item_add_subtree(ti, ett_data);
     if (off < 16) {
-        /* Part of the header (Figure 227) is here. */
+        /* Part of the header (Figure 230) is here. */
         groups = dissect_nvme_get_logpage_ana_resp_header(grp, cmd_tvb, len, off, &have_nagd);
         poff = 16 - off;
     } else if (off != 16 && off != cmd_ctx->cmd_ctx.get_logpage.tr_next_off) {
-        /* Variable descriptors (Figure 228): the walk places a later window
+        /* Variable descriptors (Figure 231): the walk places a later window
          * only if it starts where the last walked window ended.  One lost
          * from the capture, or not placed, leaves a gap it cannot cross. */
         nvme_add_window_note(ti, NVME_WINDOW_RAW);
@@ -7159,18 +7785,31 @@ static void dissect_nvme_get_logpage_ana_resp(proto_item *ti, tvbuff_t *cmd_tvb,
         /* 'records_valid' tells a NAGD of 0 from the zeroed default. */
         if (!groups && !cmd_ctx->cmd_ctx.get_logpage.records_valid && len >= 4) {
             groups = (len + 31) / 32 + (cmd_ctx->cmd_ctx.get_logpage.tr_off ? 1 : 0);
-            nvme_add_window_note(ti, "Descriptor count not captured; the window is walked to its end");
+            inferred = true;
+            nvme_add_window_note(ti, "Descriptor count not seen for this command; the window is walked"
+                                     " to its end or to an ANA Group ID of 0h");
         }
     }
     while (len && groups) {
-        unsigned done = dissect_nvme_get_logpage_ana_resp_grp(grp, cmd_tvb, cmd_ctx, len, poff);
+        unsigned done;
+
+        /* A valid ANA Group Identifier is non-zero (Base 2.4 section 8.1.1.2),
+         * so this is past the end of the log page, where the data is undefined
+         * (Figure 204).  The list has ended for a later window too. */
+        if (inferred && len >= 4 && !cmd_ctx->cmd_ctx.get_logpage.tr_off &&
+            !tvb_get_letohl(cmd_tvb, poff)) {
+            cmd_ctx->cmd_ctx.get_logpage.records = 0;
+            cmd_ctx->cmd_ctx.get_logpage.records_valid = true;
+            break;
+        }
+        done = dissect_nvme_get_logpage_ana_resp_grp(grp, cmd_tvb, cmd_ctx, len, poff);
         poff += done;
         len -= done;
         groups--;
     }
 }
 
-/* LSLPLEN and NLSLNE (NVM CS 1.2 Figure 109); NLSLNE 0h is legal. */
+/* LSLPLEN and NLSLNE (NVM CS 1.3 Figure 113); NLSLNE 0h is legal. */
 static void dissect_nvme_get_logpage_lba_status_resp_header(proto_tree *grp, tvbuff_t *cmd_tvb, unsigned len, uint32_t off,
                                                             uint32_t *lslplen, uint32_t *nlslne, bool *have_nlslne)
 {
@@ -7182,8 +7821,13 @@ static void dissect_nvme_get_logpage_lba_status_resp_header(proto_tree *grp, tvb
         proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_lba_status_nlslne,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN, nlslne);
         *have_nlslne = true;
     }
-    if (nvme_field_in_window(off, len, 8, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_lba_status_estulb,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
+    if (nvme_field_in_window(off, len, 8, 4, &rel)) {
+        uint32_t estulb;
+        proto_item *ti = proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_lba_status_estulb,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN, &estulb);
+
+        if (estulb == 0xffffffff)
+            proto_item_append_text(ti, " (no estimate available)");
+    }
     if (nvme_field_in_window(off, len, 12, 2, &rel))
         proto_tree_add_item(grp, hf_nvme_get_logpage_lba_status_rsvd,  cmd_tvb, rel, 2, ENC_LITTLE_ENDIAN);
     if (nvme_field_in_window(off, len, 14, 2, &rel))
@@ -7206,8 +7850,12 @@ static unsigned dissect_nvme_get_logpage_lba_status_lba_range(proto_tree *grp, t
 
     if (len >= 4)
         proto_tree_add_item(grp, hf_nvme_get_logpage_lba_status_nel_ne_neid,  cmd_tvb, poff, 4, ENC_LITTLE_ENDIAN);
-    if (len >= 8)
-        proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_lba_status_nel_ne_nlrd,  cmd_tvb, poff+4, 4, ENC_LITTLE_ENDIAN, &nlrd);
+    if (len >= 8) {
+        proto_item *nlrd_ti = proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_lba_status_nel_ne_nlrd,  cmd_tvb, poff+4, 4, ENC_LITTLE_ENDIAN, &nlrd);
+
+        if (nlrd == 0xffffffff)
+            proto_item_append_text(nlrd_ti, " (no range list; examine all LBAs in the namespace)");
+    }
     if (len >= 9)
         proto_tree_add_item(grp, hf_nvme_get_logpage_lba_status_nel_ne_ratype,  cmd_tvb, poff+8, 1, ENC_LITTLE_ENDIAN);
     if (len >= 16)
@@ -7216,8 +7864,8 @@ static unsigned dissect_nvme_get_logpage_lba_status_lba_range(proto_tree *grp, t
     if (len < 16)
         return len;
 
-    /* Element is 16 * (NLRD + 1) bytes, in 64 bits (NVM CS 1.2 Figures
-     * 110/111); it, not the list, bounds the descriptor walk. */
+    /* Element is 16 * (NLRD + 1) bytes, in 64 bits (NVM CS 1.3 Figures
+     * 114/115); it, not the list, bounds the descriptor walk. */
     if (!nlrd || nlrd == 0xffffffff)
         slen64 = 16;
     else
@@ -7245,7 +7893,7 @@ static unsigned dissect_nvme_get_logpage_lba_status_lba_range(proto_tree *grp, t
 }
 
 /* `off` is the saturated combined offset. */
-static void dissect_nvme_get_logpage_lba_status_resp(proto_item *ti, tvbuff_t *cmd_tvb, unsigned off, unsigned len)
+static void dissect_nvme_get_logpage_lba_status_resp(proto_item *ti, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
     proto_tree *grp = NULL;
     unsigned poff = 0;
@@ -7260,10 +7908,11 @@ static void dissect_nvme_get_logpage_lba_status_resp(proto_item *ti, tvbuff_t *c
                                                         &lslplen, &nlslne, &have_nlslne);
         poff = 16 - off;
     } else if (off != 16) {
-        /* Variable elements (NVM CS 1.2 Figures 110/111): only byte 16 is known. */
+        /* Variable elements (NVM CS 1.3 Figures 114/115): only byte 16 is known. */
         nvme_add_window_note(ti, NVME_WINDOW_RAW);
         return;
     }
+    have_nlslne = nvme_logpage_bound(cmd_ctx, have_nlslne, &nlslne);
 
     if (len < (poff + 8))
         return;
@@ -7284,6 +7933,13 @@ static void dissect_nvme_get_logpage_lba_status_resp(proto_item *ti, tvbuff_t *c
         return;
     if (len < 8)
         return;
+    if (!have_nlslne) {
+        nvme_add_window_note(ti, NVME_WINDOW_NO_COUNT);
+        /* An NSID of 0h is never valid (Base 2.4 section 3.2.1), so an
+         * element with a NEID of 0h is past the end of the list. */
+        if (!tvb_get_letohl(cmd_tvb, poff))
+            return;
+    }
 
     list_off = poff;
     ti = proto_tree_add_item(grp, hf_nvme_get_logpage_lba_status_nel,  cmd_tvb, poff, len, ENC_NA);
@@ -7293,10 +7949,10 @@ static void dissect_nvme_get_logpage_lba_status_resp(proto_item *ti, tvbuff_t *c
         unsigned done = dissect_nvme_get_logpage_lba_status_lba_range(grp, cmd_tvb, len, poff);
         poff += done;
         len -= done;
-        if (have_nlslne && !--nlslne)
+        if (have_nlslne ? !--nlslne : (len >= 8 && !tvb_get_letohl(cmd_tvb, poff)))
             break;
     }
-    /* NLSLNE can stop the walk before the window ends. */
+    /* The walk can stop before the window ends. */
     proto_item_set_len(ti, poff - list_off);
 }
 
@@ -7344,9 +8000,8 @@ static void dissect_nvme_get_logpage_reserv_notif_resp(proto_item *ti, tvbuff_t 
 }
 
 
-/* Sanitize State (SANS) in the Sanitize State Information field; the Failure
- * State (FAILS) field takes its values from the same set (NVMe Base 2.3
- * "Sanitize Status Log Page"). */
+/* Sanitize State (SANS) in the Sanitize State Information field (NVMe Base
+ * 2.4 "Sanitize Status Log Page"). */
 static const range_string san_sans_tbl[] = {
     { 0, 0, "Idle" },
     { 1, 1, "Restricted Processing" },
@@ -7359,7 +8014,21 @@ static const range_string san_sans_tbl[] = {
     { 0, 0, NULL}
 };
 
-/* NVMe Base 2.3 Figure 302, SSTAT bits 02:00. */
+/* Failure State (FAILS): the SANS values, but 0h is what the field is cleared
+ * to when there is no failure to report. */
+static const range_string san_fails_tbl[] = {
+    { 0, 0, "No failure state reported" },
+    { 1, 1, "Restricted Processing" },
+    { 2, 2, "Restricted Failure" },
+    { 3, 3, "Unrestricted Processing" },
+    { 4, 4, "Unrestricted Failure" },
+    { 5, 5, "Media Verification" },
+    { 6, 6, "Post-Verification Deallocation" },
+    { 7, 15, "Reserved" },
+    { 0, 0, NULL}
+};
+
+/* NVMe Base 2.4 Figure 312, SSTAT bits 02:00. */
 static const range_string san_sos_tbl[] = {
     { 0, 0, "Sanitize Never Started" },
     { 1, 1, "Sanitized" },
@@ -7372,6 +8041,17 @@ static const range_string san_sos_tbl[] = {
 
 static void dissect_nvme_get_logpage_sanitize_resp(proto_item *ti, tvbuff_t *cmd_tvb, unsigned off, unsigned len)
 {
+    static const nvme_window_field fields[] = {
+        NVME_WG(2, 2, hf_nvme_get_logpage_sanitize_sstat),
+        NVME_WF(4, 4, hf_nvme_get_logpage_sanitize_scdw10, ENC_LITTLE_ENDIAN),
+        NVME_WF(8, 4, hf_nvme_get_logpage_sanitize_eto, ENC_LITTLE_ENDIAN),
+        NVME_WF(12, 4, hf_nvme_get_logpage_sanitize_etbe, ENC_LITTLE_ENDIAN),
+        NVME_WF(16, 4, hf_nvme_get_logpage_sanitize_etce, ENC_LITTLE_ENDIAN),
+        NVME_WF(20, 4, hf_nvme_get_logpage_sanitize_etond, ENC_LITTLE_ENDIAN),
+        NVME_WF(24, 4, hf_nvme_get_logpage_sanitize_etbend, ENC_LITTLE_ENDIAN),
+        NVME_WF(28, 4, hf_nvme_get_logpage_sanitize_etcend, ENC_LITTLE_ENDIAN),
+        NVME_WF(32, 4, hf_nvme_get_logpage_sanitize_etpvds, ENC_LITTLE_ENDIAN),
+    };
     proto_item *sprog_item = NULL;
     proto_tree *grp;
     unsigned poff = 0;
@@ -7385,36 +8065,39 @@ static void dissect_nvme_get_logpage_sanitize_resp(proto_item *ti, tvbuff_t *cmd
     if (nvme_field_in_window(off, len, 0, 2, &rel)) {
         sprog_item = proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_sanitize_sprog, cmd_tvb, rel, 2,
                                                   ENC_LITTLE_ENDIAN, &sprog);
-        /* NVMe Base 2.3 Figure 302: SPROG FFFFh is a sentinel. */
+        /* NVMe Base 2.4 Figure 312: SPROG FFFFh is a sentinel. */
         if (sprog == 0xffff)
             proto_item_append_text(sprog_item, " (not applicable: not sanitizing, or in Media Verification)");
         else
             proto_item_append_text(sprog_item, " (%.2f%% complete)", (double)sprog * 100.0 / 65536.0);
     }
-    if (nvme_field_in_window(off, len, 2, 2, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 2, ASPEC(hf_nvme_get_logpage_sanitize_sstat));
-    if (nvme_field_in_window(off, len, 4, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_scdw10,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 8, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_eto,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 12, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etbe,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 16, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etce,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 20, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etond,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 24, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etbend,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 28, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etcend,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 32, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_etpvds,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
-    if (nvme_field_in_window(off, len, 36, 1, &rel))
-        add_group_mask_entry(cmd_tvb, grp, rel, 1, ASPEC(hf_nvme_get_logpage_sanitize_ssi));
+    nvme_add_window_fields(cmd_tvb, grp, off, len, fields, array_length(fields));
+    if (nvme_field_in_window(off, len, 36, 1, &rel)) {
+        proto_tree *ssi_tree;
+        unsigned sstat;
+        uint32_t sans;
+
+        ti = proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_ssi[0], cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
+        ssi_tree = proto_item_add_subtree(ti, ett_data);
+        ti = proto_tree_add_item_ret_uint(ssi_tree, hf_nvme_get_logpage_sanitize_ssi[1], cmd_tvb, rel, 1,
+                                          ENC_LITTLE_ENDIAN, &sans);
+        /* SOS 2h is a sanitize in progress, so the state is not Idle. */
+        if (!sans && nvme_field_in_window(off, len, 2, 2, &sstat) &&
+            (tvb_get_uint8(cmd_tvb, sstat) & 0x7) == 2)
+            proto_item_append_text(ti, " (not reported: a sanitize operation is in progress)");
+        proto_tree_add_item(ssi_tree, hf_nvme_get_logpage_sanitize_ssi[2], cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN);
+    }
     if (nvme_field_in_window(off, len, 37, 3, &rel))
         proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_rsvd0,  cmd_tvb, rel, 3, ENC_NA);
-    if (nvme_field_in_window(off, len, 40, 4, &rel))
-        proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_mnsoip,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
+    if (nvme_field_in_window(off, len, 40, 4, &rel)) {
+        uint32_t mnsoip;
+
+        ti = proto_tree_add_item_ret_uint(grp, hf_nvme_get_logpage_sanitize_mnsoip,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN, &mnsoip);
+        if (!mnsoip)
+            proto_item_append_text(ti, " (not reported)");
+        else if (mnsoip == 0xffffffff)
+            proto_item_append_text(ti, " (the sanitization target is a namespace)");
+    }
     if (nvme_field_in_window(off, len, 44, 4, &rel))
         proto_tree_add_item(grp, hf_nvme_get_logpage_sanitize_stnsid,  cmd_tvb, rel, 4, ENC_LITTLE_ENDIAN);
     if (off < 48) {
@@ -7459,7 +8142,7 @@ static void dissect_nvme_get_logpage_sup_and_eff_resp(proto_item *ti, tvbuff_t *
     }
 }
 
-/* Command and Feature Lockdown (LID 14h), NVMe Base 2.3 Figure 271. */
+/* Command and Feature Lockdown (LID 14h), NVMe Base 2.4 Figure 276. */
 static void dissect_nvme_get_logpage_cmd_feat_lockdown_resp(proto_item *ti, tvbuff_t *cmd_tvb, unsigned off, unsigned len)
 {
     proto_tree *grp;
@@ -7482,7 +8165,7 @@ static void dissect_nvme_get_logpage_cmd_feat_lockdown_resp(proto_item *ti, tvbu
     proto_tree_add_item_ret_uint8(grp, hf_nvme_get_logpage_cmd_feat_lockdown_lngth, cmd_tvb, rel, 1, ENC_LITTLE_ENDIAN, &lngth);
 
     /* CFIL entries are Admin opcodes under Scope 0h and FIDs under 2h, per
-     * CFILA's echoed Scope (Base 2.3 Figure 271); Scopes 3h/4h stay raw. */
+     * CFILA's echoed Scope (Base 2.4 Figure 276); Scopes 3h/4h stay raw. */
     if (nvme_window_intersect(off, len, 4, lngth, &rel, &n)) {
         for (i = 0; i < n; i++) {
             cfil_ti = proto_tree_add_item_ret_uint8(grp, hf_nvme_get_logpage_cmd_feat_lockdown_cfil,
@@ -7493,7 +8176,7 @@ static void dissect_nvme_get_logpage_cmd_feat_lockdown_resp(proto_item *ti, tvbu
                 proto_item_append_text(cfil_ti, " (%s)", get_feature_id_name(code));
         }
     }
-    /* 511:n+4 Reserved, within the page only (Figure 201). */
+    /* 511:n+4 Reserved, within the page only (Figure 204). */
     if (nvme_window_intersect(off, len, 4 + lngth, 512 - (4 + lngth), &rel, &n))
         proto_tree_add_item(grp, hf_nvme_get_logpage_cmd_feat_lockdown_rsvd1, cmd_tvb, rel, n, ENC_NA);
 }
@@ -7560,11 +8243,8 @@ static void dissect_nvme_get_logpage_lockdown_enh_resp(proto_item *ti, tvbuff_t 
     }
 }
 
-/* Supported Log Pages (LID 00h): an array of 256 four-byte LID Supported and
- * Effects data structures, one per Log Page
- * Identifier 00h..FFh.  cmd_tvb begins at the returned data window; entry 0
- * here is the LID at logical offset `off` (LPO + the MI transfer/DOFF), so the
- * first decoded entry describes LID (off / 4). */
+/* Supported Log Pages (LID 00h): a four-byte LID Supported and Effects data
+ * structure for each Log Page Identifier.  lid0 is the first one in cmd_tvb. */
 static void dissect_nvme_get_logpage_supported_grp(proto_tree *grp, tvbuff_t *cmd_tvb, unsigned nrec, unsigned lid0)
 {
     unsigned i;
@@ -7573,10 +8253,11 @@ static void dissect_nvme_get_logpage_supported_grp(proto_tree *grp, tvbuff_t *cm
 
     for (i = 0; i < nrec; i++) {
         ti = proto_tree_add_bytes_format(grp, hf_nvme_get_logpage_supported_lids, cmd_tvb, i * 4, 4, NULL,
-                                         "Log Page Identifier 0x%02x Supported (LIDS%u)", lid0 + i, lid0 + i);
+                                         "Log Page Identifier Supported %u (LIDS%u), LID %02Xh",
+                                         lid0 + i, lid0 + i, lid0 + i);
         sub =  proto_item_add_subtree(ti, ett_data);
         add_group_mask_entry(cmd_tvb, sub, i * 4, 4, ASPEC(hf_nvme_get_logpage_supported_lidseds));
-        /* Base 2.3 Figures 219, 232, 308 and 313. */
+        /* Base 2.4 Figures 222, 235, 318 and 323. */
         switch (lid0 + i) {
         case NVME_LID_TELEMETRY_HOST:
             proto_tree_add_item(sub, hf_nvme_lidsp_mcdas, cmd_tvb, i * 4 + 2, 2, ENC_LITTLE_ENDIAN);
@@ -7632,7 +8313,7 @@ static const value_string eom_lsp_mqual_tbl[] = {
 };
 
 /* One EOM Lane Descriptor (NVMe over PCIe Transport 1.4 Figure 76). */
-static void dissect_nvme_get_logpage_eom_desc(proto_tree *grp, tvbuff_t *cmd_tvb, packet_info *pinfo, unsigned desc_off, unsigned ds, unsigned len, unsigned idx)
+static void dissect_nvme_get_logpage_eom_desc(proto_tree *grp, tvbuff_t *cmd_tvb, packet_info *pinfo, unsigned desc_off, unsigned ds, unsigned len, unsigned idx, uint8_t odp)
 {
     proto_item *desc_ti;
     proto_tree *desc_tree;
@@ -7657,14 +8338,15 @@ static void dissect_nvme_get_logpage_eom_desc(proto_tree *grp, tvbuff_t *cmd_tvb
     proto_tree_add_item_ret_uint(desc_tree, hf_nvme_get_logpage_eom_desc_edlen, cmd_tvb, desc_off + 16, 4, ENC_LITTLE_ENDIAN, &edlen);
     proto_tree_add_item(desc_tree, hf_nvme_get_logpage_eom_desc_rsvd1, cmd_tvb, desc_off + 20, 12, ENC_NA);
 
-    /* Figure 76 places Eye Data at (NROWS*NCOLS+32), i.e. directly after the
-     * Printable Eye.  So if PE is declared but does not fit in the descriptor,
-     * ED's own start offset is past the end of the descriptor too and the
-     * descriptor is internally inconsistent -- rendering ED at the PE offset
-     * instead would present eye-diagram bytes under the Eye Data label. */
+    /* Figure 76 puts Eye Data right after the Printable Eye, so if PE does not
+     * fit in the descriptor, ED does not either. */
     desc_end = (uint64_t)desc_off + ds;
     eye_off = (uint64_t)desc_off + 32;
-    if (nrows && ncols) {
+    /* Figure 76: without the field's ODP bit (Figure 75) the field is not
+     * present, and its size "shall be cleared to 0h". */
+    if ((!(odp & 0x01) && (nrows || ncols)) || (!(odp & 0x02) && edlen))
+        expert_add_info(pinfo, desc_ti, &ei_nvme_eom_desc_field_absent);
+    if ((odp & 0x01) && nrows && ncols) {
         eye_end = eye_off + (uint64_t)nrows * ncols;
         pe_ok = (eye_end <= desc_end && eye_end <= len);
         if (pe_ok) {
@@ -7675,7 +8357,7 @@ static void dissect_nvme_get_logpage_eom_desc(proto_tree *grp, tvbuff_t *cmd_tvb
             body_ok = false;
         }
     }
-    if (edlen && pe_ok) {
+    if ((odp & 0x02) && edlen && pe_ok) {
         eye_end = eye_off + edlen;
         if (eye_end <= desc_end && eye_end <= len) {
             proto_tree_add_item(desc_tree, hf_nvme_get_logpage_eom_desc_ed, cmd_tvb,
@@ -7789,15 +8471,12 @@ static void dissect_nvme_get_logpage_eom_resp(proto_item *ti, tvbuff_t *cmd_tvb,
     for (i = 0; i < nd; i++) {
         uint64_t desc_off64 = (uint64_t)hsize + (uint64_t)i * ds;
 
-        /* ND and DS are both wire-declared and unvalidated, and a read may
-         * return only a prefix of the log (Base 2.3 Figures 202/203), so ND
-         * can exceed what the response holds without being malformed.  `len`
-         * is already bounded by the buffer by the callers (see
-         * dissect_nvme_get_logpage_resp()), so this is the structural bound:
-         * stop at the last descriptor that fits in the declared response. */
+        /* A read may return only a prefix of the log (Base 2.4 Figures
+         * 205/206), so an ND beyond the response is not malformed. */
         if (desc_off64 + ds > len)
             break;
-        dissect_nvme_get_logpage_eom_desc(grp, cmd_tvb, pinfo, (unsigned)desc_off64, ds, len, i);
+        dissect_nvme_get_logpage_eom_desc(grp, cmd_tvb, pinfo, (unsigned)desc_off64, ds, len, i,
+                                          tvb_get_uint8(cmd_tvb, 10));
     }
 }
 
@@ -7814,8 +8493,8 @@ nvme_logpage_walk_reset(struct nvme_cmd_ctx *cmd_ctx)
 }
 
 /* pinfo->pool keys, above the layer numbers that key the file-scope proto
- * data: how many Security Send data windows, and how many Get Log Page windows,
- * this frame has had. */
+ * data: how many Security data windows that may yet fail, and how many Get Log
+ * Page windows, this frame has had. */
 #define NVME_SEC_SEND_ORDINAL_KEY 0x10000
 #define NVME_WALK_ORDINAL_KEY 0x10001
 
@@ -7865,7 +8544,7 @@ nvme_logpage_walk_sync(packet_info *pinfo, struct nvme_cmd_ctx *cmd_ctx)
     }
 }
 
-/* Reachability Association Characteristics (RAC), Base 2.3 Figure 283. */
+/* Reachability Association Characteristics (RAC), Base 2.4 Figure 290. */
 static const range_string reach_rac_rvals[] = {
     { 0x00, 0x00, "Reserved" },
     { 0x01, 0x01, "Reachable with no performance characteristics specified" },
@@ -7875,30 +8554,41 @@ static const range_string reach_rac_rvals[] = {
     { 0, 0, NULL }
 };
 
-/* Reachability Groups (LID 1Ah) and Associations (LID 1Bh), Base 2.3
- * Figures 279-283.  With header, the window is at log page offset off;
+/* Reachability Groups (LID 1Ah) and Associations (LID 1Bh), Base 2.4
+ * Figures 286-290.  With header, the window is at log page offset off;
  * otherwise it starts at descriptor idx (an OT=1 index).  The descriptors
  * vary in length, so false means the window starts past the first one. */
 static bool
-dissect_nvme_reach_log(tvbuff_t *tvb, proto_tree *tree, uint8_t lid, unsigned off,
-                       unsigned len, bool header, unsigned idx)
+dissect_nvme_reach_log(tvbuff_t *tvb, proto_tree *tree, struct nvme_cmd_ctx *cmd_ctx,
+                       unsigned off, unsigned len, bool header, unsigned idx)
 {
-    bool assoc = lid == NVME_LID_REACHABILITY_ASSOC;
+    bool assoc = cmd_ctx->cmd_ctx.get_logpage.lid == NVME_LID_REACHABILITY_ASSOC;
+    bool have_count = false;
     unsigned pos = 0;
     unsigned count = UINT_MAX;
+    unsigned end = len;
     unsigned rel;
 
     if (header) {
         nvme_add_window_field(tvb, tree, hf_nvme_reach_chngc, off, len, 0, 8, ENC_LITTLE_ENDIAN);
         nvme_add_window_field(tvb, tree, hf_nvme_reach_count, off, len, 8, 2, ENC_LITTLE_ENDIAN);
         nvme_add_window_field(tvb, tree, hf_nvme_reach_rsvd, off, len, 10, 6, ENC_NA);
-        if (nvme_field_in_window(off, len, 8, 2, &rel))
+        if (nvme_field_in_window(off, len, 8, 2, &rel)) {
             count = tvb_get_letohs(tvb, rel);
+            have_count = true;
+        }
+        have_count = nvme_logpage_bound(cmd_ctx, have_count, &count);
         if (off > 16)
             return false;
         pos = 16 - off;
     }
-    for (unsigned i = 0; pos < len && i < count; i++) {
+    if (!have_count && pos < len) {
+        /* No descriptor is all zero: each names a Reachability Group or
+         * Association, and a RAC of 00h is Reserved (Figure 290). */
+        end = nvme_tvb_nonzero_end(tvb, pos, len);
+        nvme_add_window_note(proto_tree_get_parent(tree), NVME_WINDOW_NO_COUNT);
+    }
+    for (unsigned i = 0; pos < end && i < count; i++) {
         unsigned avail = len - pos;
         tvbuff_t *desc = tvb_new_subset_length(tvb, pos, avail);
         proto_item *di;
@@ -7927,7 +8617,7 @@ dissect_nvme_reach_log(tvbuff_t *tvb, proto_tree *tree, uint8_t lid, unsigned of
     return true;
 }
 
-/* Indexed log pages (MI 2.1 Figure 140): DOFST is relative to the selected
+/* Indexed log pages (MI 2.2 Figure 143): DOFST is relative to the selected
  * index; no state from other transactions. */
 static bool
 dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
@@ -7954,7 +8644,8 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
     }
     if (lid == NVME_LID_DISCOVERY) {
         if (!entry_index) {
-            dissect_nvme_get_logpage_ify_resp(ti, tvb, ctx, off, len);
+            /* The page from its start: a later window keeps NUMREC. */
+            dissect_nvme_get_logpage_ify_resp(ti, tvb, outer, off, len);
             return true;
         }
         if (off >= 1024)
@@ -7963,7 +8654,7 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
         unsigned avail = MIN(len, 1024 - off);
         dissect_nvme_get_logpage_ify_rcrd_resp(tvb, ctx, tree, entry_index - 1,
                                              off, 0, avail, 1024);
-        /* The entry's TRTYPE selects its TSAS layout (Base 2.3 Figure 310)
+        /* The entry's TRTYPE selects its TSAS layout (Base 2.4 Figure 320)
          * in a later window of the same command. */
         if (!off)
             outer->cmd_ctx.get_logpage.tr_type = ctx->cmd_ctx.get_logpage.tr_type;
@@ -7974,7 +8665,7 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
     if (lid == NVME_LID_REACHABILITY_GROUPS || lid == NVME_LID_REACHABILITY_ASSOC) {
         if (entry_index && off)
             return false;
-        return dissect_nvme_reach_log(tvb, tree, lid, off, len, !entry_index,
+        return dissect_nvme_reach_log(tvb, tree, outer, off, len, !entry_index,
                                       entry_index ? (unsigned)MIN(entry_index - 1, UINT_MAX) : 0);
     }
     if (lid == NVME_LID_HOST_DISCOVERY) {
@@ -7986,7 +8677,10 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
             nvme_add_window_field(tvb, tree, hf_nvme_hostdisc_recfmt, off, len, 16, 2, ENC_LITTLE_ENDIAN);
             nvme_add_window_field(tvb, tree, hf_nvme_hostdisc_flags, off, len, 18, 1, ENC_LITTLE_ENDIAN);
             nvme_add_window_field(tvb, tree, hf_nvme_hostdisc_length, off, len, 20, 4, ENC_LITTLE_ENDIAN);
-            if (!nvme_field_in_window(off, len, 16, 2, &rel) || tvb_get_letohs(tvb, rel))
+            /* A window that ends before RECFMT has no more to decode. */
+            if (!nvme_field_in_window(off, len, 16, 2, &rel))
+                return off <= 16 && len <= 16 - off;
+            if (tvb_get_letohs(tvb, rel))
                 return false;
             if (nvme_field_in_window(off, len, 8, 8, &rel))
                 records = tvb_get_letoh64(tvb, rel);
@@ -8003,7 +8697,12 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
         }
         if (off >= 1032)
             return false;
+        /* An indexed read has no NUMREC.  No entry is all zero, as its
+         * NUMEXAT is not (Figure 325), but the rest of one (off) can be. */
+        unsigned end = entry_index ? nvme_tvb_nonzero_end(tvb, 0, len) : len;
         while (pos < len && records) {
+            if (!off && pos >= end)
+                break;
             unsigned avail = len - pos;
             tvbuff_t *entry = tvb_new_subset_length(tvb, pos, avail);
             uint32_t tel = 0;
@@ -8025,18 +8724,20 @@ dissect_nvme_index_log(tvbuff_t *tvb, proto_item *ti,
             off = 0;
             records--;
         }
+        if (entry_index)
+            nvme_add_window_note(ti, NVME_WINDOW_NO_COUNT);
         return true;
     }
     return false;
 }
 
-/* Boot Partition Size (BPSZ), Base 2.3 Figure 273: units of 128 KiB. */
+/* Boot Partition Size (BPSZ), Base 2.4 Figure 280: units of 128 KiB. */
 static void add_nvme_bpsz(char *result, uint32_t val)
 {
     snprintf(result, ITEM_LABEL_LENGTH, "%u (%u KiB)", val, val * 128);
 }
 
-/* Nominal Rotational Speed (NRS), Base 2.3 Figure 274. */
+/* Nominal Rotational Speed (NRS), Base 2.4 Figure 281. */
 static void add_nvme_rmi_nrs(char *result, uint32_t val)
 {
     if (val == 0)
@@ -8049,26 +8750,28 @@ static void add_nvme_rmi_nrs(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u RPM", val);
 }
 
-/* Management Address Type (MAT), Base 2.3 Figure 277. */
-static const value_string lp_mal_mat_tbl[] = {
-    { 0x00, "Reserved (Management Address field reserved)" },
-    { 0x01, "Management agent in the NVM subsystem" },
-    { 0x02, "Fabric interface manager" },
-    { 0xff, "End of list (this and later descriptors reserved)" },
-    { 0, NULL }
+/* Management Address Type (MAT), Base 2.4 Figure 284. */
+static const range_string lp_mal_mat_tbl[] = {
+    { 0x00, 0x00, "Reserved (Management Address field reserved)" },
+    { 0x01, 0x01, "Management agent in the NVM subsystem" },
+    { 0x02, 0x02, "Fabric interface manager" },
+    { 0x03, 0xfe, "Reserved" },
+    { 0xff, 0xff, "End of list (this and later descriptors reserved)" },
+    { 0, 0, NULL }
 };
 
-/* Minimum Required Reset Type (MRSTT), Base 2.3 Figure 285. */
-static const value_string lp_dp_mrstt_tbl[] = {
-    { 0x00, "No Reset" },
-    { 0x01, "Controller Level Reset" },
-    { 0x02, "Limited Controller Level Reset" },
-    { 0x03, "NVM Subsystem Reset" },
-    { 0x04, "Power Cycle" },
-    { 0, NULL }
+/* Minimum Required Reset Type (MRSTT), Base 2.4 Figure 292. */
+static const range_string lp_dp_mrstt_tbl[] = {
+    { 0x00, 0x00, "No Reset" },
+    { 0x01, 0x01, "Controller Level Reset" },
+    { 0x02, 0x02, "Limited Controller Level Reset" },
+    { 0x03, 0x03, "NVM Subsystem Reset" },
+    { 0x04, 0x04, "Power Cycle" },
+    { 0x05, 0xff, "Reserved" },
+    { 0, 0, NULL }
 };
 
-/* Interval Power Percent Error (IPWRPE), Base 2.3 Figure 297. */
+/* Interval Power Percent Error (IPWRPE), Base 2.4 Figure 305. */
 static const range_string lp_pm_ipwrpe_rvals[] = {
     { 0, 100, "Maximum percent error" },
     { 101, 254, "Reserved" },
@@ -8076,24 +8779,36 @@ static const range_string lp_pm_ipwrpe_rvals[] = {
     { 0, 0, NULL }
 };
 
-/* Boot Partition (LID 15h), Base 2.3 Figure 273.  The data is an image. */
-static void dissect_nvme_get_logpage_boot_part_resp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned len)
+/* Boot Partition (LID 15h), Base 2.4 Figure 280.  The data is an image. */
+static void dissect_nvme_get_logpage_boot_part_resp(proto_item *ti, tvbuff_t *tvb, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
     static const nvme_window_field f[] = {
         NVME_WF(0, 1, hf_nvme_lp_bp_lid, ENC_LITTLE_ENDIAN),
         NVME_WF(1, 3, hf_nvme_lp_bp_rsvd0, ENC_NA),
-        NVME_WG(4, 4, hf_nvme_lp_bp_bpinfo),
-        NVME_WF(8, 8, hf_nvme_lp_bp_rsvd1, ENC_NA),
     };
     proto_tree *grp = proto_item_add_subtree(ti, ett_data);
     unsigned rel, n;
+    unsigned bpsz = 0;
+    bool have_bpsz = nvme_field_in_window(off, len, 4, 4, &rel);
 
     nvme_add_window_fields(tvb, grp, off, len, f, array_length(f));
-    if (nvme_window_intersect(off, len, 16, UINT_MAX - 16, &rel, &n))
+    if (have_bpsz) {
+        proto_tree *info = proto_item_add_subtree(proto_tree_add_item(grp,
+            hf_nvme_lp_bp_bpinfo[0], tvb, rel, 4, ENC_LITTLE_ENDIAN), ett_data);
+
+        proto_tree_add_item_ret_uint(info, hf_nvme_lp_bp_bpinfo[1], tvb, rel, 4,
+                                     ENC_LITTLE_ENDIAN, &bpsz);
+        proto_tree_add_item(info, hf_nvme_lp_bp_bpinfo[2], tvb, rel, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(info, hf_nvme_lp_bp_bpinfo[3], tvb, rel, 4, ENC_LITTLE_ENDIAN);
+    }
+    nvme_add_window_field(tvb, grp, hf_nvme_lp_bp_rsvd1, off, len, 8, 8, ENC_NA);
+    /* Bytes past the log page are undefined (Figure 204). */
+    have_bpsz = nvme_logpage_bound(cmd_ctx, have_bpsz, &bpsz);
+    if (nvme_window_intersect(off, len, 16, have_bpsz ? bpsz * 131072 : UINT_MAX - 16, &rel, &n) && n)
         proto_tree_add_item(grp, hf_nvme_lp_bp_bpd, tvb, rel, n, ENC_NA);
 }
 
-/* Rotational Media Information (LID 16h), Base 2.3 Figure 274. */
+/* Rotational Media Information (LID 16h), Base 2.4 Figure 281. */
 static void dissect_nvme_get_logpage_rotational_resp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned len)
 {
     static const nvme_window_field f[] = {
@@ -8110,7 +8825,7 @@ static void dissect_nvme_get_logpage_rotational_resp(proto_item *ti, tvbuff_t *t
     nvme_add_window_fields(tvb, proto_item_add_subtree(ti, ett_data), off, len, f, array_length(f));
 }
 
-/* Management Address List (LID 18h), Base 2.3 Figures 276-277. */
+/* Management Address List (LID 18h), Base 2.4 Figures 283-284. */
 static void dissect_nvme_get_logpage_mgmt_addr_resp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned len)
 {
     static const nvme_window_field f[] = {
@@ -8133,9 +8848,9 @@ static void dissect_nvme_get_logpage_mgmt_addr_resp(proto_item *ti, tvbuff_t *tv
     nvme_add_window_list(tvb, proto_item_add_subtree(ti, ett_data), off, len, &l, count, true, false);
 }
 
-/* Device Personalities (LID 1Dh), Base 2.3 Figures 284-285. */
+/* Device Personalities (LID 1Dh), Base 2.4 Figures 291-292. */
 static void dissect_nvme_get_logpage_dev_pers_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pinfo,
-                                                   unsigned off, unsigned len)
+                                                   struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
     static const nvme_window_field hdr[] = {
         NVME_WF(0, 2, hf_nvme_lp_dp_nump, ENC_LITTLE_ENDIAN),
@@ -8153,10 +8868,12 @@ static void dissect_nvme_get_logpage_dev_pers_resp(proto_item *ti, tvbuff_t *tvb
     /* Without the header, the layout the spec mandates: DPLPHL 6h, PPS 5h. */
     nvme_window_list l = { 6, 5, (UINT_MAX - 6) / 5, 0, "Personality", pp, array_length(pp) };
     unsigned count = NVME_LIST_COUNT_UNKNOWN;
+    bool have_count = !off && len >= 4;
+    unsigned end = len;
     proto_tree *grp = proto_item_add_subtree(ti, ett_data);
 
     nvme_add_window_fields(tvb, grp, off, len, hdr, array_length(hdr));
-    if (!off && len >= 4) {
+    if (have_count) {
         count = tvb_get_letohs(tvb, 0) + 1u;
         l.first = tvb_get_uint8(tvb, 3);
         l.max = (UINT_MAX - l.first) / 5;
@@ -8165,6 +8882,12 @@ static void dissect_nvme_get_logpage_dev_pers_resp(proto_item *ti, tvbuff_t *tvb
                                    "DPLPHL %u is shorter than the 6-byte header (NVMe Base 'Device Personalities Log Page')", l.first);
             return;
         }
+    }
+    if (!nvme_logpage_bound(cmd_ctx, have_count, &count)) {
+        /* The data past the end of the log page is undefined (Figure 204), and
+         * zero fill is no personality, as its PPS is not 0h. */
+        end = nvme_tvb_nonzero_end(tvb, 0, len);
+        nvme_add_window_note(ti, NVME_WINDOW_NO_COUNT);
     }
     /* Each Personality Properties structure is 5 bytes (PPS shall be 5h). */
     /* Start at the first entry the window can hold, not at entry 0. */
@@ -8175,6 +8898,8 @@ static void dissect_nvme_get_logpage_dev_pers_resp(proto_item *ti, tvbuff_t *tvb
             break;
         if (!nvme_field_in_window(off, len, (unsigned)at, 1, &rel))
             continue;
+        if (rel >= end)
+            break;
         if (tvb_get_uint8(tvb, rel) != 5) {
             expert_add_info_format(pinfo, ti, &ei_nvme_lp_layout,
                                    "Personality %u has PPS %u; NVMe Base 'Personality Properties Data Structure' defines 5", i,
@@ -8200,7 +8925,7 @@ static void dissect_nvme_get_logpage_mdcs_resp(proto_item *ti, tvbuff_t *tvb, un
     nvme_add_window_fields(tvb, proto_item_add_subtree(ti, ett_data), off, len, f, array_length(f));
 }
 
-/* Power Measurement (LID 25h), Base 2.3 Figures 297-298. */
+/* Power Measurement (LID 25h), Base 2.4 Figures 305-306. */
 static void dissect_nvme_get_logpage_power_meas_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pinfo,
                                                      unsigned off, unsigned len)
 {
@@ -8437,7 +9162,7 @@ nvme_rl_add_desc(nvme_rl_walk *w, const nvme_rl_ref *r)
         proto_tree_add_item(r->tree, hf_nvme_gen_data, tvb, at, w->len - at, ENC_NA);
         return;
     }
-    count = r->kind == NVME_RL_PORT ? tvb_get_letohs(tvb, at + 2) + 1u : tvb_get_letohs(tvb, at + 2);
+    count = tvb_get_letohs(tvb, at + 2) + (r->kind == NVME_RL_PORT ? 1u : 0u);
     di = proto_tree_add_item(r->tree, hf_item, tvb, at, MIN(list + count * 4, w->len) - at, ENC_NA);
     proto_item_append_text(di, " at byte %u", at);
     t = proto_item_add_subtree(di, ett_data);
@@ -8515,7 +9240,7 @@ static void dissect_nvme_get_logpage_rate_limiting_resp(proto_item *ti, tvbuff_t
     };
     proto_tree *grp = proto_item_add_subtree(ti, ett_data);
     nvme_rl_walk w;
-    unsigned np, nst, i, rel, n;
+    unsigned np, nst, i, rel, n, tgt;
 
     nvme_add_window_fields(tvb, grp, off, len, hdr, array_length(hdr));
     /* The offsets are from the start of the log page. */
@@ -8561,15 +9286,30 @@ static void dissect_nvme_get_logpage_rate_limiting_resp(proto_item *ti, tvbuff_t
                                "Log Page Length (NVM Command Set 'Rate Limiting Log Page')", nst, w.end);
         return;
     }
-    for (i = 0; i < nst && w.end + i < len; i++)
-        proto_tree_add_item(grp, hf_nvme_lp_rl_tgt, tvb, w.end + i, 1, ENC_LITTLE_ENDIAN);
-    rel = w.end + nst;
+    /* Figure 117 gives the list no position, but PAD only fills its last
+     * dword, so it can be found from the Log Page Length.  The two differ when
+     * bytes that no offset refers to end the Rate Limiting Data, or when PAD is
+     * longer; all zeros from there on mean the latter. */
+    tgt = w.end;
+    if (w.lpl <= len && tvb_bytes_exist(tvb, 0, (int)w.lpl)) {
+        unsigned from_lpl = (unsigned)w.lpl - WS_ROUNDUP_4(nst);
+        unsigned from = MIN(from_lpl, w.end + nst);
+
+        if (from_lpl > w.end && !nvme_tvb_is_zero(tvb, from, (unsigned)w.lpl - from)) {
+            tgt = from_lpl;
+            proto_tree_add_bytes_format_value(grp, hf_nvme_gen_data, tvb, w.end, tgt - w.end, NULL,
+                                              "Rate Limiting Data that no offset refers to");
+        }
+    }
+    for (i = 0; i < nst && tgt + i < len; i++)
+        proto_tree_add_item(grp, hf_nvme_lp_rl_tgt, tvb, tgt + i, 1, ENC_LITTLE_ENDIAN);
+    rel = tgt + nst;
     n = (unsigned)MIN(w.lpl, (uint64_t)len);
     if (n > rel)
         proto_tree_add_item(grp, hf_nvme_lp_rl_pad, tvb, rel, n - rel, ENC_NA);
 }
 
-/* Sanitize Namespace Status List (LID 7Fh), Base 2.3 Figure 300. */
+/* Sanitize Namespace Status List (LID 7Fh), Base 2.4 Figure 310. */
 static void dissect_nvme_get_logpage_san_ns_list_resp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned len)
 {
     static const nvme_window_field hdr[] = {
@@ -8591,7 +9331,7 @@ static void dissect_nvme_get_logpage_san_ns_list_resp(proto_item *ti, tvbuff_t *
     nvme_add_window_list(tvb, grp, off, len, &l, count, true, false);
 }
 
-/* Capacity Adjustment Factor (CAF/CADJF), Base 2.3 Figures 260 and 263. */
+/* Capacity Adjustment Factor (CAF/CADJF), Base 2.4 Figures 264 and 267. */
 static void add_nvme_caf(char *result, uint32_t val)
 {
     if (val == 0)
@@ -8602,7 +9342,7 @@ static void add_nvme_caf(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u", val);
 }
 
-/* Channel Identifier (CHID), Base 2.3 Figure 264. */
+/* Channel Identifier (CHID), Base 2.4 Figure 268. */
 static void add_nvme_chid(char *result, uint32_t val)
 {
     if (val == 0xffff)
@@ -8611,7 +9351,7 @@ static void add_nvme_chid(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u", val);
 }
 
-/* Media Unit Status (LID 10h), Base 2.3 Figures 259-260.  The descriptors
+/* Media Unit Status (LID 10h), Base 2.4 Figures 263-264.  The descriptors
  * vary in length, so they are walked only from a window holding the first. */
 static void dissect_nvme_get_logpage_mus_resp(proto_item *ti, tvbuff_t *tvb, packet_info *pinfo,
                                               unsigned off, unsigned len)
@@ -8673,7 +9413,7 @@ static void dissect_nvme_get_logpage_mus_resp(proto_item *ti, tvbuff_t *tvb, pac
     }
 }
 
-/* Supported Capacity Configuration List (LID 11h), Base 2.3 Figures 261-265:
+/* Supported Capacity Configuration List (LID 11h), Base 2.4 Figures 265-269:
  * Capacity Configuration > Endurance Group > Channel > Media Unit
  * descriptors, each of variable length.  Every walk returns the bytes its
  * descriptor takes, or 0 when the window ends inside it. */
@@ -8721,6 +9461,16 @@ dissect_nvme_scc_chan(tvbuff_t *tvb, proto_tree *tree, unsigned pos, unsigned av
     return used;
 }
 
+/* Base 2.4 Figure 267: an all-ones EE means that value and all higher values. */
+static void post_add_scc_ee(proto_item *ti, tvbuff_t *tvb, unsigned off)
+{
+    if (tvb_get_uint64(tvb, off, ENC_LITTLE_ENDIAN) == UINT64_MAX &&
+        tvb_get_uint64(tvb, off+8, ENC_LITTLE_ENDIAN) == UINT64_MAX)
+        proto_item_append_text(ti, " (that value or more)");
+    else
+        post_add_egroup_data_units(ti, tvb, off);
+}
+
 static unsigned
 dissect_nvme_scc_egroup(tvbuff_t *tvb, proto_tree *tree, unsigned pos, unsigned avail, unsigned idx)
 {
@@ -8728,9 +9478,9 @@ dissect_nvme_scc_egroup(tvbuff_t *tvb, proto_tree *tree, unsigned pos, unsigned 
         NVME_WF(0, 2, hf_nvme_lp_scc_endgid, ENC_LITTLE_ENDIAN),
         NVME_WF(2, 2, hf_nvme_lp_scc_cadjf, ENC_LITTLE_ENDIAN),
         NVME_WF(4, 12, hf_nvme_lp_scc_rsvd2, ENC_NA),
-        NVME_WFP(16, 16, hf_nvme_lp_scc_tegcap, ENC_NA, post_add_bytes_from_16bytes),
-        NVME_WFP(32, 16, hf_nvme_lp_scc_segcap, ENC_NA, post_add_bytes_from_16bytes),
-        NVME_WFP(48, 16, hf_nvme_lp_scc_ee, ENC_NA, post_add_egroup_data_units),
+        NVME_WFP(16, 16, hf_nvme_lp_scc_tegcap, ENC_NA, post_add_egroup_capacity),
+        NVME_WFP(32, 16, hf_nvme_lp_scc_segcap, ENC_NA, post_add_egroup_capacity),
+        NVME_WFP(48, 16, hf_nvme_lp_scc_ee, ENC_NA, post_add_scc_ee),
         NVME_WF(64, 16, hf_nvme_lp_scc_rsvd3, ENC_NA),
         NVME_WF(80, 2, hf_nvme_lp_scc_egsets, ENC_LITTLE_ENDIAN),
     };
@@ -8814,8 +9564,8 @@ static void dissect_nvme_get_logpage_scc_resp(proto_item *ti, tvbuff_t *tvb,
     }
 }
 
-/* Dispersed Namespace Participating NVM Subsystems (LID 17h), Base 2.3
- * Figure 275. */
+/* Dispersed Namespace Participating NVM Subsystems (LID 17h), Base 2.4
+ * Figure 282. */
 static void dissect_nvme_get_logpage_dnps_resp(proto_item *ti, tvbuff_t *tvb, unsigned off, unsigned len)
 {
     static const nvme_window_field hdr[] = {
@@ -8837,6 +9587,43 @@ static void dissect_nvme_get_logpage_dnps_resp(proto_item *ti, tvbuff_t *tvb, un
         count = n >= l.max ? l.max : (unsigned)n;
     }
     nvme_add_window_list(tvb, grp, off, len, &l, count, true, false);
+}
+
+/* The size in bytes of a log page that has a fixed one, or 0.
+ * Error Information holds up to 256 entries of 64 bytes (ELPE is a 0's based
+ * byte). */
+static unsigned
+nvme_logpage_fixed_size(uint8_t lid, uint8_t lsp)
+{
+    switch (lid) {
+    case NVME_LID_RESERVATION_NOTIFICATION:
+        return 64;
+    case NVME_LID_SMART:
+    case NVME_LID_FW_SLOT:
+    case NVME_LID_ENDURANCE_GROUP:
+    case NVME_LID_PRED_LAT_NVM_SET:
+    case NVME_LID_ROTATIONAL_MEDIA:
+    case NVME_LID_SANITIZE_STATUS:
+        return 512;
+    case NVME_LID_CMD_FEAT_LOCKDOWN:
+        /* The Enhanced form has no fixed size (Base 2.4 Figure 277). */
+        return lsp & 0x40 ? 0 : 512;
+    case NVME_LID_DEVICE_SELF_TEST:
+        return 564;
+    case NVME_LID_SUPPORTED_LOG_PAGES:
+    case NVME_LID_FEATURE_ID_SUP_AND_EFF:
+        return 1024;
+    case NVME_LID_CHANGED_NSLIST:
+    case NVME_LID_CHANGED_ALLOC_NSLIST:
+    case NVME_LID_CMD_SUP_AND_EFF:
+    case NVME_LID_NVME_MI_CMD_SUP_AND_EFF:
+    case NVME_LID_MGMT_ADDR_LIST:
+        return 4096;
+    case NVME_LID_ERROR_INFO:
+        return 256 * 64;
+    default:
+        return 0;
+    }
 }
 
 static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo, proto_tree *cmd_tree, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
@@ -8863,6 +9650,14 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
     if (!off)
         nvme_logpage_walk_reset(cmd_ctx);
 
+    unsigned size = nvme_logpage_fixed_size(cmd_ctx->cmd_ctx.get_logpage.lid,
+                                            cmd_ctx->cmd_ctx.get_logpage.lsp);
+    if (size && combined_off64 >= size) {
+        nvme_add_window_note(ti, "The window starts past the end of this log page");
+        proto_tree_add_item(proto_item_get_subtree(ti), hf_nvme_gen_data, cmd_tvb, 0, len, ENC_NA);
+        return;
+    }
+
     switch(cmd_ctx->cmd_ctx.get_logpage.lid) {
         case NVME_LID_SUPPORTED_LOG_PAGES:
             dissect_nvme_get_logpage_supported_resp(ti, cmd_tvb, pinfo, combined_off, len); break;
@@ -8874,7 +9669,7 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
             dissect_nvme_get_logpage_smart_resp(ti, cmd_tvb, combined_off, len); break;
         case NVME_LID_PERSISTENT_EVENT:
             /* ACT 11b returns the header from offset 0 whatever the LPO
-             * (Base 2.3 Figure 229). */
+             * (Base 2.4 Figure 232). */
             dissect_nvme_get_logpage_pel_resp(ti, cmd_tvb, pinfo, cmd_ctx,
                 (cmd_ctx->cmd_ctx.get_logpage.lsp & 0x3) == 3 ? off : combined_off64, len);
             break;
@@ -8902,7 +9697,7 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
         case NVME_LID_ANA:
             dissect_nvme_get_logpage_ana_resp(ti, cmd_tvb, cmd_ctx, combined_off, len); break;
         case NVME_LID_LBA_STATUS:
-            dissect_nvme_get_logpage_lba_status_resp(ti, cmd_tvb, combined_off, len); break;
+            dissect_nvme_get_logpage_lba_status_resp(ti, cmd_tvb, cmd_ctx, combined_off, len); break;
         case NVME_LID_ENDURANCE_GROUP_EVENT_AGG:
             dissect_nvme_get_logpage_event_aggreg_resp(ti, cmd_tvb, pinfo, combined_off, len,
                     hf_nvme_get_logpage_egroup_aggreg_ne,
@@ -8927,13 +9722,13 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
                 dissect_nvme_get_logpage_cmd_feat_lockdown_resp(ti, cmd_tvb, combined_off, len);
             break;
         case NVME_LID_BOOT_PARTITION:
-            dissect_nvme_get_logpage_boot_part_resp(ti, cmd_tvb, combined_off, len); break;
+            dissect_nvme_get_logpage_boot_part_resp(ti, cmd_tvb, cmd_ctx, combined_off, len); break;
         case NVME_LID_ROTATIONAL_MEDIA:
             dissect_nvme_get_logpage_rotational_resp(ti, cmd_tvb, combined_off, len); break;
         case NVME_LID_MGMT_ADDR_LIST:
             dissect_nvme_get_logpage_mgmt_addr_resp(ti, cmd_tvb, combined_off, len); break;
         case NVME_LID_DEVICE_PERSONALITIES:
-            dissect_nvme_get_logpage_dev_pers_resp(ti, cmd_tvb, pinfo, combined_off, len); break;
+            dissect_nvme_get_logpage_dev_pers_resp(ti, cmd_tvb, pinfo, cmd_ctx, combined_off, len); break;
         case NVME_LID_MFR_DEFAULT_CONFIG:
             dissect_nvme_get_logpage_mdcs_resp(ti, cmd_tvb, combined_off, len); break;
         case NVME_LID_POWER_MEASUREMENT:
@@ -8941,7 +9736,14 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
         case NVME_LID_VOLTAGE_MEASUREMENT:
             dissect_nvme_get_logpage_voltage_meas_resp(ti, cmd_tvb, pinfo, combined_off, len); break;
         case NVME_LID_RATE_LIMITING:
-            dissect_nvme_get_logpage_rate_limiting_resp(ti, cmd_tvb, pinfo, combined_off, len); break;
+            /* LID 28h uses CSI (NVM CS 1.3 Figure 109); Figure 117 is the
+             * NVM Command Set layout. */
+            if (cmd_ctx->cmd_ctx.get_logpage.csi == 0)
+                dissect_nvme_get_logpage_rate_limiting_resp(ti, cmd_tvb, pinfo, combined_off, len);
+            else
+                nvme_add_window_note(ti, "Rate Limiting layout is defined for CSI 00h"
+                                         " (NVM Command Set) only; the bytes are shown raw");
+            break;
         case NVME_LID_SANITIZE_NS_STATUS_LIST:
             dissect_nvme_get_logpage_san_ns_list_resp(ti, cmd_tvb, combined_off, len); break;
         case NVME_LID_MEDIA_UNIT_STATUS:
@@ -8953,7 +9755,7 @@ static void dissect_nvme_get_logpage_resp(tvbuff_t *cmd_tvb, packet_info *pinfo,
         case NVME_LID_REACHABILITY_GROUPS:
         case NVME_LID_REACHABILITY_ASSOC:
             if (!dissect_nvme_reach_log(cmd_tvb, proto_item_add_subtree(ti, ett_data),
-                                        cmd_ctx->cmd_ctx.get_logpage.lid, combined_off, len, true, 0))
+                                        cmd_ctx, combined_off, len, true, 0))
                 nvme_add_window_note(ti, NVME_WINDOW_RAW);
             break;
         case NVME_LID_PHY_RX_EOM:
@@ -9007,10 +9809,13 @@ dissect_nvme_log_parameters(tvbuff_t *tvb, proto_tree *dw10, proto_item *lsi_ite
     if (third != -1)
         proto_tree_add_item(dw10, third, tvb, 41, 1, ENC_LITTLE_ENDIAN);
     lsp = tvb_get_uint8(tvb, 41);
-    proto_tree_add_uint(dw10, hf_nvme_lsp_reserved, tvb, 41, 1,
-                        lsp & (0x7f & ~used));
+    /* Base 2.4 Figure 209: LIDs 82h to FFh belong to the I/O Command Sets and
+     * the vendors, so whether their LSP bits are Reserved is not known here. */
+    if (lid < 0x82)
+        proto_tree_add_uint(dw10, hf_nvme_lsp_reserved, tvb, 41, 1,
+                            lsp & (0x7f & ~used));
 
-    /* Base 2.3 Figures 202, 221, 223, 258 and the per-LID definitions. */
+    /* Base 2.4 Figures 205, 224, 226, 262 and the per-LID definitions. */
     switch (lid) {
     case NVME_LID_ENDURANCE_GROUP:
     case NVME_LID_ROTATIONAL_MEDIA:
@@ -9029,6 +9834,20 @@ dissect_nvme_log_parameters(tvbuff_t *tvb, proto_tree *dw10, proto_item *lsi_ite
     if (lsi)
         proto_item_append_text(lsi_item, ", %s", lsi);
     return lsp;
+}
+
+/* Base 2.4 sections 5.2.13.1.8 and 5.2.13.1.9: the controller aborts a
+ * Telemetry read whose offset or length is not a multiple of 512 bytes. */
+static bool
+nvme_check_telemetry_block(packet_info *pinfo, proto_item *ti, uint8_t lid,
+                           const char *what, uint64_t bytes)
+{
+    if ((lid != NVME_LID_TELEMETRY_HOST && lid != NVME_LID_TELEMETRY_CTRL) || !(bytes % 512))
+        return false;
+    expert_add_info_format(pinfo, ti, &ei_nvme_logpage_telemetry_block,
+                           "%s of %" PRIu64 " bytes is not a multiple of 512: the controller"
+                           " shall abort with Invalid Field in Command", what, bytes);
+    return true;
 }
 
 static void dissect_nvme_get_logpage_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
@@ -9056,6 +9875,8 @@ static void dissect_nvme_get_logpage_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
     }
     ti = proto_tree_add_item_ret_uint(cmd_tree, hf_nvme_get_logpage_numd, cmd_tvb, 42, 4, ENC_LITTLE_ENDIAN, &val);
     proto_item_append_text(ti, " (%"PRIu64" bytes)", ((uint64_t)val + 1) * 4);
+    nvme_check_telemetry_block(pinfo, ti, cmd_ctx->cmd_ctx.get_logpage.lid,
+                               "Telemetry data transfer", ((uint64_t)val + 1) * 4);
     cmd_ctx->cmd_ctx.get_logpage.numd = val;
 
     proto_tree *dw11 = proto_item_add_subtree(
@@ -9071,15 +9892,20 @@ static void dissect_nvme_get_logpage_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
     /* CDW12/13 are LPOL/LPOU, one 64-bit offset. */
     lpo_ti = proto_tree_add_item_ret_uint64(cmd_tree, hf_nvme_get_logpage_lpo, cmd_tvb, 48, 8, ENC_LITTLE_ENDIAN, &cmd_ctx->cmd_ctx.get_logpage.off);
 
-    /* Dword-align a byte offset (NVMe Base 2.3 Figure 203). */
+    /* Dword-align a byte offset (NVMe Base 2.4 Figure 206). */
     lpo_raw = cmd_ctx->cmd_ctx.get_logpage.off;
     cmd_ctx->cmd_ctx.get_logpage.off &= (~((uint64_t)3));
     cmd_ctx->cmd_ctx.get_logpage.ot =
         (tvb_get_uint32(cmd_tvb, 56, ENC_LITTLE_ENDIAN) & 0x00800000) != 0;
     if (cmd_ctx->cmd_ctx.get_logpage.ot) {
         cmd_ctx->cmd_ctx.get_logpage.off = lpo_raw;
+        /* NVMe Base 2.4 Figures 206-208: with OT set, LPOL/LPOU are an index. */
+        proto_item_append_text(lpo_ti, " (index into the list of data structures)");
+    } else if (nvme_check_telemetry_block(pinfo, lpo_ti, cmd_ctx->cmd_ctx.get_logpage.lid,
+                                          "Telemetry Log Page Offset", lpo_raw)) {
+        /* Reported above. */
     } else if (lpo_raw & 3) {
-        /* NVMe Base 2.3 Figure 203: a byte offset shall be dword aligned. */
+        /* NVMe Base 2.4 Figure 206: a byte offset shall be dword aligned. */
         expert_add_info_format(pinfo, lpo_ti, &ei_nvme_logpage_lpo_misaligned,
                                "Log Page Offset %" PRIu64 " is not dword aligned"
                                " (bits 1:0 shall be cleared to 00b): the controller"
@@ -9431,7 +10257,7 @@ static const char *get_feature_id_name(uint8_t fid)
     return rval_to_str_const(fid, fid_table, "Reserved");
 }
 
-/* Get Features Select (CDW10 bits 10:08, NVMe Base 2.3 5.2.11.1). */
+/* Get Features Select (CDW10 bits 10:08, NVMe Base 2.4 5.2.12.1). */
 #define NVME_GET_FEATURES_SEL_SUPPORTED_CAPS 0x3
 
 static const value_string sel_table[] = {
@@ -9446,7 +10272,7 @@ static const value_string sel_table[] = {
     { 0, NULL },
 };
 
-/* TMPSEL (NVMe Base 2.3 Figure 407); Fh is All Sensors only in Set Features. */
+/* TMPSEL (NVMe Base 2.4 Figure 470); Fh is All Sensors only in Set Features. */
 #define NVME_TMPSEL_SENSOR_ROWS \
     { 0x0, 0x0, "Composite Temperature" }, \
     { 0x1, 0x1, "Temperature Sensor 1" }, \
@@ -9491,7 +10317,7 @@ static const value_string sf_ws_table[] = {
     { 0, NULL },
 };
 
-/* Timestamp Origin (TSTMPO), NVMe Base 2.3 Figure 415 byte 06 bits 03:01. */
+/* Timestamp Origin (TSTMPO), NVMe Base 2.4 Figure 480 byte 06 bits 03:01. */
 static const val64_string sf_tstmpo_table[] = {
     { 0x0, "Initialized to 0h by a Controller Level Reset" },
     { 0x1, "Initialized with a Timestamp value using a Set Features command" },
@@ -9504,7 +10330,7 @@ static const val64_string sf_tstmpo_table[] = {
     { 0, NULL },
 };
 
-/* Synch (SYNC), NVMe Base 2.3 Figure 415 byte 06 bit 00. */
+/* Synch (SYNC), NVMe Base 2.4 Figure 480 byte 06 bit 00. */
 static const true_false_string sf_tst_sync_tfs = {
     "May have stopped counting during vendor specific intervals",
     "Counted time in milliseconds continuously since initialization"
@@ -9533,9 +10359,24 @@ static const value_string sf_plsm[] = {
 };
 
 /* Boot Partition Write Protection State (BP0WPS/BP1WPS), Boot Partition Write
- * Protection Config Set Features Command Dword 11. */
-static const value_string sf_bpwps[] = {
+ * Protection Config Set Features Command Dword 11, where 100b is reserved
+ * (Base 2.4 Figure 542 note 2). */
+static const value_string sf_bpwps_set[] = {
     { 0x0, "Change in state not requested" },
+    { 0x1, "Write Unlocked" },
+    { 0x2, "Write Locked" },
+    { 0x3, "Write Locked Until Power Cycle" },
+    { 0x4, "Reserved" },
+    { 0x5, "Reserved" },
+    { 0x6, "Reserved" },
+    { 0x7, "Reserved" },
+    { 0, NULL },
+};
+
+/* The same in Get Features completion Dword 0, where a controller does not
+ * return 000b (Figure 542 note 1). */
+static const value_string sf_bpwps[] = {
+    { 0x0, "Not returned by Get Features" },
     { 0x1, "Write Unlocked" },
     { 0x2, "Write Locked" },
     { 0x3, "Write Locked Until Power Cycle" },
@@ -9552,6 +10393,15 @@ static void add_nvme_zero_based(char *result, uint32_t val)
     snprintf(result, ITEM_LABEL_LENGTH, "0x%x (%" PRIu64 ")", val, (uint64_t)val + 1);
 }
 
+/* Base 2.4 Figure 472 NSQR, NCQR: 0's based, at most FFFEh. */
+static void add_nvme_nq_requested(char *result, uint32_t val)
+{
+    if (val == 0xffff)
+        snprintf(result, ITEM_LABEL_LENGTH, "0xffff (exceeds the 0xfffe maximum)");
+    else
+        add_nvme_zero_based(result, val);
+}
+
 static void add_nvme_zero_based64(char *result, uint64_t val)
 {
     if (val == UINT64_MAX)
@@ -9560,7 +10410,7 @@ static void add_nvme_zero_based64(char *result, uint64_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "0x%" PRIx64 " (%" PRIu64 ")", val, val + 1);
 }
 
-/* Arbitration Burst (Base 2.3 Figure 404): 2^n commands, 111b no limit. */
+/* Arbitration Burst (Base 2.4 Figure 467): 2^n commands, 111b no limit. */
 static void add_nvme_arb_burst(char *result, uint32_t val)
 {
     if (val == 7)
@@ -9569,7 +10419,40 @@ static void add_nvme_arb_burst(char *result, uint32_t val)
         snprintf(result, ITEM_LABEL_LENGTH, "%u (%u commands)", val, 1U << val);
 }
 
-/* Base 2.3 Figure 681 (also PLS, Figure 452). */
+/* Read Recovery Level (Base 2.4 Figure 755): only Level 4 (Default) and
+ * Level 15 (Fast Fail) are named. */
+static void add_nvme_rrl(char *result, uint32_t val)
+{
+    if (val == 4)
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (Default)", val);
+    else if (val == 15)
+        snprintf(result, ITEM_LABEL_LENGTH, "%u (Fast Fail)", val);
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u", val);
+}
+
+/* Sanitize Config NODRM, Base 2.4 Figure 492. */
+static const true_false_string san_nodrm_tfs = {
+    "No-Deallocate Warning Response Mode",
+    "No-Deallocate Error Response Mode"
+};
+
+/* FDP Event Type, Base 2.4 Figure 303. */
+static const range_string fdp_event_type_rvals[] = {
+    { 0x00, 0x00, "Reclaim Unit Not Fully Written To Capacity" },
+    { 0x01, 0x01, "Reclaim Unit Time Limit Exceeded" },
+    { 0x02, 0x02, "Controller Level Reset Modified Reclaim Unit Handles" },
+    { 0x03, 0x03, "Invalid Placement Identifier" },
+    { 0x04, 0x6f, "Reserved" },
+    { 0x70, 0x7f, "Vendor Specific Host Events" },
+    { 0x80, 0x80, "Media Reallocated" },
+    { 0x81, 0x81, "Implicitly Modified Reclaim Unit Handle" },
+    { 0x82, 0xef, "Reserved" },
+    { 0xf0, 0xff, "Vendor Specific Controller Events" },
+    { 0, 0, NULL },
+};
+
+/* Base 2.4 Figure 747 (also PLS, Figure 520). */
 static const value_string nvme_power_scale_vals[] = {
     { 0x0, "Reserved" },
     { 0x1, "0.0001 W" },
@@ -9578,7 +10461,7 @@ static const value_string nvme_power_scale_vals[] = {
     { 0, NULL },
 };
 
-/* Base 2.3 Figure 679. */
+/* Base 2.4 Figure 745. */
 static const range_string nvme_power_meas_type_rvals[] = {
     { 0x0, 0x0, "NVM subsystem total power" },
     { 0x1, 0xb, "Reserved" },
@@ -9597,7 +10480,7 @@ static const value_string sf_host_metadata_ea[] = {
 };
 
 /* Metadata Element Descriptor Element Type for the (Enhanced) Controller
- * Metadata features 7Dh/7Eh (NVMe Base 2.3 "Controller Metadata Element
+ * Metadata features 7Dh/7Eh (NVMe Base 2.4 "Controller Metadata Element
  * Types"). */
 static const range_string host_metadata_ctrl_et[] = {
     { 0x00, 0x00, "Reserved" },
@@ -9623,7 +10506,7 @@ static const range_string host_metadata_ctrl_et[] = {
 };
 
 /* Metadata Element Descriptor Element Type for the Namespace Metadata feature
- * 7Fh (NVMe Base 2.3 "Namespace Metadata Element Types"). */
+ * 7Fh (NVMe Base 2.4 "Namespace Metadata Element Types"). */
 static const range_string host_metadata_ns_et[] = {
     { 0x00, 0x00, "Reserved" },
     { 0x01, 0x01, "Operating System Namespace Name" },
@@ -9645,10 +10528,12 @@ nvme_add_dword_fields(tvbuff_t *tvb, proto_tree *tree, unsigned pos,
             proto_tree_add_item(tree, fields[i], tvb, pos, 4, ENC_LITTLE_ENDIAN);
 }
 
-/* Base 2.3 Figures 443, 453-454; NVM 1.2 Figure 101. */
-static bool
+/* Base 2.4 Figures 508, 521-522; NVM CS 1.3 Figure 102.  The raw dword comes
+ * first, as not every Reserved or ignored bit has a field. */
+static void
 dissect_nvme_feature_extra_dw11(tvbuff_t *tvb, proto_tree *tree, unsigned fid, bool get)
 {
+    proto_tree_add_item(tree, hf_nvme_cmd_dword11, tvb, 44, 4, ENC_LITTLE_ENDIAN);
     switch (fid) {
     case F_PERF_CHARACTERISTICS:
         nvme_add_dword_fields(tvb, tree, 44, hf_nvme_feat_attri,
@@ -9659,12 +10544,14 @@ dissect_nvme_feature_extra_dw11(tvbuff_t *tvb, proto_tree *tree, unsigned fid, b
                               get ? -1 : hf_nvme_feat_etpt, -1, -1);
         break;
     case F_POWER_THRESHOLD:
-        if (get) return false;
+        if (get)
+            break;
         nvme_add_dword_fields(tvb, tree, 44, hf_nvme_feat_ptv, hf_nvme_feat_pts,
                               hf_nvme_feat_pmts, hf_nvme_feat_ept);
         break;
     case F_POWER_MEASUREMENT:
-        if (get) return false;
+        if (get)
+            break;
         nvme_add_dword_fields(tvb, tree, 44, hf_nvme_feat_pm_act, hf_nvme_feat_pm_type,
                               hf_nvme_feat_pm_smt, -1);
         break;
@@ -9686,40 +10573,42 @@ dissect_nvme_feature_extra_dw11(tvbuff_t *tvb, proto_tree *tree, unsigned fid, b
         break;
     case F_CONF_DEV_PERSONALITY: /* Base 2.4 Figure 518: Set, PERID 02h only. */
         if (get || tvb_get_uint8(tvb, 52) != 0x02)
-            return false;
+            break;
         nvme_add_dword_fields(tvb, tree, 44, hf_nvme_feat_ldpe, hf_nvme_feat_ldp_rsvd, -1, -1);
         break;
     default:
-        return false;
+        break;
     }
-    return true;
 }
 
 /* The FID, not a generic UUID layout, selects CDW13-15. */
 static void
 dissect_nvme_feature_tail(tvbuff_t *tvb, proto_tree *tree, unsigned fid, bool get)
 {
-    proto_tree_add_item(tree, hf_nvme_cmd_dword13, tvb, 52, 4, ENC_LITTLE_ENDIAN);
+    if (!get && fid == F_HOST_MEM_BUF) {
+        /* Base 2.4 Figures 547-549 name all of CDW13-15, so no raw dwords. */
+        proto_tree_add_item(tree, hf_nvme_feat_hmdlla, tvb, 52, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_feat_hmdlua, tvb, 56, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_feat_hmdlec, tvb, 60, 4, ENC_LITTLE_ENDIAN);
+        return;
+    }
+    /* Base 2.4 Figure 510: TPT is all of a Set's CDW13, so no raw dword. */
+    if (!get && fid == F_CTRL_DATA_QUEUE)
+        proto_tree_add_item(tree, hf_nvme_feat_tpt, tvb, 52, 4, ENC_LITTLE_ENDIAN);
+    else
+        proto_tree_add_item(tree, hf_nvme_cmd_dword13, tvb, 52, 4, ENC_LITTLE_ENDIAN);
     if (fid == F_CONF_DEV_PERSONALITY)
         nvme_add_dword_fields(tvb, tree, 52, hf_nvme_feat_perid,
                               get ? -1 : hf_nvme_feat_perfs,
                               get ? -1 : hf_nvme_feat_chps, -1);
     else if (!get && fid == F_POWER_LIMIT)
         nvme_add_dword_fields(tvb, tree, 52, hf_nvme_feat_plv, hf_nvme_feat_pls, -1, -1);
-    else if (!get && fid == F_CTRL_DATA_QUEUE)
-        proto_tree_add_item(tree, hf_nvme_feat_tpt, tvb, 52, 4, ENC_LITTLE_ENDIAN);
 
-    if (!get && fid == F_HOST_MEM_BUF) {
-        proto_tree_add_item(tree, hf_nvme_feat_hmdlal, tvb, 52, 4, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(tree, hf_nvme_feat_hmdlau, tvb, 56, 4, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(tree, hf_nvme_feat_hmdlec, tvb, 60, 4, ENC_LITTLE_ENDIAN);
-    } else {
-        if (get)
-            add_group_mask_entry(tvb, tree, 56, 4, ASPEC(hf_nvme_get_features_dword14));
-        else
-            add_group_mask_entry(tvb, tree, 56, 4, ASPEC(hf_nvme_set_features_dword14));
-        proto_tree_add_item(tree, hf_nvme_cmd_dword15, tvb, 60, 4, ENC_LITTLE_ENDIAN);
-    }
+    if (get)
+        add_group_mask_entry(tvb, tree, 56, 4, ASPEC(hf_nvme_get_features_dword14));
+    else
+        add_group_mask_entry(tvb, tree, 56, 4, ASPEC(hf_nvme_set_features_dword14));
+    proto_tree_add_item(tree, hf_nvme_cmd_dword15, tvb, 60, 4, ENC_LITTLE_ENDIAN);
 }
 
 static void dissect_nvme_set_features_dword11(tvbuff_t *cmd_tvb, proto_tree *cmd_tree, unsigned fid)
@@ -9762,8 +10651,7 @@ static void dissect_nvme_set_features_dword11(tvbuff_t *cmd_tvb, proto_tree *cmd
         case F_FDP_EVENTS: add_group_mask_entry(cmd_tvb, cmd_tree, 44, 4, ASPEC(hf_nvme_cmd_set_features_dword11_fdpe)); break;
         case F_BP_WRITE_PROT_CONF: add_group_mask_entry(cmd_tvb, cmd_tree, 44, 4, ASPEC(hf_nvme_cmd_set_features_dword11_bpwpc)); break;
         default:
-            if (!dissect_nvme_feature_extra_dw11(cmd_tvb, cmd_tree, fid, false))
-                proto_tree_add_item(cmd_tree, hf_nvme_cmd_dword11, cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN);
+            dissect_nvme_feature_extra_dw11(cmd_tvb, cmd_tree, fid, false);
     }
 }
 
@@ -9776,13 +10664,14 @@ static void dissect_nvme_set_features_dword12(tvbuff_t *cmd_tvb, proto_tree *cmd
         case F_HOST_MEM_BUF:
             proto_tree_add_item(cmd_tree, hf_nvme_feat_hsize, cmd_tvb, 48, 4, ENC_LITTLE_ENDIAN); break;
         case F_FDP:
-            nvme_add_dword_fields(cmd_tvb, cmd_tree, 48, hf_nvme_feat_fdpcidx, hf_nvme_feat_fdpe, -1, -1); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 48, hf_nvme_cmd_dword12, hf_nvme_feat_fdpcidx,
+                                  hf_nvme_feat_fdpe, -1); break;
         case F_FDP_EVENTS:
-            proto_tree_add_item(cmd_tree, hf_nvme_feat_fdpee, cmd_tvb, 48, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 48, hf_nvme_cmd_dword12, hf_nvme_feat_fdpee, -1, -1); break;
         case F_CTRL_DATA_QUEUE:
             proto_tree_add_item(cmd_tree, hf_nvme_feat_hp, cmd_tvb, 48, 4, ENC_LITTLE_ENDIAN); break;
         case F_POWER_MEASUREMENT:
-            /* Figure 455 only defines vendor-specific ACTSP values. */
+            /* Figure 523 only defines vendor-specific ACTSP values. */
             if ((tvb_get_uint8(cmd_tvb, 44) & 0x0f) >= 0x0c)
                 proto_tree_add_item(cmd_tree, hf_nvme_feat_pm_actsp, cmd_tvb, 48, 4, ENC_LITTLE_ENDIAN);
             else
@@ -9808,10 +10697,11 @@ static void dissect_nvme_get_features_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                       struct nvme_cmd_ctx *cmd_ctx)
 {
     cmd_ctx->cmd_ctx.set_features.fid = tvb_get_uint8(cmd_tvb, 40);
+    /* Select (CDW10 bits 10:08) decides what Dword 0 means.  Stored before
+     * the CDW11 and CDW13 reads, which throw on a capture cut short. */
+    cmd_ctx->cmd_ctx.set_features.sel = (tvb_get_uint8(cmd_tvb, 41) & 0x7);
     cmd_ctx->cmd_ctx.set_features.cdw11 = tvb_get_letohl(cmd_tvb, 44);
     cmd_ctx->cmd_ctx.set_features.cdw13 = tvb_get_letohl(cmd_tvb, 52);
-    /* Select (CDW10 bits 10:08) decides what Dword 0 means. */
-    cmd_ctx->cmd_ctx.set_features.sel = (tvb_get_uint8(cmd_tvb, 41) & 0x7);
     add_group_mask_entry(cmd_tvb, cmd_tree, 40, 4, ASPEC(hf_nvme_get_features_dword10));
     if (cmd_ctx->cmd_ctx.set_features.sel > NVME_GET_FEATURES_SEL_SUPPORTED_CAPS)
         proto_tree_add_expert(cmd_tree, pinfo, &ei_nvme_feat_sel_reserved, cmd_tvb, 41, 1);
@@ -9820,25 +10710,31 @@ static void dissect_nvme_get_features_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
         case F_PRED_LAT_MODE_CONF: add_group_mask_entry(cmd_tvb, cmd_tree, 44, 4, ASPEC(hf_nvme_cmd_get_features_dword11_plmc)); break;
         case F_PRED_LAT_MODE_WIND: add_group_mask_entry(cmd_tvb, cmd_tree, 44, 4, ASPEC(hf_nvme_cmd_get_features_dword11_plmw)); break;
         case F_TEMP_THRESHOLD:
-            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_get_features_dword11_tt_tmpsel,
-                                  hf_nvme_cmd_set_features_dword11_tt[3], -1, -1); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_tt_tmpsel,
+                                  hf_nvme_cmd_get_features_dword11_tt_thpsel, -1); break;
         case F_IRQ_VECTOR_CONF:
-            proto_tree_add_item(cmd_tree, hf_nvme_cmd_set_features_dword11_irqv[1], cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_irqv_iv, -1, -1); break;
         case F_END_GROUP_EV_CONF:
-            proto_tree_add_item(cmd_tree, hf_nvme_cmd_set_features_dword11_eg[1], cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_eg_endgid, -1, -1); break;
         case F_FDP:
-            proto_tree_add_item(cmd_tree, hf_nvme_cmd_set_features_dword11_fdp[1], cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_fdp_endgid, -1, -1); break;
         case F_FDP_EVENTS:
-            proto_tree_add_item(cmd_tree, hf_nvme_cmd_set_features_dword11_fdpe[1], cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_fdpe_phndl, -1, -1); break;
         case F_HOST_ID:
-            proto_tree_add_item(cmd_tree, hf_nvme_cmd_set_features_dword11_hid[1], cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_cmd_get_features_dword11_hid_exhid, -1, -1); break;
         case F_ENH_CTRL_METADATA:
         case F_CTRL_METADATA:
         case F_NS_METADATA:
-            proto_tree_add_item(cmd_tree, hf_nvme_feat_gdhm, cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN); break;
+            nvme_add_dword_fields(cmd_tvb, cmd_tree, 44, hf_nvme_cmd_dword11,
+                                  hf_nvme_feat_gdhm, -1, -1); break;
         default:
-            if (!dissect_nvme_feature_extra_dw11(cmd_tvb, cmd_tree, cmd_ctx->cmd_ctx.set_features.fid, true))
-                proto_tree_add_item(cmd_tree, hf_nvme_cmd_dword11, cmd_tvb, 44, 4, ENC_LITTLE_ENDIAN);
+            dissect_nvme_feature_extra_dw11(cmd_tvb, cmd_tree, cmd_ctx->cmd_ctx.set_features.fid, true);
             break;
     }
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_dword12, cmd_tvb, 48, 4, ENC_LITTLE_ENDIAN);
@@ -9849,30 +10745,45 @@ static void dissect_nvme_rw_cmd(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                 bool is_write)
 {
     proto_item *ti, *dsm_tree, *item;
+    uint32_t cetype;
     uint8_t val;
 
-    dissect_nvme_rwc_common_word_10_11_12_14_15(cmd_tvb, cmd_tree, is_write);
+    cetype = dissect_nvme_rwc_common_word_10_11_12_14_15(cmd_tvb, cmd_tree, is_write);
 
-    ti = proto_tree_add_item(cmd_tree, hf_nvme_cmd_dsm, cmd_tvb, 52,
-                             1, ENC_NA);
-    dsm_tree = proto_item_add_subtree(ti, ett_data);
+    /* word 13 (NVM CS 1.3 Figures 55/56 Read, 72/73 Write) */
+    if (cetype) {
+        proto_tree_add_item(cmd_tree, hf_nvme_cmd_cev, cmd_tvb,
+                            52, 2, ENC_LITTLE_ENDIAN);
+        if (!is_write)
+            proto_tree_add_item(cmd_tree, hf_nvme_cmd_rsvd3, cmd_tvb,
+                                54, 2, ENC_NA);
+    } else {
+        ti = proto_tree_add_item(cmd_tree, hf_nvme_cmd_dsm, cmd_tvb, 52,
+                                 1, ENC_NA);
+        dsm_tree = proto_item_add_subtree(ti, ett_data);
 
-    item = proto_tree_add_item_ret_uint8(dsm_tree, hf_nvme_cmd_dsm_access_freq, cmd_tvb,
-                               52, 1, ENC_LITTLE_ENDIAN, &val);
-    proto_item_append_text(item, " %s",
-                           val_to_str_const(val, dsm_acc_freq_tbl, "Reserved"));
+        item = proto_tree_add_item_ret_uint8(dsm_tree, hf_nvme_cmd_dsm_access_freq, cmd_tvb,
+                                   52, 1, ENC_LITTLE_ENDIAN, &val);
+        proto_item_append_text(item, " %s",
+                               val_to_str_const(val, is_write ? dsm_acc_freq_write_tbl :
+                                                dsm_acc_freq_tbl, "Reserved"));
 
-    item = proto_tree_add_item_ret_uint8(dsm_tree, hf_nvme_cmd_dsm_access_lat, cmd_tvb,
-                               52, 1, ENC_LITTLE_ENDIAN, &val);
-    proto_item_append_text(item, " %s",
-                           val_to_str_const(val, dsm_acc_lat_tbl, "Reserved"));
+        item = proto_tree_add_item_ret_uint8(dsm_tree, hf_nvme_cmd_dsm_access_lat, cmd_tvb,
+                                   52, 1, ENC_LITTLE_ENDIAN, &val);
+        proto_item_append_text(item, " %s",
+                               val_to_str_const(val, dsm_acc_lat_tbl, "Reserved"));
 
-    proto_tree_add_item(dsm_tree, hf_nvme_cmd_dsm_seq_req, cmd_tvb,
-                        52, 1, ENC_LITTLE_ENDIAN);
-    proto_tree_add_item(dsm_tree, hf_nvme_cmd_dsm_incompressible, cmd_tvb,
-                        52, 1, ENC_LITTLE_ENDIAN);
-    proto_tree_add_item(cmd_tree, hf_nvme_cmd_rsvd3, cmd_tvb,
-                        53, 3, ENC_NA);
+        proto_tree_add_item(dsm_tree, hf_nvme_cmd_dsm_seq_req, cmd_tvb,
+                            52, 1, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(dsm_tree, hf_nvme_cmd_dsm_incompressible, cmd_tvb,
+                            52, 1, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(cmd_tree, hf_nvme_cmd_rsvd3, cmd_tvb,
+                            53, is_write ? 1 : 3, ENC_NA);
+    }
+    /* A Write's DSPEC is in both layouts. */
+    if (is_write)
+        proto_tree_add_item(cmd_tree, hf_nvme_cmd_dspec, cmd_tvb,
+                            54, 2, ENC_LITTLE_ENDIAN);
 }
 
 static const range_string sf_lbart_type_table[] = {
@@ -9881,29 +10792,38 @@ static const range_string sf_lbart_type_table[] = {
     { 0x2, 0x2, "RAID" },
     { 0x3, 0x3, "Cache" },
     { 0x4, 0x4, "Page or swap file" },
+    { 0x05, 0x7F, "Reserved" },
     { 0x80, 0xFF, "Vendor Specific" },
     { 0, 0, NULL },
 };
 
-static void dissect_nvme_set_features_transfer_lbart(tvbuff_t *tvb, proto_tree *tree, unsigned off, unsigned len)
+/* nvalid: the entries in use, NUM + 1 (NVM CS 1.3 Figure 94 for a Set,
+ * Figure 95 for a Get Features completion); later entries are unused
+ * (section 4.1.3.2). */
+static void dissect_nvme_set_features_transfer_lbart(tvbuff_t *tvb, proto_tree *tree, unsigned off, unsigned len, unsigned nvalid)
 {
     proto_tree *grp;
     proto_item *ti;
     unsigned done = 0;
-    /* Skip a leading partial entry (NVM CS 1.2 Figure 95). */
+    /* Skip a leading partial entry (NVM CS 1.3 Figure 96). */
     unsigned skip = (off % 64) ? (64 - (off % 64)) : 0;
+    /* This window's bytes before the first unused entry. */
+    unsigned used = len;
 
-    if (skip) {
-        if (skip >= len)
-            return;
-        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, 0, skip,
-            NULL, "Partial LBA Range Structure %u (its bytes 63:%u; bytes"
-            " %u:0 are in an earlier window)", off / 64, off % 64, off % 64 - 1);
-        done = skip;
-        len -= skip;
+    if (off >= nvalid * 64)
+        used = 0;
+    else if (len > nvalid * 64 - off)
+        used = nvalid * 64 - off;
+
+    if (skip && used) {
+        done = MIN(skip, used);
+        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, 0, done,
+            NULL, "Partial LBA Range Structure %u (its bytes %u:%u; bytes"
+            " %u:0 are in an earlier window)", off / 64, off % 64 + done - 1,
+            off % 64, off % 64 - 1);
     }
 
-    while (len >= 64) {
+    while (used - done >= 64) {
         ti =  proto_tree_add_bytes_format_value(tree, hf_nvme_set_features_tr_lbart, tvb, done, 64, NULL, "LBA Range Structure %u", (done + off) / 64);
         grp =  proto_item_add_subtree(ti, ett_data);
         proto_tree_add_item(grp, hf_nvme_set_features_tr_lbart_type, tvb, done, 1, ENC_LITTLE_ENDIAN);
@@ -9913,20 +10833,22 @@ static void dissect_nvme_set_features_transfer_lbart(tvbuff_t *tvb, proto_tree *
         proto_tree_add_item(grp, hf_nvme_set_features_tr_lbart_nlb, tvb, done+24, 8, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(grp, hf_nvme_set_features_tr_lbart_guid, tvb, done+32, 16, ENC_NA);
         proto_tree_add_item(grp, hf_nvme_set_features_tr_lbart_rsvd1, tvb, done+48, 16, ENC_NA);
-        len -= 64;
         done += 64;
     }
     /* A trailing partial entry. */
-    if (len)
-        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, done, len,
+    if (used > done)
+        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, done, used - done,
             NULL, "Partial LBA Range Structure %u (its bytes %u:0; the rest is"
-            " in a later window)", (done + off) / 64, len - 1);
+            " in a later window)", (done + off) / 64, used - done - 1);
+    if (len > used)
+        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, used, len - used,
+            NULL, "Unused LBA Range Type entries (past the %u that NUM counts)", nvalid);
 }
 
 static void dissect_nvme_set_features_transfer_apst(tvbuff_t *tvb, proto_tree *tree, unsigned off, unsigned len)
 {
     unsigned poff = 0;
-    /* Non-Operational Power State Transition table: 32 entries * 8 bytes =
+    /* Autonomous Power State Transition table: 32 entries * 8 bytes =
      * 256 bytes max.  Each entry's value is self-contained, but a nonzero
      * window offset moves where that 256-byte ceiling falls. */
     unsigned max_len = (off < 256) ? (256 - off) : 0;
@@ -9935,14 +10857,12 @@ static void dissect_nvme_set_features_transfer_apst(tvbuff_t *tvb, proto_tree *t
 
     if (len > max_len)
         len = max_len;
-    if (skip) {
-        if (skip >= len)
-            return;
-        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, 0, skip,
-            NULL, "Partial Non-Operational Power State Transition entry %u"
-            " (its bytes 7:%u)", off / 8, off % 8);
-        poff = skip;
-        len -= skip;
+    if (skip && len) {
+        poff = MIN(skip, len);
+        proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, 0, poff,
+            NULL, "Partial Autonomous Power State Transition entry %u"
+            " (its bytes %u:%u)", off / 8, off % 8 + poff - 1, off % 8);
+        len -= poff;
     }
     while (len >= 8) {
         add_group_mask_entry(tvb, tree, poff, 8, ASPEC(hf_nvme_set_features_tr_apst));
@@ -9951,20 +10871,23 @@ static void dissect_nvme_set_features_transfer_apst(tvbuff_t *tvb, proto_tree *t
     }
     if (len)
         proto_tree_add_bytes_format_value(tree, hf_nvme_gen_data, tvb, poff, len,
-            NULL, "Partial Non-Operational Power State Transition entry %u"
+            NULL, "Partial Autonomous Power State Transition entry %u"
             " (its bytes %u:0)", (off + poff) / 8, len - 1);
 }
 
-/* Timestamp (FID 0Eh): Figure 414 (Set) and 415 (Get) differ, and Get also
+/* Timestamp (FID 0Eh): Figure 479 (Set) and 480 (Get) differ, and Get also
  * arrives here, so branch on the opcode. */
 static void dissect_nvme_set_features_transfer_tst(tvbuff_t *tvb, proto_tree *tree,
                                                    struct nvme_cmd_ctx *cmd_ctx,
                                                    unsigned off, unsigned len)
 {
-    unsigned rel;
+    unsigned rel, n;
 
-    if (!nvme_field_in_window(off, len, 0, 8, &rel))
+    if (!nvme_field_in_window(off, len, 0, 8, &rel)) {
+        if (nvme_window_intersect(off, len, 0, 8, &rel, &n))
+            proto_tree_add_item(tree, hf_nvme_window_partial, tvb, rel, n, ENC_NA);
         return;
+    }
 
     if (cmd_ctx->opcode == NVME_AQ_OPC_GET_FEATURES)
         add_group_mask_entry(tvb, tree, rel, 8, ASPEC(hf_nvme_get_features_tr_tst));
@@ -9981,7 +10904,7 @@ nvme_add_tail_rsvd(tvbuff_t *tvb, proto_tree *grp, int hf, unsigned off, unsigne
 {
     unsigned poff = (off <= start) ? (start - off) : 0;
 
-    if (poff <= len && off <= 512) {
+    if (poff < len && off < 512) {
         unsigned max_len = (512 - off) - poff;
         unsigned rlen = len - poff;
         if (rlen > max_len)
@@ -10033,10 +10956,7 @@ static void dissect_nvme_set_features_transfer_hbs(tvbuff_t *tvb, proto_tree *tr
 }
 
 /* Host Metadata data structure, shared by the (Enhanced) Controller Metadata
- * and Namespace Metadata features (7Dh/7Eh/7Fh).
- * A 4 KiB structure: a 1-byte NMED count, a reserved byte, then a list of
- * variable-length Metadata Element Descriptors (a 4-byte header carrying
- * ET/ER/ELEN, followed by ELEN bytes of UTF-8 Element Value). */
+ * and Namespace Metadata features (7Dh/7Eh/7Fh). */
 static void dissect_nvme_host_metadata(tvbuff_t *tvb, proto_tree *tree, struct nvme_cmd_ctx *cmd_ctx, unsigned off, unsigned len)
 {
     const range_string *et_rs = (cmd_ctx->cmd_ctx.set_features.fid == F_NS_METADATA)
@@ -10081,6 +11001,7 @@ static void dissect_nvme_host_metadata(tvbuff_t *tvb, proto_tree *tree, struct n
         proto_item_append_text(et_ti, " (%s)", rval_to_str_const(et, et_rs, "Unknown"));
         proto_tree_add_item_ret_uint(med, hf_nvme_set_features_tr_hmd_med_er,
                                      tvb, pos, 4, ENC_LITTLE_ENDIAN, &er);
+        proto_tree_add_item(med, hf_nvme_set_features_tr_hmd_med_rsvd, tvb, pos, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(med, hf_nvme_set_features_tr_hmd_med_elen, tvb, pos, 4, ENC_LITTLE_ENDIAN);
         if (elen) {
             bool known = er == 0 && et >= 1 &&
@@ -10107,7 +11028,7 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
     /* Unknown selectors and partial fields stay raw. */
     proto_item *ti = proto_tree_add_item(tree, hf_nvme_gen_data, tvb, 0, len, ENC_NA);
     switch (fid) {
-    case F_HOST_MEM_BUF: /* Base 2.3 Figure 484; Set has no data buffer. */
+    case F_HOST_MEM_BUF: /* Base 2.4 Figure 553; Set has no data buffer. */
         if (get) {
             nvme_add_window_field(tvb, tree, hf_nvme_feat_hsize, off, len, 0, 4, ENC_LITTLE_ENDIAN);
             nvme_add_window_field(tvb, tree, hf_nvme_feat_hmdlal, off, len, 4, 4, ENC_LITTLE_ENDIAN);
@@ -10115,19 +11036,19 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             nvme_add_window_field(tvb, tree, hf_nvme_feat_hmdlec, off, len, 12, 4, ENC_LITTLE_ENDIAN);
         }
         break;
-    case F_CTRL_DATA_QUEUE: /* Figure 446 (447 in the surrounding prose is a typo). */
+    case F_CTRL_DATA_QUEUE: /* Figure 511. */
         if (get) {
             nvme_add_window_field(tvb, tree, hf_nvme_feat_hp, off, len, 0, 4, ENC_LITTLE_ENDIAN);
             nvme_add_window_field(tvb, tree, hf_nvme_feat_tpt, off, len, 4, 4, ENC_LITTLE_ENDIAN);
         }
         break;
-    case F_FDP_EVENTS: /* Figures 439-441: Set is bytes, Get is two-byte descriptors. */
+    case F_FDP_EVENTS: /* Figures 504-506: Set is bytes, Get is two-byte descriptors. */
         {
             unsigned count = (ctx->cmd_ctx.set_features.cdw11 >> 16) & 0xff;
             if (get) {
                 if (!ctx->cmd_ctx.set_features.response_count_valid) {
                     /* The count is NOET from a successful completion's Dword 0
-                     * (Figure 436); none is recorded before NVMe/TCP or RDMA
+                     * (Figure 501); none is recorded before NVMe/TCP or RDMA
                      * delivers that completion, or ever after an error or a
                      * TCP SUCCESS-flag completion. */
                     nvme_add_window_note(ti, NVME_WINDOW_RAW);
@@ -10142,12 +11063,12 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             }
         }
         break;
-    case F_NS_ADMIN_LABEL: /* Figure 442: a complete bounded UTF-8 string. */
+    case F_NS_ADMIN_LABEL: /* Figure 507: a complete bounded UTF-8 string. */
         if (!off && len >= 256)
             proto_tree_add_item(tree, hf_nvme_feat_nsal, tvb, 0, 256, ENC_UTF_8);
         break;
     case F_EMB_MGMT_CTRL_ADDR:
-    case F_HOST_MGMT_AGENT_ADDR: /* Figures 457-458: URI bytes, not a speculative IP address. */
+    case F_HOST_MGMT_AGENT_ADDR: /* Figures 528-529: URI bytes, not a speculative IP address. */
         nvme_add_window_field(tvb, tree, fid == F_EMB_MGMT_CTRL_ADDR ? hf_nvme_feat_emca : hf_nvme_feat_hmaa,
                               off, len, 4, 508, ENC_ASCII);
         break;
@@ -10159,7 +11080,7 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             nvme_add_window_field(tvb, tree, hf_nvme_feat_hostid_rsvd, off, len, 8, 8, ENC_NA);
         }
         break;
-    case F_CONF_DEV_PERSONALITY: /* Figures 450-451, Security Personality only. */
+    case F_CONF_DEV_PERSONALITY: /* Figures 516-517, Security Personality only. */
         if ((ctx->cmd_ctx.set_features.cdw13 & 0xff) != 1)
             return;
         if (get) {
@@ -10180,10 +11101,8 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
             NVME_WG(4, 4, hf_nvme_feat_svm_lvolt),
             NVME_WF(8, 4088, hf_nvme_feat_svm_rsvd, ENC_NA),
         };
-        if ((ctx->cmd_ctx.set_features.cdw11 & 0xf) != 1) {
-            proto_tree_add_item(tree, hf_nvme_gen_data, tvb, 0, len, ENC_NA);
+        if ((ctx->cmd_ctx.set_features.cdw11 & 0xf) != 1)
             return;
-        }
         nvme_add_window_fields(tvb, tree, off, len, svm, array_length(svm));
         break;
     }
@@ -10214,7 +11133,7 @@ dissect_nvme_feature_extra_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
         }
         break;
     }
-    case F_PERF_CHARACTERISTICS: /* NVM 1.2 Figures 102-104. */
+    case F_PERF_CHARACTERISTICS: /* NVM CS 1.3 Figures 103-105. */
         if (!get)
             return; /* Standard attributes are read-only; vendor data is opaque. */
         if ((ctx->cmd_ctx.set_features.cdw11 & 0xff) == 0) {
@@ -10250,9 +11169,25 @@ static void dissect_nvme_set_features_transfer(tvbuff_t *tvb, packet_info *pinfo
         return;
     }
     switch(cmd_ctx->cmd_ctx.set_features.fid) {
-        case F_LBA_RANGE_TYPE:
-            dissect_nvme_set_features_transfer_lbart(tvb, tree, off, len);
+        case F_LBA_RANGE_TYPE: {
+            unsigned num;
+            /* Set's CDW11 NUM is 0's based (NVM CS 1.3 Figure 94).  A Get's NUM
+             * is in its completion (Figure 95), which NVMe/TCP and RDMA deliver
+             * after the data, so it is known from the second pass on; there is
+             * none after an error. */
+            if (cmd_ctx->opcode == NVME_AQ_OPC_SET_FEATURES) {
+                num = cmd_ctx->cmd_ctx.set_features.cdw11;
+            } else if (cmd_ctx->cmd_ctx.set_features.response_count_valid) {
+                num = cmd_ctx->cmd_ctx.set_features.response_count;
+            } else {
+                nvme_add_window_note(proto_tree_add_item(tree, hf_nvme_gen_data, tvb, 0, len, ENC_NA),
+                                     "The number of valid entries (NUM) is not known from a successful"
+                                     " completion; the bytes are shown raw");
+                break;
+            }
+            dissect_nvme_set_features_transfer_lbart(tvb, tree, off, len, (num & 0x3f) + 1);
             break;
+        }
         case F_AUTO_PS_TRANSITION:
             dissect_nvme_set_features_transfer_apst(tvb, tree, off, len);
             break;
@@ -10301,7 +11236,7 @@ void nvme_update_transfer_request(packet_info *pinfo, struct nvme_cmd_ctx *cmd, 
     if (!q_ctx->qid) {
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF Data Request for %s", get_aq_opcode_name(cmd->opcode));
         if (cmd->opcode == NVME_AQ_OPC_IDENTIFY)
-            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", val_to_str_const(cmd->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
+            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", rval_to_str_const(cmd->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
         else if (cmd->opcode == NVME_AQ_OPC_GET_LOG_PAGE)
             col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", get_logpage_name_csi(cmd->cmd_ctx.get_logpage.lid, cmd->cmd_ctx.get_logpage.csi));
     } else {
@@ -10309,12 +11244,69 @@ void nvme_update_transfer_request(packet_info *pinfo, struct nvme_cmd_ctx *cmd, 
     }
 }
 
+/* Records how many of the 64 SQE bytes at off the capture cut off. */
+static void
+nvme_record_sqe_cut(struct nvme_cmd_ctx *cmd, tvbuff_t *tvb, unsigned off)
+{
+    unsigned have = tvb_captured_length_remaining(tvb, off);
+
+    cmd->sqe_cut = have < NVME_CMD_SIZE ? (uint8_t)(NVME_CMD_SIZE - have) : 0;
+}
+
+/* Whether the capture cut the command off before SQE byte end. */
+static bool
+nvme_sqe_cut_before(const struct nvme_cmd_ctx *cmd, unsigned end)
+{
+    return cmd->sqe_cut > NVME_CMD_SIZE - end;
+}
+
+/* Whether it cut off fields that select the structure of an Admin command's
+ * data: CNS and CSI (NVMe Base 2.4 Figures 333 and 334), LID to CSI (Figures
+ * 204 to 208), SECP, SPSP and AL or TL (Figures 457, 458, 461 and 462), or
+ * the CDW11 that lays out some Features data.  Features data whose FID was
+ * cut off is raw already. */
+static bool
+nvme_data_selectors_cut(const struct nvme_cmd_ctx *cmd)
+{
+    switch (cmd->opcode) {
+    case NVME_AQ_OPC_IDENTIFY:
+    case NVME_AQ_OPC_SECURITY_SEND:
+    case NVME_AQ_OPC_SECURITY_RECV:
+        return nvme_sqe_cut_before(cmd, 48);
+    case NVME_AQ_OPC_GET_LOG_PAGE:
+        return nvme_sqe_cut_before(cmd, 60);
+    case NVME_AQ_OPC_SET_FEATURES:
+    case NVME_AQ_OPC_GET_FEATURES:
+        /* EXHID (Figure 537), ATTRI (NVM CS 1.3 Figure 102) and a Set's
+         * NUM (NVM CS 1.3 Figure 94) are in CDW11, bytes 47:44. */
+        return (cmd->cmd_ctx.set_features.fid == F_HOST_ID ||
+                cmd->cmd_ctx.set_features.fid == F_PERF_CHARACTERISTICS ||
+                (cmd->cmd_ctx.set_features.fid == F_LBA_RANGE_TYPE &&
+                 cmd->opcode == NVME_AQ_OPC_SET_FEATURES)) &&
+               nvme_sqe_cut_before(cmd, 48);
+    default:
+        return false;
+    }
+}
+
+/* Notes why the reply bytes [off, off + len) stay raw. */
+static void
+nvme_add_reply_cut_note(proto_tree *tree, packet_info *pinfo, tvbuff_t *tvb,
+                        unsigned off, unsigned len, const struct nvme_cmd_ctx *cmd)
+{
+    proto_tree_add_expert_format(tree, pinfo, &ei_nvme_reply_sqe_cut, tvb, off, len,
+                                 "The capture holds only %u of the command's 64"
+                                 " bytes, not all the fields that select this"
+                                 " reply's structure; shown raw",
+                                 NVME_CMD_SIZE - cmd->sqe_cut);
+}
+
 static void dissect_nvme_security_data(tvbuff_t *tvb, packet_info *pinfo,
                                        proto_tree *tree,
                                        struct nvme_cmd_ctx *cmd_ctx,
                                        unsigned off, unsigned len,
                                        enum nvme_data_direction dir,
-                                       bool level0_prefix);
+                                       struct nvme_data_origin origin);
 
 bool
 nvme_dissect_admin_data_resp(tvbuff_t *nvme_tvb, packet_info *pinfo,
@@ -10323,7 +11315,7 @@ nvme_dissect_admin_data_resp(tvbuff_t *nvme_tvb, packet_info *pinfo,
                              struct nvme_data_origin origin,
                              enum nvme_data_direction dir)
 {
-    /* Admin data travels one way per opcode (NVMe Base 2.3 section 5). */
+    /* Admin data travels one way per opcode (NVMe Base 2.4 section 5). */
     enum nvme_data_direction defined;
 
     switch (cmd_ctx->opcode) {
@@ -10360,6 +11352,11 @@ nvme_dissect_admin_data_resp(tvbuff_t *nvme_tvb, packet_info *pinfo,
                                          ? "request" : "response");
         return false;
     }
+    if (nvme_data_selectors_cut(cmd_ctx)) {
+        /* The caller renders the bytes raw. */
+        nvme_add_reply_cut_note(cmd_tree, pinfo, nvme_tvb, 0, len, cmd_ctx);
+        return false;
+    }
 
     switch (cmd_ctx->opcode) {
     case NVME_AQ_OPC_IDENTIFY:
@@ -10378,7 +11375,7 @@ nvme_dissect_admin_data_resp(tvbuff_t *nvme_tvb, packet_info *pinfo,
     case NVME_AQ_OPC_SECURITY_SEND:
     case NVME_AQ_OPC_SECURITY_RECV:
         dissect_nvme_security_data(nvme_tvb, pinfo, cmd_tree, cmd_ctx, off, len,
-                                   dir, origin.level0_prefix);
+                                   dir, origin);
         return true;
     default:
         return false;
@@ -10450,21 +11447,19 @@ dissect_nvme_data_response(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *r
                                               nvme_tvb, 0, len, NULL,
                                               "%s, offset %u", str_opcode, off);
         }
-        /* The Security Send's data frame outlives a decode from a copy. */
-        if (cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND) {
-            persistent->cmd_ctx.security.request_frame =
-                cmd_ctx->cmd_ctx.security.request_frame;
-            persistent->cmd_ctx.security.request_ordinal =
-                cmd_ctx->cmd_ctx.security.request_ordinal;
-        }
+        /* The Security Send's data frame, its scope and whether it may advance
+         * state outlive a decode from a copy: the completion needs them. */
+        if (cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND)
+            persistent->cmd_ctx.security = cmd_ctx->cmd_ctx.security;
     }
     if (is_inline)
         return;
     col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF Data for %s", str_opcode);
     if (!q_ctx->qid) {
-        if (cmd_ctx->opcode == NVME_AQ_OPC_IDENTIFY)
-            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s, offset %u", val_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"), off);
-        else if (cmd_ctx->opcode == NVME_AQ_OPC_GET_LOG_PAGE)
+        /* No structure name if the capture cut off its selecting fields. */
+        if (cmd_ctx->opcode == NVME_AQ_OPC_IDENTIFY && !nvme_data_selectors_cut(cmd_ctx))
+            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s, offset %u", rval_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"), off);
+        else if (cmd_ctx->opcode == NVME_AQ_OPC_GET_LOG_PAGE && !nvme_data_selectors_cut(cmd_ctx))
             col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s, offset %u", get_logpage_name_csi(cmd_ctx->cmd_ctx.get_logpage.lid, cmd_ctx->cmd_ctx.get_logpage.csi), off);
     } else {
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, ", ", "offset %u", off);
@@ -10473,7 +11468,7 @@ dissect_nvme_data_response(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *r
 
 static void add_nvme_qid(char *result, uint32_t val)
 {
-    snprintf(result, ITEM_LABEL_LENGTH, "%x (%s)", val, val ? "IOQ" : "AQ");
+    snprintf(result, ITEM_LABEL_LENGTH, "%u (%s)", val, val ? "IOQ" : "AQ");
 }
 
 static void add_zero_base(char *result, uint32_t val)
@@ -10490,6 +11485,8 @@ static
 void dissect_nvmeof_fabric_connect_cmd(proto_tree *cmd_tree, packet_info *pinfo, tvbuff_t *cmd_tvb,
         struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd, unsigned off)
 {
+    proto_item *ti;
+    proto_tree *cattr;
     uint32_t qid;
 
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_rsvd1, cmd_tvb,
@@ -10504,13 +11501,32 @@ void dissect_nvmeof_fabric_connect_cmd(proto_tree *cmd_tree, packet_info *pinfo,
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_sqsize, cmd_tvb,
                         44+off, 2, ENC_LITTLE_ENDIAN);
 
-    add_group_mask_entry(cmd_tvb, cmd_tree, 46+off, 1, ASPEC(hf_nvmeof_cmd_connect_cattr));
+    ti = proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_cattr[0], cmd_tvb,
+                             46+off, 1, ENC_LITTLE_ENDIAN);
+    cattr = proto_item_add_subtree(ti, ett_data);
+    /* Figure 635: PRIOCLASS is only valid for I/O Queues, and KATO is
+     * reserved for them. */
+    ti = proto_tree_add_item(cattr, hf_nvmeof_cmd_connect_cattr[1], cmd_tvb,
+                             46+off, 1, ENC_LITTLE_ENDIAN);
+    if (qid == 0)
+        proto_item_append_text(ti, " (not valid on the Admin Queue)");
+    for (unsigned i = 2; i < array_length(hf_nvmeof_cmd_connect_cattr); i++)
+        proto_tree_add_item(cattr, hf_nvmeof_cmd_connect_cattr[i], cmd_tvb,
+                            46+off, 1, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_rsvd2, cmd_tvb,
                         47+off, 1, ENC_NA);
-    proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_kato, cmd_tvb,
-                        48+off, 4, ENC_LITTLE_ENDIAN);
+    ti = proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_kato, cmd_tvb,
+                             48+off, 4, ENC_LITTLE_ENDIAN);
+    if (qid != 0)
+        proto_item_append_text(ti, " (reserved for an I/O Queue)");
+    /* Figure 635: NVMSETID is only valid for I/O Queues; in a Connect for
+     * the Admin Queue the controller ignores it. */
+    ti = proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_nvmsetid, cmd_tvb,
+                             52+off, 2, ENC_LITTLE_ENDIAN);
+    if (qid == 0)
+        proto_item_append_text(ti, " (ignored on the Admin Queue)");
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_connect_rsvd3, cmd_tvb,
-                        52+off, 12, ENC_NA);
+                        54+off, 10, ENC_NA);
 }
 
 static
@@ -10529,8 +11545,12 @@ void dissect_nvmeof_fabric_auth_cmd(proto_tree *cmd_tree, packet_info *pinfo, tv
                         42+off, 1, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_auth_secp, cmd_tvb,
                         43+off, 1, ENC_LITTLE_ENDIAN);
-    proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_auth_al, cmd_tvb,
-                        44+off, 4, ENC_LITTLE_ENDIAN);
+    /* Figure 633: Transfer Length for Authentication Send; Figure 631:
+     * Allocation Length for Authentication Receive. */
+    proto_tree_add_item(cmd_tree,
+                        cmd->cmd_ctx.fabric_cmd.fctype == NVME_FCTYPE_AUTH_SEND ?
+                            hf_nvmeof_cmd_auth_tl : hf_nvmeof_cmd_auth_al,
+                        cmd_tvb, 44+off, 4, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_auth_rsdv3, cmd_tvb,
                         48+off, 16, ENC_NA);
 }
@@ -10545,7 +11565,8 @@ static void dissect_nvme_fabric_disconnect_cmd(proto_tree *cmd_tree, tvbuff_t *c
                         42+off, 22, ENC_NA);
 }
 
-static uint32_t dissect_nvme_fabric_prop_cmd_common(proto_tree *cmd_tree, tvbuff_t *cmd_tvb, unsigned off, uint8_t *size)
+static uint32_t dissect_nvme_fabric_prop_cmd_common(proto_tree *cmd_tree, packet_info *pinfo,
+                                                    tvbuff_t *cmd_tvb, unsigned off, uint8_t *size)
 {
     proto_item *ti;
     proto_tree *grp;
@@ -10568,14 +11589,17 @@ static uint32_t dissect_nvme_fabric_prop_cmd_common(proto_tree *cmd_tree, tvbuff
 
     proto_tree_add_item_ret_uint(cmd_tree, hf_nvmeof_cmd_prop_get_set_offset, cmd_tvb,
                                  44+off, 4, ENC_LITTLE_ENDIAN, &prop_off);
+    col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s",
+                        rval_to_str_const(prop_off, prop_offset_tbl, "Unknown Property"));
     return prop_off;
 }
 
-static void dissect_nvmeof_fabric_prop_get_cmd(proto_tree *cmd_tree, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd, unsigned off)
+static void dissect_nvmeof_fabric_prop_get_cmd(proto_tree *cmd_tree, packet_info *pinfo, tvbuff_t *cmd_tvb,
+                                               struct nvme_cmd_ctx *cmd, unsigned off)
 {
-    /* The CQE's value width is the PRS asked for here (Figure 586). */
+    /* The CQE's value width is the PRS asked for here (Figure 642). */
     cmd->cmd_ctx.fabric_cmd.prop_get.offset =
-        dissect_nvme_fabric_prop_cmd_common(cmd_tree, cmd_tvb, off,
+        dissect_nvme_fabric_prop_cmd_common(cmd_tree, pinfo, cmd_tvb, off,
                                             &cmd->cmd_ctx.fabric_cmd.prop_get.attr);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_prop_get_rsvd2, cmd_tvb,
                         48+off, 16, ENC_NA);
@@ -10583,12 +11607,12 @@ static void dissect_nvmeof_fabric_prop_get_cmd(proto_tree *cmd_tree, tvbuff_t *c
 
 static void add_500ms_units(char *result, uint64_t val)
 {
-    snprintf(result, ITEM_LABEL_LENGTH, "%" PRIx64 " (%" PRIu64 " ms)", val, val * 500);
+    snprintf(result, ITEM_LABEL_LENGTH, "0x%" PRIx64 " (%" PRIu64 " ms)", val, val * 500);
 }
 
 static void add_ccap_css(char *result, uint64_t val)
 {
-    /* Base 2.3 Figure 36, CAP.CSS (bits 44:37) is a bitmask, not an enum:
+    /* Base 2.4 Figure 36, CAP.CSS (bits 44:37) is a bitmask, not an enum:
      * bit 7 NOIOCSS, bit 6 IOCSS, bits 5:1 Reserved, bit 0 NCSS. */
     char buf[64] = "";
     bool have_bit = false;
@@ -10612,7 +11636,7 @@ static void add_ccap_css(char *result, uint64_t val)
     if (!have_bit)
         (void)g_strlcat(buf, "None", sizeof(buf));
 
-    snprintf(result, ITEM_LABEL_LENGTH, "%" PRIx64 " (%s)", val, buf);
+    snprintf(result, ITEM_LABEL_LENGTH, "0x%" PRIx64 " (%s)", val, buf);
 }
 
 static void dissect_nvmeof_fabric_prop_data(proto_tree *tree, tvbuff_t *tvb, unsigned off, unsigned prop_off, uint8_t attr)
@@ -10641,22 +11665,36 @@ static void dissect_nvmeof_fabric_prop_data(proto_tree *tree, tvbuff_t *tvb, uns
         proto_tree_add_item(grp, hf_nvmeof_prop_get_set_data_4B_rsvd, tvb,
                         off+4, 4, ENC_LITTLE_ENDIAN);
 }
-static void dissect_nvmeof_fabric_prop_set_cmd(proto_tree *cmd_tree, tvbuff_t *cmd_tvb, struct nvme_cmd_ctx *cmd, unsigned off)
+static void dissect_nvmeof_fabric_prop_set_cmd(proto_tree *cmd_tree, packet_info *pinfo, tvbuff_t *cmd_tvb,
+                                               struct nvme_cmd_ctx *cmd, unsigned off)
 {
     uint8_t attr;
     uint32_t prop_off;
 
-    prop_off = dissect_nvme_fabric_prop_cmd_common(cmd_tree, cmd_tvb, off, &attr);
+    prop_off = dissect_nvme_fabric_prop_cmd_common(cmd_tree, pinfo, cmd_tvb, off, &attr);
     cmd->cmd_ctx.fabric_cmd.prop_get.offset = prop_off;
     dissect_nvmeof_fabric_prop_data(cmd_tree, cmd_tvb, 48+off, prop_off, attr);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_prop_set_rsvd, cmd_tvb,
                         56+off, 8, ENC_NA);
 }
 
-static void dissect_nvmeof_fabric_generic_cmd(proto_tree *cmd_tree, tvbuff_t *cmd_tvb, unsigned off)
+static void dissect_nvmeof_fabric_generic_cmd(proto_tree *cmd_tree, packet_info *pinfo, tvbuff_t *cmd_tvb,
+        struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd, uint8_t fctype, unsigned off)
 {
-    proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_generic_rsvd1, cmd_tvb,
-                        5+off, 35, ENC_NA);
+    uint8_t dtd = fctype & 0x3;
+
+    /* Figure 95: a Fabrics command that transfers data (DTD 01b or 10b,
+     * which vendor specific commands follow too) has SGL1 at bytes 39:24.
+     * A reserved FCTYPE is aborted, so its bytes stay raw. */
+    if (fctype >= 0xC0 && (dtd == 0x1 || dtd == 0x2)) {
+        proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_generic_rsvd1, cmd_tvb,
+                            5+off, 19, ENC_NA);
+        dissect_nvme_cmd_sgl(cmd_tvb, cmd_tree, hf_nvmeof_cmd_generic_sgl1,
+            q_ctx, cmd, off, PINFO_FD_VISITED(pinfo));
+    } else {
+        proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_generic_rsvd1, cmd_tvb,
+                            5+off, 35, ENC_NA);
+    }
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_generic_field, cmd_tvb,
                         40+off, 24, ENC_NA);
 }
@@ -10667,8 +11705,10 @@ void dissect_nvmeof_fabric_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tre
     proto_tree *cmd_tree;
     proto_item *ti;
     uint8_t fctype;
-    uint32_t prop_off;
 
+    nvme_record_sqe_cut(cmd, nvme_tvb, off);
+    /* Stored before the FCTYPE read, which throws on a capture cut short. */
+    cmd->opcode = NVME_FABRIC_OPC;
     fctype = tvb_get_uint8(nvme_tvb, 4+off);
     cmd->cmd_ctx.fabric_cmd.fctype = fctype;
 
@@ -10679,15 +11719,18 @@ void dissect_nvmeof_fabric_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tre
     proto_tree_add_bytes_format(cmd_tree, hf_nvmeof_cmd_opc, nvme_tvb, off, 1, NULL, "Opcode: 0x%x (Fabric Command)",
                                 NVME_FABRIC_OPC);
     col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF %s", rval_to_str_const(fctype, fctype_tbl, "Unknown Command"));
-    prop_off = tvb_get_uint32(nvme_tvb, 44+off, ENC_LITTLE_ENDIAN);
 
-    cmd->opcode = NVME_FABRIC_OPC;
     if (link_data_req)
         nvme_publish_to_data_req_link(cmd_tree, nvme_tvb, hf_nvmeof_data_req, cmd);
     nvme_publish_to_data_tr_links(cmd_tree, nvme_tvb, hf_nvmeof_data_tr, cmd);
     nvme_publish_to_cqe_link(cmd_tree, nvme_tvb, hf_nvmeof_cqe_pkt, cmd);
 
+    /* Figure 96: CDW0 byte 1 is PSDT, Reserved and FUSE. */
+    proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_psdt, nvme_tvb,
+                        1+off, 1, ENC_NA);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_rsvd, nvme_tvb,
+                        1+off, 1, ENC_NA);
+    proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_fuse, nvme_tvb,
                         1+off, 1, ENC_NA);
     proto_tree_add_item(cmd_tree, hf_nvmeof_cmd_cid, nvme_tvb,
                         2+off, 2, ENC_LITTLE_ENDIAN);
@@ -10699,12 +11742,10 @@ void dissect_nvmeof_fabric_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tre
         dissect_nvmeof_fabric_connect_cmd(cmd_tree, pinfo, nvme_tvb, q_ctx, cmd, off);
         break;
     case NVME_FCTYPE_PROP_GET:
-        col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", val_to_str_const(prop_off, prop_offset_tbl, "Unknown Property"));
-        dissect_nvmeof_fabric_prop_get_cmd(cmd_tree, nvme_tvb, cmd, off);
+        dissect_nvmeof_fabric_prop_get_cmd(cmd_tree, pinfo, nvme_tvb, cmd, off);
         break;
     case NVME_FCTYPE_PROP_SET:
-        col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", val_to_str_const(prop_off, prop_offset_tbl, "Unknown Property"));
-        dissect_nvmeof_fabric_prop_set_cmd(cmd_tree, nvme_tvb, cmd, off);
+        dissect_nvmeof_fabric_prop_set_cmd(cmd_tree, pinfo, nvme_tvb, cmd, off);
         break;
     case NVME_FCTYPE_DISCONNECT:
         dissect_nvme_fabric_disconnect_cmd(cmd_tree, nvme_tvb, off);
@@ -10714,7 +11755,7 @@ void dissect_nvmeof_fabric_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tre
         dissect_nvmeof_fabric_auth_cmd(cmd_tree, pinfo, nvme_tvb, q_ctx, cmd, off);
         break;
     default:
-        dissect_nvmeof_fabric_generic_cmd(cmd_tree, nvme_tvb, off);
+        dissect_nvmeof_fabric_generic_cmd(cmd_tree, pinfo, nvme_tvb, q_ctx, cmd, fctype, off);
         break;
     }
 }
@@ -10723,7 +11764,7 @@ static void
 dissect_nvmeof_fabric_connect_cmd_data(tvbuff_t *data_tvb, proto_tree *data_tree,
                                      unsigned pkt_off, unsigned off, unsigned len)
 {
-    /* NVMe Base 2.3 Figure 580: Connect Command Data. */
+    /* NVMe Base 2.4 Figure 636: Connect Command Data. */
     static const nvme_window_field connect_fields[] = {
         NVME_WF(0, 16, hf_nvmeof_cmd_connect_data_hostid, ENC_NA),
         NVME_WF(16, 2, hf_nvmeof_cmd_connect_data_cntlid, ENC_LITTLE_ENDIAN),
@@ -10733,21 +11774,21 @@ dissect_nvmeof_fabric_connect_cmd_data(tvbuff_t *data_tvb, proto_tree *data_tree
         NVME_WF(768, 256, hf_nvmeof_cmd_connect_data_rsvd1, ENC_NA),
     };
 
-    nvme_add_window_fields_at(data_tvb, data_tree, pkt_off, off, len, connect_fields,
-                              array_length(connect_fields));
+    nvme_add_identify_window_fields_at(data_tvb, data_tree, pkt_off, off, len, connect_fields,
+                                       array_length(connect_fields));
 }
 
+/* tr_off is where this data starts in the command's data. */
 void
 dissect_nvmeof_cmd_data(tvbuff_t *data_tvb, packet_info *pinfo, proto_tree *data_tree,
-                                 unsigned pkt_off, struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd, unsigned len)
+                                 unsigned pkt_off, struct nvme_cmd_ctx *cmd, unsigned len,
+                                 uint32_t tr_off)
 {
-    uint32_t tr_off = (PINFO_FD_VISITED(pinfo)) ? nvme_lookup_data_tr_off(q_ctx, pinfo->num) : cmd->tr_bytes;
-
     if (!pkt_off) {
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeoF Data for %s, offset %u",
             rval_to_str_const(cmd->cmd_ctx.fabric_cmd.fctype, fctype_tbl, "Unknown Command"), tr_off);
     }
-    if (cmd->cmd_ctx.fabric_cmd.fctype == NVME_FCTYPE_CONNECT && len >= 768)
+    if (cmd->cmd_ctx.fabric_cmd.fctype == NVME_FCTYPE_CONNECT)
         dissect_nvmeof_fabric_connect_cmd_data(data_tvb, data_tree, pkt_off, tr_off, len);
 }
 
@@ -10758,27 +11799,67 @@ dissect_nvmeof_status_prop_get(proto_tree *cqe_tree, tvbuff_t *cqe_tvb, struct n
                                     cmd->cmd_ctx.fabric_cmd.prop_get.attr);
 }
 
+/* Fabrics response bytes 07:00 (NVMe Base 2.4 Figures 100 and 632-644),
+ * which depend on the command and on status, the Status Field of the same
+ * CQE.  Successful Completion is SCT 0h / SC 00h; CRD, M and DNR do not
+ * count. */
 static void
-dissect_nvmeof_cqe_status_8B(proto_tree *cqe_tree, tvbuff_t *cqe_tvb,
-                                  struct nvme_cmd_ctx *cmd, unsigned off)
+dissect_nvmeof_cqe_status_8B(proto_tree *cqe_tree, packet_info *pinfo, tvbuff_t *cqe_tvb,
+                             struct nvme_cmd_ctx *cmd, unsigned off, uint16_t status)
 {
+    unsigned sct = (status & 0xE00) >> 9;
+    unsigned sc = (status & 0x1FE) >> 1;
+    bool success = sct == 0 && sc == 0;
+
     switch (cmd->cmd_ctx.fabric_cmd.fctype) {
     case NVME_FCTYPE_CONNECT:
-        proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_cntlid, cqe_tvb,
-                            0+off, 2, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_authreq, cqe_tvb,
-                            2+off, 2, ENC_LITTLE_ENDIAN);
-        proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_rsvd, cqe_tvb,
-                            4+off, 4, ENC_NA);
+        /* Figure 638 for Dword 0; bytes 07:04 are Reserved (Figure 637). */
+        if (success) {
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_cntlid, cqe_tvb,
+                                0+off, 2, ENC_LITTLE_ENDIAN);
+            add_group_mask_entry(cqe_tvb, cqe_tree, 2+off, 2,
+                                 ASPEC(hf_nvmeof_cqe_connect_authreq));
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_rsvd, cqe_tvb,
+                                4+off, 4, ENC_NA);
+        } else if (sct == NVME_CQE_SCT_COMMAND &&
+                   sc == NVMEOF_CQE_SC_CMD_CNCT_INV_PARAMS) {
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_ipo, cqe_tvb,
+                                0+off, 2, ENC_LITTLE_ENDIAN);
+            add_group_mask_entry(cqe_tvb, cqe_tree, 2+off, 1,
+                                 ASPEC(hf_nvmeof_cqe_connect_iattr));
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_rsvd, cqe_tvb,
+                                3+off, 5, ENC_NA);
+        } else {
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_connect_rsvd, cqe_tvb,
+                                0+off, 8, ENC_NA);
+        }
         break;
     case NVME_FCTYPE_PROP_GET:
-        dissect_nvmeof_status_prop_get(cqe_tree, cqe_tvb, cmd, off);
+        /* Figure 642: a value only if the command is successful, of the
+         * property that the command's ATTRIB and OFST (Figure 641) name. */
+        if (success && nvme_sqe_cut_before(cmd, 48)) {
+            proto_tree_add_item(cqe_tree, hf_nvmeof_prop_get_set_data, cqe_tvb,
+                                0+off, 8, ENC_NA);
+            nvme_add_reply_cut_note(cqe_tree, pinfo, cqe_tvb, 0+off, 8, cmd);
+        } else if (success)
+            dissect_nvmeof_status_prop_get(cqe_tree, cqe_tvb, cmd, off);
+        else
+            proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_rsvd, cqe_tvb,
+                                0+off, 8, ENC_NA);
         break;
     case NVME_FCTYPE_PROP_SET:
         proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_prop_set_rsvd, cqe_tvb,
                             0+off, 8, ENC_NA);
         break;
+    case NVME_FCTYPE_AUTH_SEND:
+    case NVME_FCTYPE_AUTH_RECV:
+    case NVME_FCTYPE_DISCONNECT:
+        /* Figures 632, 634 and 640. */
+        proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_rsvd, cqe_tvb,
+                            0+off, 8, ENC_NA);
+        break;
     default:
+        /* Reserved and vendor specific FCTYPEs: Figure 100. */
         proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_sts, cqe_tvb,
                             0+off, 8, ENC_LITTLE_ENDIAN);
         break;
@@ -10791,7 +11872,8 @@ const char *get_nvmeof_cmd_string(uint8_t fctype)
     return rval_to_str_const(fctype, fctype_tbl, "Unknown Fabric Command");
 }
 
-static void dissect_nvme_cqe_common(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree, unsigned off, bool nvmeof);
+static void dissect_nvme_cqe_common(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree, unsigned off,
+                                    bool nvmeof, const struct nvme_cmd_ctx *fabric_cmd, uint16_t qid);
 
 void
 dissect_nvmeof_fabric_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo,
@@ -10805,12 +11887,28 @@ dissect_nvmeof_fabric_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo,
     ti = proto_tree_add_item(nvme_tree, hf_nvmeof_cqe, nvme_tvb,
                              0+off, NVME_CQE_SIZE, ENC_NA);
 
+    if (nvme_sqe_cut_before(cmd, 5)) {
+        /* FCTYPE (SQE byte 4, Figure 95) was not captured: it names no command. */
+        col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF CQE");
+        cqe_tree = proto_item_add_subtree(ti, ett_data);
+        nvme_publish_to_cmd_link(cqe_tree, nvme_tvb, hf_nvmeof_cmd_pkt, cmd);
+        nvme_publish_cmd_latency(cqe_tree, cmd, hf_nvmeof_cmd_latency);
+        proto_tree_add_item(cqe_tree, hf_nvmeof_cqe_sts, nvme_tvb, 0+off, 8, ENC_LITTLE_ENDIAN);
+        nvme_add_reply_cut_note(cqe_tree, pinfo, nvme_tvb, 0+off, 8, cmd);
+        dissect_nvme_cqe_common(nvme_tvb, pinfo, cqe_tree, off, true, NULL, 0);
+        return;
+    }
+
     if (fctype != NVME_FCTYPE_PROP_GET && fctype != NVME_FCTYPE_PROP_SET)
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF CQE for %s", rval_to_str_const(fctype, fctype_tbl, "Unknown Command"));
+    else if (nvme_sqe_cut_before(cmd, 48))
+        /* Only the command's OFST (Figures 641 and 643) names the property. */
+        col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF CQE for Property %s",
+                            (fctype == NVME_FCTYPE_PROP_GET) ? "Get" : "Set");
     else
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMeOF CQE for Property %s %s",
                             (fctype == NVME_FCTYPE_PROP_GET) ? "Get" : "Set",
-                            val_to_str_const(cmd->cmd_ctx.fabric_cmd.prop_get.offset, prop_offset_tbl, "Unknown Property"));
+                            rval_to_str_const(cmd->cmd_ctx.fabric_cmd.prop_get.offset, prop_offset_tbl, "Unknown Property"));
 
     proto_item_append_text(ti, " (For Cmd: %s)", rval_to_str_const(fctype, fctype_tbl, "Unknown Cmd"));
 
@@ -10820,9 +11918,13 @@ dissect_nvmeof_fabric_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo,
                                  cmd);
     nvme_publish_cmd_latency(cqe_tree, cmd, hf_nvmeof_cmd_latency);
 
-    dissect_nvmeof_cqe_status_8B(cqe_tree, nvme_tvb, cmd, off);
+    /* The Status Field (bytes 15:14) is added after bytes 07:00, by
+     * dissect_nvme_cqe_common(), so it is read here, as dissect_nvme_cqe()
+     * does for Dword 0. */
+    dissect_nvmeof_cqe_status_8B(cqe_tree, pinfo, nvme_tvb, cmd, off,
+                                 tvb_get_uint16(nvme_tvb, off+14, ENC_LITTLE_ENDIAN));
 
-    dissect_nvme_cqe_common(nvme_tvb, pinfo, cqe_tree, off, true);
+    dissect_nvme_cqe_common(nvme_tvb, pinfo, cqe_tree, off, true, NULL, 0);
 }
 
 /* Raw CDW10-CDW15, except those whose bit (CDW10 = bit 0) is set in decoded. */
@@ -10912,9 +12014,15 @@ static const range_string self_test_stc_rvals[] = {
 
 static void dissect_nvme_self_test_cmd(tvbuff_t *cmd_tvb, proto_tree *cmd_tree)
 {
-    add_group_mask_entry(cmd_tvb, cmd_tree, 40, 4, ASPEC(hf_nvme_self_test_dword10));
+    proto_tree *grp = proto_item_add_subtree(proto_tree_add_item(cmd_tree,
+        hf_nvme_self_test_dword10[0], cmd_tvb, 40, 4, ENC_LITTLE_ENDIAN), ett_data);
+    uint32_t stc;
+
+    proto_tree_add_item_ret_uint(grp, hf_nvme_self_test_dword10[1], cmd_tvb, 40, 4,
+                                 ENC_LITTLE_ENDIAN, &stc);
+    proto_tree_add_item(grp, hf_nvme_self_test_dword10[2], cmd_tvb, 40, 4, ENC_LITTLE_ENDIAN);
     /* Base 2.4 Figure 178: DSTP is vendor specific only for STC Eh. */
-    if ((tvb_get_uint8(cmd_tvb, 40) & 0x0f) == 0xe) {
+    if (stc == 0xe) {
         dissect_nvme_raw_cdws(cmd_tvb, cmd_tree, 0x21);
         proto_tree_add_item(cmd_tree, hf_nvme_self_test_dstp, cmd_tvb, 60, 4, ENC_LITTLE_ENDIAN);
     } else {
@@ -11035,9 +12143,17 @@ static const range_string security_secp_tbl[] = {
     { 0x04, 0x04, "TCG Storage - SP 4" },
     { 0x05, 0x05, "TCG Storage - SP 5" },
     { 0x06, 0x06, "TCG Storage - SP 6" },
+    { 0x07, 0x07, "CbCS" },
+    { 0x20, 0x20, "Tape Data Encryption" },
+    { 0x21, 0x21, "Data Encryption Configuration" },
+    { 0x40, 0x40, "SA Creation Capabilities" },
+    { 0x41, 0x41, "IKEv2-SCSI" },
     { 0xE9, 0xE9, "NVMe over Fabrics Authentication" },
     { 0xEA, 0xEA, "NVMe (RPMB / CDP Authentication)" },
+    { 0xEC, 0xEC, "JEDEC UFS" },
+    { 0xED, 0xED, "SD Card TrustedFlash Security" },
     { 0xEE, 0xEE, "IEEE 1667" },
+    { 0xEF, 0xEF, "ATA Device Server Password Security" },
     { 0xF0, 0xFF, "Vendor Specific" },
     { 0, 0, NULL }
 };
@@ -11059,11 +12175,8 @@ static const range_string security_ea_nssf_tbl[] = {
     { 0, 0, NULL }
 };
 
-/* Security Send Command Dword 10 and Security Receive Command Dword 10
- * share an identical layout: SECP/SPSP1/SPSP0/NSSF.
- * The SECP and SPSP selectors are saved in cmd_ctx so the data payload
- * (request data for Send, response data for Receive) can be dispatched to
- * the matching security-protocol dissector. */
+/* Command Dword 10 of Security Send and Security Receive.  SECP and SPSP are
+ * saved in cmd_ctx to pick the dissector for the data. */
 static proto_item *dissect_nvme_security_dword10(tvbuff_t *cmd_tvb, proto_tree *cmd_tree,
                                                  struct nvme_cmd_ctx *cmd_ctx)
 {
@@ -11080,7 +12193,7 @@ static proto_item *dissect_nvme_security_dword10(tvbuff_t *cmd_tvb, proto_tree *
     proto_tree_add_item_ret_uint(grp, hf_nvme_security_dword10[3], cmd_tvb, dw10_off, 4, ENC_LITTLE_ENDIAN, &spsp0);
     nssf_ti = proto_tree_add_item(grp, hf_nvme_security_dword10[4], cmd_tvb, dw10_off, 4, ENC_LITTLE_ENDIAN);
     cmd_ctx->cmd_ctx.security.secp = (uint8_t)secp;
-    /* SPSP1:SPSP0 is one value (Figures 394/398), bytes 42:41. */
+    /* SPSP1:SPSP0 is one value (Figures 457/461), bytes 42:41. */
     cmd_ctx->cmd_ctx.security.spsp = (uint16_t)((spsp1 << 8) | spsp0);
     ti = proto_tree_add_uint(grp, hf_nvme_security_spsp, cmd_tvb, dw10_off + 1, 2,
                              cmd_ctx->cmd_ctx.security.spsp);
@@ -11104,8 +12217,11 @@ static void dissect_nvme_security_cmd(tvbuff_t *cmd_tvb, packet_info *pinfo,
                                       proto_tree *cmd_tree,
                                       struct nvme_cmd_ctx *cmd_ctx, int hf_dword11)
 {
+    static uint32_t last_reassembly_id;
     proto_item *secp_item, *tl_item;
 
+    if (!PINFO_FD_VISITED(pinfo))
+        cmd_ctx->cmd_ctx.security.reassembly_id = ++last_reassembly_id;
     secp_item = dissect_nvme_security_dword10(cmd_tvb, cmd_tree, cmd_ctx);
     /* SIIS 1.20 Tables 23/24. */
     if (cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND &&
@@ -11183,7 +12299,8 @@ static bool dissect_nvme_security_info_resp(tvbuff_t *tvb, proto_tree *tree,
     unsigned shown = MIN(declared, available);
     /* The selected or allocated bytes may hold only a prefix. */
     if (declared > available)
-        nvme_add_window_note(length_item, NVME_WINDOW_RAW);
+        nvme_add_window_note(length_item, "The declared length exceeds the data present;"
+                                          " only the bytes present are decoded");
     if (hf_body < 0) {
         for (unsigned i = 0; i < shown; i++)
             proto_tree_add_item(grp, hf_nvme_security_info_protocol, tvb,
@@ -11197,18 +12314,101 @@ static bool dissect_nvme_security_info_resp(tvbuff_t *tvb, proto_tree *tree,
     return true;
 }
 
+static tvbuff_t *
+nvme_add_joined_security_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                              const fragment_head *head)
+{
+    tvbuff_t *whole = tvb_new_chain(tvb, head->tvb_data);
+
+    add_new_data_source(pinfo, whole, "Reassembled Security data");
+    for (fragment_item *part = head->next; part; part = part->next)
+        if (part->len)
+            proto_item_set_generated(proto_tree_add_uint(tree, hf_nvme_security_data_part,
+                                                         whole, part->offset, part->len,
+                                                         part->frame));
+    return whole;
+}
+
+/* Joins TCG Security data split over several transport data blocks.  Returns
+ * the whole data for the part that completes it, else NULL.  Over RDMA that
+ * may be any part: the transfers of a command are not ordered by offset
+ * (NVMe/RDMA 1.3 section 3.3). */
+static tvbuff_t *
+nvme_join_security_data(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
+                        const struct nvme_cmd_ctx *cmd_ctx,
+                        unsigned off, unsigned len, bool more)
+{
+    fragment_head *head = fragment_add_check(&nvme_security_reassembly_table, tvb, 0, pinfo,
+                                             cmd_ctx->cmd_ctx.security.reassembly_id, NULL,
+                                             off, len, more);
+    bool here = head && head->reassembled_in == pinfo->num;
+
+    if (head && !here)
+        proto_item_set_generated(proto_tree_add_uint(tree, hf_nvme_security_reassembled_in,
+                                                     tvb, 0, 0, head->reassembled_in));
+    if (!here)
+        return NULL;
+    /* Later passes find the data for each part in this frame.  Only NVMe/TCP
+     * puts several in one, in offset order (NVMe/TCP 1.3 section 3.3.2). */
+    for (fragment_item *part = head->next; part; part = part->next)
+        if (part->frame == pinfo->num && part->offset > off)
+            return NULL;
+    return nvme_add_joined_security_data(tvb, pinfo, tree, head);
+}
+
+void
+nvme_finish_security_receive(tvbuff_t *cqe_tvb, packet_info *pinfo, proto_tree *root_tree,
+                             const struct nvme_cmd_ctx *cmd_ctx)
+{
+    uint32_t id = cmd_ctx->cmd_ctx.security.reassembly_id;
+    struct nvme_security_info sec;
+    fragment_head *head;
+    proto_tree *tree;
+    tvbuff_t *whole;
+    unsigned end = 0;
+
+    if (cmd_ctx->opcode != NVME_AQ_OPC_SECURITY_RECV ||
+        (tvb_get_letohs(cqe_tvb, 14) & 0x0ffe))
+        return;
+    if (!PINFO_FD_VISITED(pinfo)) {
+        head = fragment_get(&nvme_security_reassembly_table, pinfo, id, NULL);
+        if (!head)
+            return;
+        end = head->contiguous_len;
+        for (fragment_item *part = head->next; part; part = part->next)
+            if (part->offset > end)
+                return;
+        if (!end)
+            return;
+    }
+    /* An empty last part completes the data in this frame. */
+    head = fragment_add_check(&nvme_security_reassembly_table, cqe_tvb, 0, pinfo, id, NULL,
+                              end, 0, false);
+    if (!head)
+        return;
+    tree = proto_item_add_subtree(proto_tree_add_item(root_tree, proto_nvme, cqe_tvb, 0, 0,
+                                                      ENC_NA), ett_data);
+    whole = nvme_add_joined_security_data(cqe_tvb, pinfo, tree, head);
+    sec = nvme_security_info_of(cmd_ctx, false);
+    dissector_try_uint_with_data(nvme_security_secp_table, sec.secp, whole, pinfo, tree, true, &sec);
+}
+
 /* Security Send/Receive data: dispatched to "nvme.security.secp" only from
- * offset 0 and not known short (a short Receive still is); else raw. */
+ * offset 0 and not known short (a short Receive still is); else raw.  Split
+ * data of the TCG protocols is dispatched whole, with the part that completes
+ * it. */
 static void dissect_nvme_security_data(tvbuff_t *tvb, packet_info *pinfo,
                                        proto_tree *tree,
                                        struct nvme_cmd_ctx *cmd_ctx,
                                        unsigned off, unsigned len,
                                        enum nvme_data_direction dir,
-                                       bool level0_prefix)
+                                       struct nvme_data_origin origin)
 {
     bool is_send = dir == NVME_DATA_DIR_HOST_TO_CONTROLLER;
     uint32_t xfer_len = cmd_ctx->cmd_ctx.security.xfer_len;
-    bool partial = is_send && xfer_len != 0 && len < xfer_len;
+    uint8_t secp = cmd_ctx->cmd_ctx.security.secp;
+    const char *note = "";
+    bool partial;
     proto_item *ti;
 
     if ((uint64_t)off + len > xfer_len) {
@@ -11221,15 +12421,37 @@ static void dissect_nvme_security_data(tvbuff_t *tvb, packet_info *pinfo,
         return;
     }
 
+    /* A Send ends at TL: LAST_PDU of H2CData ends only one R2T's data
+     * (NVMe/TCP 1.3 3.3.2.2).  Level 0 Discovery keeps its prefix decode, and
+     * an NVMe-MI response (completion_first) carries one whole window. */
+    bool more = off + len < xfer_len && (is_send || origin.more_follows);
+    if (len > 0 && (off != 0 || more) && origin.window != NVME_DATA_WINDOW_UNKNOWN &&
+        !origin.completion_first &&
+        (secp == 0x02 || (secp == 0x01 && cmd_ctx->cmd_ctx.security.spsp != 0x0001))) {
+        tvbuff_t *whole = nvme_join_security_data(tvb, pinfo, tree, cmd_ctx, off, len, more);
+
+        if (whole) {
+            tvb = whole;
+            off = 0;
+            len = tvb_reported_length(whole);
+        } else {
+            note = more ? "; part of split data, not decoded here" :
+                          "; not decoded here, not all other parts came before it";
+        }
+    }
+
+    partial = (is_send && xfer_len != 0 && len < xfer_len) || *note;
     if (off == 0 && len > 0 && !partial) {
         struct nvme_security_info sec = nvme_security_info_of(cmd_ctx, is_send);
         tvbuff_t *sec_tvb = tvb_new_subset_length(tvb, 0, len);
 
-        sec.level0_prefix = !is_send && level0_prefix;
-        if (is_send && sec.state_valid && !PINFO_FD_VISITED(pinfo) &&
+        sec.level0_prefix = !is_send && origin.level0_prefix;
+        /* Data whose completion is still to come (any Send's, an in-band
+         * Receive's) may yet fail: name it, so that the failure can. */
+        if (!origin.completion_first && sec.state_valid && !PINFO_FD_VISITED(pinfo) &&
             !sec.request_frame) {
-            /* Several Sends can end in one frame: tell them apart, counting
-             * in the frame's own dissection. */
+            /* Several can end in one frame: tell them apart, counting in the
+             * frame's own dissection. */
             unsigned ordinal = GPOINTER_TO_UINT(p_get_proto_data(pinfo->pool, pinfo,
                                                 proto_nvme, NVME_SEC_SEND_ORDINAL_KEY));
 
@@ -11247,7 +12469,8 @@ static void dissect_nvme_security_data(tvbuff_t *tvb, packet_info *pinfo,
             return;
     }
     proto_tree_add_bytes_format_value(tree, hf_nvme_security_data, tvb, 0, len, NULL,
-                                      "NVMe Security Protocol Data (offset %u, %u bytes)", off, len);
+                                      "NVMe Security Protocol Data (offset %u, %u bytes)%s",
+                                      off, len, note);
 }
 
 /* Base 2.4 Figure 446. */
@@ -11343,7 +12566,7 @@ static const range_string export_port_sel_rvals[] = {
     { 0, 0, NULL }
 };
 
-/* NVM CS 1.3 Figure 138. */
+/* NVM CS 1.3 Figure 138; also RATYPE, the ATYPE the host should use (Figure 114). */
 static const range_string lba_atype_rvals[] = {
     { 0x00, 0x01, "Reserved" },
     { 0x02, 0x02, "Return tracked allocated LBAs in the specified range" },
@@ -11354,8 +12577,68 @@ static const range_string lba_atype_rvals[] = {
     { 0, 0, NULL }
 };
 
-/* Base 2.4 Figures 162-163, 369, 375, 383, 397, 443, 446, 587-588, 618;
- * NVM CS 1.3 Figures 136-138.  A dword with no decoded field stays raw. */
+/* NVM CS 1.3 Figure 138: RL 0h runs from SLBA to the end of the namespace. */
+static void add_lba_status_rl(char *result, uint32_t val)
+{
+    if (val == 0)
+        snprintf(result, ITEM_LABEL_LENGTH, "0 (SLBA through NSZE - 1)");
+    else
+        snprintf(result, ITEM_LABEL_LENGTH, "%u", val);
+}
+
+/* CDW10 of the Manage Exported commands (Base 2.4 Figures 369, 375, 397, 618):
+ * MOS (15:08) and MOSE (31:16) are reserved unless the operation defines them. */
+static void
+dissect_nvme_export_dword10(tvbuff_t *tvb, proto_tree *tree, uint8_t opcode, uint8_t sel)
+{
+    int hf_bit8 = -1;
+    int hf_mos = hf_nvme_admin_export_rsvd[0];
+    int hf_mose = hf_nvme_admin_export_rsvd[2];
+
+    switch (opcode) {
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV:
+        proto_tree_add_item(tree, hf_nvme_admin_export_recv_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        if (sel == 0x00)
+            hf_bit8 = hf_nvme_admin_export_ra;          /* Figure 383 */
+        else if (sel == 0x03)
+            hf_mose = hf_nvme_admin_export_ecntlid;     /* Figure 388 */
+        else if (sel == 0x04)
+            hf_mose = hf_nvme_admin_export_epid;        /* Figure 391 */
+        break;
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND:
+        proto_tree_add_item(tree, hf_nvme_admin_export_subsys_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        if (sel == 0x02)
+            hf_bit8 = hf_nvme_admin_export_ra;          /* Figure 399 */
+        break;
+    case NVME_AQ_OPC_MANAGE_EXP_NS:
+        proto_tree_add_item(tree, hf_nvme_admin_export_ns_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        /* Figure 371 gives ANDSF as bits 15:00, but MOS has only 8 bits. */
+        if (sel == 0x01)
+            hf_mos = hf_nvme_admin_export_andsf;
+        break;
+    case NVME_AQ_OPC_MANAGE_EXP_PORT:
+        proto_tree_add_item(tree, hf_nvme_admin_export_port_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        if (sel == 0x01)
+            hf_bit8 = hf_nvme_admin_export_gepid;       /* Figure 619 */
+        break;
+    }
+    /* Only the Receive and Send commands have vendor specific operations. */
+    if (sel >= 0xc0 && (opcode == NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV ||
+                        opcode == NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND)) {
+        hf_mos = hf_nvme_admin_export_mos;
+        hf_mose = hf_nvme_admin_export_mose;
+    }
+    if (hf_bit8 >= 0) {
+        proto_tree_add_item(tree, hf_bit8, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        hf_mos = hf_nvme_admin_export_rsvd[1];
+    }
+    proto_tree_add_item(tree, hf_mos, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(tree, hf_mose, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+}
+
+/* Base 2.4 Figures 162-163, 369, 375, 397, 443, 446-447, 587-588, 618; NVM CS
+ * 1.3 Figures 136-138.  A dword with no decoded field stays raw; one with a
+ * decoded field shows its other bits too. */
 static void
 dissect_nvme_admin_fields(tvbuff_t *tvb, proto_tree *tree, struct nvme_cmd_ctx *cmd_ctx)
 {
@@ -11366,26 +12649,33 @@ dissect_nvme_admin_fields(tvbuff_t *tvb, proto_tree *tree, struct nvme_cmd_ctx *
     case NVME_AQ_OPC_NS_MGMT:
         cmd_ctx->cmd_ctx.admin_mgmt.sel = sel & 0x0f;
         proto_tree_add_item(tree, hf_nvme_admin_ns_mgmt_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_ns_mgmt_rsvd[0], tvb, 40, 4, ENC_LITTLE_ENDIAN);
         /* Figure 447: CSI applies to the Create operation only. */
         if (!(sel & 0x0f)) {
+            proto_tree_add_item(tree, hf_nvme_admin_ns_mgmt_rsvd[1], tvb, 44, 4, ENC_LITTLE_ENDIAN);
             proto_tree_add_item(tree, hf_nvme_admin_ns_csi, tvb, 44, 4, ENC_LITTLE_ENDIAN);
             decoded |= 0x02;
         }
         break;
     case NVME_AQ_OPC_NS_ATTACH:
         proto_tree_add_item(tree, hf_nvme_admin_ns_attach_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_ns_attach_rsvd, tvb, 40, 4, ENC_LITTLE_ENDIAN);
         break;
     case NVME_AQ_OPC_VIRT_MGMT:
         cmd_ctx->cmd_ctx.admin_mgmt.sel = sel & 0x0f;
         proto_tree_add_item(tree, hf_nvme_admin_vm_act, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_vm_rsvd[0], tvb, 40, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_vm_rt, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_vm_rsvd[1], tvb, 40, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_vm_cntlid, tvb, 40, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_vm_nr, tvb, 44, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_vm_rsvd[2], tvb, 44, 4, ENC_LITTLE_ENDIAN);
         decoded |= 0x02;
         break;
     case NVME_AQ_OPC_CAP_MGMT:
         cmd_ctx->cmd_ctx.admin_mgmt.sel = sel & 0x0f;
         proto_tree_add_item(tree, hf_nvme_admin_cap_oper, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_cap_rsvd, tvb, 40, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_cap_elid, tvb, 40, 4, ENC_LITTLE_ENDIAN);
         /* Figures 163-164: CAPL/CAPU apply to the two Create operations. */
         if ((sel & 0x0f) == 1 || (sel & 0x0f) == 3) {
@@ -11393,27 +12683,17 @@ dissect_nvme_admin_fields(tvbuff_t *tvb, proto_tree *tree, struct nvme_cmd_ctx *
             decoded |= 0x06;
         }
         break;
-    case NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS:
-        proto_tree_add_item(tree, hf_nvme_admin_export_recv_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
-        /* Figure 383: RA is the MOS of Create Exported NVM Subsystem only. */
-        if (sel == 0)
-            proto_tree_add_item(tree, hf_nvme_admin_export_ra, tvb, 40, 4, ENC_LITTLE_ENDIAN);
-        break;
-    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS:
-        proto_tree_add_item(tree, hf_nvme_admin_export_subsys_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
-        if (sel == 2)
-            proto_tree_add_item(tree, hf_nvme_admin_export_ra, tvb, 40, 4, ENC_LITTLE_ENDIAN);
-        break;
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV:
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND:
     case NVME_AQ_OPC_MANAGE_EXP_NS:
-        proto_tree_add_item(tree, hf_nvme_admin_export_ns_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
-        break;
     case NVME_AQ_OPC_MANAGE_EXP_PORT:
-        proto_tree_add_item(tree, hf_nvme_admin_export_port_sel, tvb, 40, 4, ENC_LITTLE_ENDIAN);
+        dissect_nvme_export_dword10(tvb, tree, cmd_ctx->opcode, sel);
         break;
     case NVME_AQ_OPC_GET_LBA_STATUS:
         proto_tree_add_item(tree, hf_nvme_admin_lba_slba, tvb, 40, 8, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_lba_mndw, tvb, 48, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_lba_atype, tvb, 52, 4, ENC_LITTLE_ENDIAN);
+        proto_tree_add_item(tree, hf_nvme_admin_lba_rsvd, tvb, 52, 4, ENC_LITTLE_ENDIAN);
         proto_tree_add_item(tree, hf_nvme_admin_lba_rl, tvb, 52, 4, ENC_LITTLE_ENDIAN);
         decoded = 0x0f;
         break;
@@ -11441,7 +12721,7 @@ nvme_dissect_admin_sqe_cdws(tvbuff_t *sqe_tvb, packet_info *pinfo,
         /* CNS is one byte (CDW10 07:00); byte 41 is reserved */
         cmd_ctx->cmd_ctx.cmd_identify.cns = tvb_get_uint8(sqe_tvb, 40);
         cmd_ctx->cmd_ctx.cmd_identify.csi = tvb_get_uint8(sqe_tvb, 47);
-        col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", val_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
+        col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", rval_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
         dissect_nvme_identify_cmd(sqe_tvb, tree);
         break;
     case NVME_AQ_OPC_GET_LOG_PAGE:
@@ -11486,13 +12766,20 @@ nvme_dissect_admin_sqe_cdws(tvbuff_t *sqe_tvb, packet_info *pinfo,
     case NVME_AQ_OPC_NS_ATTACH:
     case NVME_AQ_OPC_VIRT_MGMT:
     case NVME_AQ_OPC_CAP_MGMT:
-    case NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS:
-    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS:
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV:
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND:
     case NVME_AQ_OPC_MANAGE_EXP_NS:
     case NVME_AQ_OPC_MANAGE_EXP_PORT:
     case NVME_AQ_OPC_GET_LBA_STATUS:
     case NVME_AQ_OPC_SANITIZE_NS:
         dissect_nvme_admin_fields(sqe_tvb, tree, cmd_ctx);
+        break;
+    case NVME_AQ_OPC_MIGRATION_RECV:
+    case NVME_AQ_OPC_CTRL_DATA_QUEUE:
+        /* SEL (CDW10 07:00, Base 2.4 Figures 167 and 409) selects the CQE
+         * Dword 0 layout; the command itself stays raw. */
+        cmd_ctx->cmd_ctx.admin_mgmt.sel = tvb_get_uint8(sqe_tvb, 40);
+        dissect_nvme_unhandled_cmd(sqe_tvb, tree);
         break;
     default:
         dissect_nvme_unhandled_cmd(sqe_tvb, tree);
@@ -11505,9 +12792,11 @@ dissect_nvme_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_tree,
                  struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx)
 {
     proto_tree *cmd_tree;
-    proto_item *ti, *opc_item;
+    proto_item *ti, *opc_item, *psdt_item;
+    uint8_t psdt;
 
     col_set_str(pinfo->cinfo, COL_PROTOCOL, "NVMe");
+    nvme_record_sqe_cut(cmd_ctx, nvme_tvb, 0);
     ti = proto_tree_add_item(root_tree, proto_nvme, nvme_tvb, 0,
                              NVME_CMD_SIZE, ENC_NA);
     proto_item_append_text(ti, " (Cmd)");
@@ -11531,8 +12820,11 @@ dissect_nvme_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_tree,
                         1, 1, ENC_NA);
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_rsvd, nvme_tvb,
                         1, 1, ENC_NA);
-    proto_tree_add_item(cmd_tree, hf_nvme_cmd_psdt, nvme_tvb,
-                        1, 1, ENC_NA);
+    psdt_item = proto_tree_add_item_ret_uint8(cmd_tree, hf_nvme_cmd_psdt, nvme_tvb,
+                        1, 1, ENC_NA, &psdt);
+    if (psdt != 1)
+        proto_item_append_text(psdt_item, " (shall be 01b over Fabrics; the data pointer"
+                               " is decoded as an SGL)");
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_cid, nvme_tvb,
                         2, 2, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(cmd_tree, hf_nvme_cmd_nsid, nvme_tvb,
@@ -11573,7 +12865,7 @@ const char *nvme_get_opcode_string(uint8_t opcode, uint16_t qid)
 const char *
 nvme_get_admin_opcode_string(uint8_t opcode, uint8_t csi)
 {
-    /* Base 2.3 Figures 142 and 327: the CSI-specific Admin commands. */
+    /* Base 2.4 Figures 143 and 337: the CSI-specific Admin commands. */
     switch (opcode) {
     case NVME_AQ_OPC_GET_LBA_STATUS:
         if (csi >= 0x30 && csi <= 0x3f)
@@ -11591,12 +12883,14 @@ nvme_get_admin_opcode_string(uint8_t opcode, uint8_t csi)
 }
 
 /* Whether the command at off shows an Admin queue: an Admin-only opcode,
- * a Property Get/Set, or an Admin/I-O shared opcode with NSID 0h (Base 2.3
- * Figures 142, 574, 589; NVM CS 1.2 Figure 21). A heuristic. */
+ * a Property Get/Set, or an Admin/I-O shared opcode with an NSID that no I/O
+ * command has: 0h, or for most FFFFFFFFh (Base 2.4 Figures 143, 630, 645;
+ * NVM CS 1.3 Figure 22 note 2). A heuristic. */
 bool
 nvme_cmd_implies_admin_queue(tvbuff_t *tvb, unsigned off)
 {
     uint8_t opcode = tvb_get_uint8(tvb, off);
+    uint32_t nsid;
 
     switch (opcode) {
     case NVME_FABRIC_OPC:
@@ -11609,15 +12903,24 @@ nvme_cmd_implies_admin_queue(tvbuff_t *tvb, unsigned off)
         default:
             return false;
         }
-    case NVME_AQ_OPC_ASYNC_EVE_REQ:     /* Verify */
-    case NVME_AQ_OPC_KEEP_ALIVE:        /* Cancel */
-    case NVME_AQ_OPC_MI_SEND:           /* I/O Management Send */
-    case NVME_AQ_OPC_SANITIZE:          /* I/O vendor specific */
-        return tvb_bytes_exist(tvb, off + 4, 4) &&
-               tvb_get_uint32(tvb, off + 4, ENC_LITTLE_ENDIAN) == 0;
+    case NVME_AQ_OPC_DELETE_SQ:         /* the queue commands are not Fabrics ones */
+    case NVME_AQ_OPC_CREATE_SQ:
+    case NVME_AQ_OPC_DELETE_CQ:
+    case NVME_AQ_OPC_CREATE_CQ:
+        return false;
     default:
-        return opcode < 0x80 && !nvme_admin_opcode_is_reserved(opcode) &&
-               try_val_to_str(opcode, ioq_opc_tbl) == NULL;
+        if (nvme_admin_opcode_is_reserved(opcode))
+            return false;
+        if (opcode < 0x80 && try_val_to_str(opcode, ioq_opc_tbl) == NULL)
+            return true;
+        if (opcode >= 0x80 && opcode != NVME_AQ_OPC_SANITIZE)
+            return false;   /* I/O vendor specific */
+        if (!tvb_bytes_exist(tvb, off + 4, 4))
+            return false;
+        nsid = tvb_get_letohl(tvb, off + 4);
+        /* Cancel (Keep Alive's opcode) takes FFFFFFFFh. */
+        return nsid == 0 || (nsid == 0xffffffff && opcode < 0x80 &&
+                             opcode != NVME_AQ_OPC_KEEP_ALIVE);
     }
 }
 
@@ -11625,8 +12928,10 @@ static const char *get_cqe_sc_string(unsigned sct, unsigned sc, bool nvmeof)
 {
     switch (sct) {
         case NVME_CQE_SCT_GENERIC: return rval_to_str_const(sc, nvme_cqe_sc_gen_tbl, "Unknown Status Code");
-        case NVME_CQE_SCT_COMMAND: return (nvmeof) ? val_to_str_const(sc, nvmeof_cqe_sc_cmd_tbl, "Unknown Fabrics Status Code") :
-            rval_to_str_const(sc, nvme_cqe_sc_cmd_tbl, "Unknown Status Code");
+        case NVME_CQE_SCT_COMMAND:
+            if (nvmeof && sc >= 0x80 && sc <= 0xbf)
+                return rval_to_str_const(sc, nvmeof_cqe_sc_cmd_tbl, "Unknown Fabrics Status Code");
+            return rval_to_str_const(sc, nvme_cqe_sc_cmd_tbl, "Unknown Status Code");
         case NVME_CQE_SCT_MEDIA: return rval_to_str_const(sc, nvme_cqe_sc_media_tbl, "Unknown Status Code");
         case NVME_CQE_SCT_PATH: return rval_to_str_const(sc, nvme_cqe_sc_path_tbl, "Unknown Status Code");
         case NVME_CQE_SCT_VENDOR: return "Vendor Specific";
@@ -11640,7 +12945,8 @@ static const value_string nvme_cqe_aev_aet_dword0_tbl[] = {
     { 0x2, "Notice" },
     { 0x3, "Immediate" },
     { 0x4, "One-Shot" },
-    { 0x6, "IO Command Set specific status" },
+    { 0x5, "Reserved" },
+    { 0x6, "I/O Command specific status" },
     { 0x7, "Vendor specific" },
     { 0, NULL },
 };
@@ -11692,41 +12998,53 @@ static const value_string nvme_cqe_aev_status_nvm_tbl[] = {
     { 0, NULL },
 };
 
-/* NVMe Base 2.3 Figure 156: AET 011b event information. */
+/* NVMe Base 2.4 Figure 157: AET 011b event information. */
 static const value_string nvme_cqe_aev_status_immediate_tbl[] = {
     { 0x0, "NVM Subsystem Normal Shutdown" },
     { 0x1, "Temperature Threshold Hysteresis Recovery" },
     { 0, NULL },
 };
 
-/* NVMe Base 2.3 Figure 157: AET 100b event information. */
+/* NVMe Base 2.4 Figure 158: AET 100b event information. */
 static const value_string nvme_cqe_aev_status_oneshot_tbl[] = {
     { 0x0, "Controller Data Queue Tail Pointer" },
     { 0x1, "Controller Data Queue Full Error" },
     { 0x2, "Power Threshold Exceeded" },
+    { 0x3, "Voltage Threshold Event" },
     { 0, NULL },
 };
 
-static bool
+/* NVMe Base 2.4 Figure 159: Voltage Threshold Type (VTHT). */
+static const value_string nvme_cqe_aev_vtht_vals[] = {
+    { 0x0, "Overvoltage Threshold" },
+    { 0x1, "Undervoltage Threshold" },
+    { 0x2, "Reserved" },
+    { 0x3, "Reserved" },
+    { 0, NULL },
+};
+
+/* The raw dword comes first, as not every Reserved bit has a field. */
+static void
 dissect_nvme_feature_extra_cqe(tvbuff_t *tvb, proto_tree *tree, unsigned pos, unsigned fid)
 {
+    proto_tree_add_item(tree, hf_nvme_cqe_dword0, tvb, pos, 4, ENC_LITTLE_ENDIAN);
     switch (fid) {
-    case F_HOST_MEM_BUF: /* Base 2.3 Figure 483, not Set's MR/CTZ bits. */
+    case F_HOST_MEM_BUF: /* Base 2.4 Figure 552, not Set's MR/CTZ bits. */
         nvme_add_dword_fields(tvb, tree, pos, hf_nvme_feat_ehm,
                               hf_nvme_feat_hmnare, hf_nvme_feat_hmnar, -1); break;
     case F_IO_CMD_SET_PROFILE:
-        proto_tree_add_item(tree, hf_nvme_cmd_set_features_dword11_iocsp[1], tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
+        proto_tree_add_item(tree, hf_nvme_cqe_get_features_dword0_iocsci, tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
     case F_SPINUP_CONTROL:
         proto_tree_add_item(tree, hf_nvme_feat_scs, tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
     case F_POWER_LOSS_SIG_CONF:
-        proto_tree_add_item(tree, hf_nvme_cmd_set_features_dword11_plsc[1], tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
-    case F_FDP: /* Figure 435: CDW12 value, not CDW11's ENDGID. */
+        proto_tree_add_item(tree, hf_nvme_cqe_get_features_dword0_plsm, tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
+    case F_FDP: /* Figure 500: CDW12 value, not CDW11's ENDGID. */
         nvme_add_dword_fields(tvb, tree, pos, hf_nvme_feat_fdpcidx, hf_nvme_feat_fdpe, -1, -1); break;
     case F_FDP_EVENTS:
         proto_tree_add_item(tree, hf_nvme_feat_noet, tvb, pos, 4, ENC_LITTLE_ENDIAN); break;
     case F_CTRL_DATA_QUEUE:
         nvme_add_dword_fields(tvb, tree, pos, hf_nvme_feat_cdqid, hf_nvme_feat_etpt, -1, -1); break;
-    case F_CONF_DEV_PERSONALITY: /* Figure 449: PPSC, not Set's CHPS. */
+    case F_CONF_DEV_PERSONALITY: /* Figure 514: PPSC, not Set's CHPS. */
         nvme_add_dword_fields(tvb, tree, pos, hf_nvme_feat_perid, hf_nvme_feat_perfs,
                               hf_nvme_feat_ppsc, hf_nvme_feat_pmdss); break;
     case F_POWER_LIMIT:
@@ -11744,21 +13062,33 @@ dissect_nvme_feature_extra_cqe(tvbuff_t *tvb, proto_tree *tree, unsigned pos, un
     case F_VOLTAGE_MEASUREMENT: /* Base 2.4 Figure 526. */
         nvme_add_dword_fields(tvb, tree, pos, hf_nvme_feat_vm_act, hf_nvme_feat_vm_rsvd, -1, -1); break;
     case F_BP_WRITE_PROT_CONF:
-        nvme_add_dword_fields(tvb, tree, pos, hf_nvme_cmd_set_features_dword11_bpwpc[1],
-                              hf_nvme_cmd_set_features_dword11_bpwpc[2], -1, -1); break;
+        nvme_add_dword_fields(tvb, tree, pos, hf_nvme_cqe_get_features_dword0_bpwps[0],
+                              hf_nvme_cqe_get_features_dword0_bpwps[1], -1, -1); break;
     default:
-        return false;
+        break;
     }
-    return true;
+}
+
+void
+nvme_note_success_flag(struct nvme_cmd_ctx *cmd_ctx)
+{
+    if (cmd_ctx->opcode == NVME_AQ_OPC_GET_FEATURES &&
+        cmd_ctx->cmd_ctx.set_features.fid == F_LBA_RANGE_TYPE) {
+        cmd_ctx->cmd_ctx.set_features.response_count = 0;
+        cmd_ctx->cmd_ctx.set_features.response_count_valid = true;
+    }
 }
 
 void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe_tree,
                                 uint16_t status, struct nvme_cmd_ctx *cmd_ctx)
 {
-    /* Success is SCT and SC both 0h (NVMe Base 2.3 Figures 96, 101-103). */
+    /* Success is SCT and SC both 0h (NVMe Base 2.4 Figures 97, 102-104). */
     bool cqe_success = ((status & 0xFFE) == 0);
+    /* FDP Events NOET and LBA Range Type NUM (NVM CS 1.3 Figure 95) size
+     * the data buffer. */
     if (cmd_ctx->opcode == NVME_AQ_OPC_GET_FEATURES &&
-        cmd_ctx->cmd_ctx.set_features.fid == F_FDP_EVENTS) {
+        (cmd_ctx->cmd_ctx.set_features.fid == F_FDP_EVENTS ||
+         cmd_ctx->cmd_ctx.set_features.fid == F_LBA_RANGE_TYPE)) {
         cmd_ctx->cmd_ctx.set_features.response_count_valid =
             cqe_success && cmd_ctx->cmd_ctx.set_features.sel < 3;
         if (cmd_ctx->cmd_ctx.set_features.response_count_valid)
@@ -11783,11 +13113,11 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
         {
             if (cmd_ctx->cmd_ctx.set_features.fid == F_NUM_OF_QUEUES)
                 add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_dword0_sf_nq));
-            /* Base 2.3 section 5.2.26.1.27: Dword 0 is Figure 456. */
+            /* Base 2.4 section 5.2.30.1.28: Dword 0 is Figure 524. */
             else if (cmd_ctx->cmd_ctx.set_features.fid == F_POWER_MEASUREMENT)
-                nvme_add_dword_fields(nvme_tvb, cqe_tree, dw0_off, hf_nvme_feat_pm_smtr,
-                                      hf_nvme_feat_pm_pmgn, hf_nvme_feat_pm_pme, -1);
-            /* NVM CS 1.2 section 4.1.3.5: Set also reports the attributes in effect (Figure 99). */
+                nvme_add_dword_fields(nvme_tvb, cqe_tree, dw0_off, hf_nvme_cqe_dword0, hf_nvme_feat_pm_smtr,
+                                      hf_nvme_feat_pm_pmgn, hf_nvme_feat_pm_pme);
+            /* NVM CS 1.3 section 4.1.3.6: Set also reports the attributes in effect (Figure 100). */
             else if (cmd_ctx->cmd_ctx.set_features.fid == F_LBA_ST_INF_REP_INT)
                 add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_get_features_dword0_lbasi));
             else
@@ -11795,12 +13125,12 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
             break;
         }
         case NVME_AQ_OPC_GET_FEATURES:
-            /* Select 011b: Dword 0 is the supported capabilities (Figure 199). */
+            /* Select 011b: Dword 0 is the supported capabilities (Figure 201). */
             if (cmd_ctx->cmd_ctx.set_features.sel == NVME_GET_FEATURES_SEL_SUPPORTED_CAPS) {
                 add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_get_features_dword0_caps));
                 break;
             }
-            /* A reserved Select (Figure 196) gives Dword 0 no defined meaning. */
+            /* A reserved Select (Figure 198) gives Dword 0 no defined meaning. */
             if (cmd_ctx->cmd_ctx.set_features.sel > NVME_GET_FEATURES_SEL_SUPPORTED_CAPS) {
                 proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
                 break;
@@ -11832,8 +13162,7 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
                 case F_RSRV_PRST: add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_get_features_dword0_rsrvp)); break;
                 case F_NS_WRITE_CONF: add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_get_features_dword0_nswp)); break;
                 default:
-                    if (!dissect_nvme_feature_extra_cqe(nvme_tvb, cqe_tree, dw0_off, cmd_ctx->cmd_ctx.set_features.fid))
-                        proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
+                    dissect_nvme_feature_extra_cqe(nvme_tvb, cqe_tree, dw0_off, cmd_ctx->cmd_ctx.set_features.fid);
                     break;
             }
             break;
@@ -11844,7 +13173,7 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
             unsigned i;
             uint8_t aet;
             uint8_t aei;
-            /* Event information table per AET (Base 2.3 Figures 152-157). */
+            /* Event information table per AET (Base 2.4 Figures 153-158). */
             static const value_string *const aei_tbls[8] = {
                 nvme_cqe_aev_status_error_tbl, nvme_cqe_aev_status_smart_tbl,
                 nvme_cqe_aev_status_notice_tbl, nvme_cqe_aev_status_immediate_tbl,
@@ -11858,9 +13187,13 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
              * byte 2 is the Log Page Identifier. */
             aet = tvb_get_uint8(nvme_tvb, dw0_off) & 0x7;
             aei = tvb_get_uint8(nvme_tvb, dw0_off + 1);
+            /* The figures reserve every value that the tables do not name. */
             if (aei_tbls[aet])
-                proto_item_append_text(ti, " (%s)", val_to_str_const(aei, aei_tbls[aet], "Unknown"));
-            proto_tree_add_item(grp, hf_nvme_cqe_aev_dword0[4], nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
+                proto_item_append_text(ti, " (%s)", val_to_str_const(aei, aei_tbls[aet], "Reserved"));
+            /* Base 2.4 section 5.2.2: Immediate and One-Shot events have no
+             * log page, so their LID is not named (Figure 151). */
+            proto_tree_add_item(grp, (aet == 0x3 || aet == 0x4) ? hf_nvme_cqe_aev_lpi_raw :
+                                hf_nvme_cqe_aev_dword0[4], nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
             proto_tree_add_item(grp, hf_nvme_cqe_aev_dword0[5], nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
             break;
         }
@@ -11885,6 +13218,23 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
             else
                 proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
             break;
+        case NVME_AQ_OPC_ABORT: /* Base 2.4 Figure 148. */
+            add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_abort_dword0));
+            break;
+        case NVME_AQ_OPC_MIGRATION_RECV:
+            /* Base 2.4 Figure 416: CSUP for Get Controller State (SEL 0h). */
+            if (cmd_ctx->cmd_ctx.admin_mgmt.sel == 0)
+                add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_get_ctrl_state_dword0));
+            else
+                proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
+            break;
+        case NVME_AQ_OPC_CTRL_DATA_QUEUE:
+            /* Base 2.4 Figure 174: CDQID for Create Controller Data Queue (SEL 0h). */
+            if (cmd_ctx->cmd_ctx.admin_mgmt.sel == 0)
+                add_group_mask_entry(nvme_tvb, cqe_tree, dw0_off, 4, ASPEC(hf_nvme_cqe_cdq_dword0));
+            else
+                proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
+            break;
         default:
             proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, dw0_off, 4, ENC_LITTLE_ENDIAN);
             break;
@@ -11892,12 +13242,13 @@ void nvme_dissect_admin_cqe_dw0(tvbuff_t *nvme_tvb, int dw0_off, proto_tree *cqe
 }
 
 /* Admin commands allowed over NVMe-MI (NVMe-MI 2.2 Figure 137) and the
- * Command Specific Status Codes defined for each: Base 2.4 Figure 104 joined
- * with the per-command figures (e.g. Figure 331 for Get Log Page), and NVM
- * CS 1.3 Figure 19 for 82h.  Where Figure 104 and a per-command figure
- * disagree on a value (Set Features 2Bh, Sanitize Namespace 3Ch), Figure 104
- * is used. */
-static const uint8_t sc_get_log_page[] = { 0x09, 0x1f, 0x29 };
+ * Command Specific Status Codes of each: Base 2.4 Figure 104, the per-command
+ * figures and text (section 5.2.19.1.5 for 2Dh 1Fh, Figure 587 for 1Ch 38h),
+ * Figure 106 for Get Log Page 90h, and NVM CS 1.3 Figure 19 for 82h.  Where
+ * Figure 104 and a per-command figure disagree (Set Features 2Bh vs Figure 554
+ * 15h, Sanitize Namespace 3Ch vs Figure 455 12h), Figure 104's value is here
+ * and dissect_nvme_cqe_status_word() notes the other. */
+static const uint8_t sc_get_log_page[] = { 0x09, 0x1f, 0x29, 0x90 };
 static const uint8_t sc_identify[] = { 0x2c };
 static const uint8_t sc_set_features[] = { 0x0d, 0x0e, 0x0f, 0x14, 0x1f, 0x2b, 0x37, 0x3e };
 static const uint8_t sc_get_features[] = { 0x1f, 0x37 };
@@ -11906,11 +13257,11 @@ static const uint8_t sc_fw_commit[] = { 0x06, 0x07, 0x0b, 0x10, 0x11, 0x12, 0x13
 static const uint8_t sc_fw_download[] = { 0x14 };
 static const uint8_t sc_self_test[] = { 0x1d };
 static const uint8_t sc_ns_attach[] = { 0x18, 0x19, 0x1a, 0x1c, 0x25, 0x27, 0x29, 0x2a };
-static const uint8_t sc_virt_mgmt[] = { 0x1f, 0x20, 0x21, 0x22 };
+static const uint8_t sc_virt_mgmt[] = { 0x1f, 0x20, 0x21, 0x22, 0x38 };
 static const uint8_t sc_cap_mgmt[] = { 0x26, 0x2d };
 static const uint8_t sc_lockdown[] = { 0x1f, 0x28 };
 static const uint8_t sc_exp_resources[] = { 0x38 };
-static const uint8_t sc_exp_subsys_send[] = { 0x35, 0x36, 0x42, 0x43, 0x44 };
+static const uint8_t sc_exp_subsys_send[] = { 0x1f, 0x35, 0x36, 0x42, 0x43, 0x44 };
 static const uint8_t sc_format_nvm[] = { 0x0a, 0x82 };
 static const uint8_t sc_sanitize[] = { 0x0b, 0x10, 0x11, 0x23, 0x39 };
 static const uint8_t sc_sanitize_ns[] = { 0x0b, 0x10, 0x11, 0x3c };
@@ -11934,8 +13285,8 @@ static const struct {
     NVME_ADMIN_SC(NVME_AQ_OPC_CAP_MGMT, sc_cap_mgmt),
     NVME_ADMIN_SC(NVME_AQ_OPC_LOCKDOWN, sc_lockdown),
     { NVME_AQ_OPC_CLEAR_EXP_NVM_CFG, NULL, 0 },
-    NVME_ADMIN_SC(NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS, sc_exp_resources),
-    NVME_ADMIN_SC(NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS, sc_exp_subsys_send),
+    NVME_ADMIN_SC(NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV, sc_exp_resources),
+    NVME_ADMIN_SC(NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND, sc_exp_subsys_send),
     NVME_ADMIN_SC(NVME_AQ_OPC_MANAGE_EXP_NS, sc_exp_resources),
     { NVME_AQ_OPC_MANAGE_EXP_PORT, NULL, 0 },
     NVME_ADMIN_SC(NVME_AQ_OPC_FORMAT_NVM, sc_format_nvm),
@@ -11955,7 +13306,8 @@ nvme_admin_sc_undefined_for_cmd(uint8_t opcode, unsigned sc)
 {
     unsigned i, j;
 
-    if ((sc > 0x44 && sc < 0x80) || sc >= 0xc0)
+    if (sc == NVME_CQE_SC_CMD_RESERVED_4H || sc == NVME_CQE_SC_CMD_RESERVED_17H ||
+        (sc > 0x44 && sc < 0x80) || (sc > 0x9c && sc < 0xb6) || sc >= 0xc0)
         return false;
     for (i = 0; i < array_length(nvme_admin_cmd_sc_map); i++) {
         if (nvme_admin_cmd_sc_map[i].opcode != opcode)
@@ -11968,31 +13320,88 @@ nvme_admin_sc_undefined_for_cmd(uint8_t opcode, unsigned sc)
     return false;
 }
 
+/* The Base 2.4 Figure 106 values that Admin and I/O commands take over a
+ * fabric: 90h for Get Log Page, and 91h for every command but Connect and
+ * Authentication Send/Receive (NOTE 1, section 8.3.4.2).  91h keeps its
+ * Figure 105 reading too (Maximum Memory Ranges Exceeded) on an I/O queue and
+ * for Memory Range Set Management (89h); that 89h returns it is inferred from
+ * the names.  NULL: the value is named from Figures 104/105. */
+static const char *
+nvme_fabric_admin_io_sc_name(uint8_t opcode, uint16_t qid, unsigned sc)
+{
+    if (sc == NVMEOF_CQE_SC_CMD_DISC_RESTART && qid == 0 &&
+        opcode == NVME_AQ_OPC_GET_LOG_PAGE)
+        return "Discover Restart";
+    if (sc == NVMEOF_CQE_SC_CMD_AUTH_REQ)
+        return qid == 0 && opcode != NVME_AQ_OPC_MEM_RANGE_SET_MGMT ?
+            "Authentication Required" :
+            "Authentication Required, or Maximum Memory Ranges Exceeded (I/O Command Set specific)";
+    return NULL;
+}
+
+/* True when an I/O command on a known I/O queue completes with a Command
+ * Specific sc that Base 2.4 Figure 104 defines for Admin commands only
+ * (section 4.2.3.2).  It gives I/O commands just 2Eh, on the four Reservation
+ * commands. */
+static bool
+nvme_io_sc_undefined_for_cmd(uint8_t opcode, uint16_t qid, unsigned sc)
+{
+    if (qid == 0 || qid == UINT16_MAX || sc > 0x44 ||
+        sc == NVME_CQE_SC_CMD_RESERVED_4H || sc == NVME_CQE_SC_CMD_RESERVED_17H)
+        return false;
+    if (sc == NVME_CQE_SC_CMD_NAMESPACE_IS_DISPERSED)
+        return opcode != NVME_IOQ_OPC_RESV_REG && opcode != NVME_IOQ_OPC_RESV_REPORT &&
+               opcode != NVME_IOQ_OPC_RESV_ACQUIRE && opcode != NVME_IOQ_OPC_RESV_RELEASE;
+    return true;
+}
+
+/* nvmeof: the completion of a Fabrics command (Base 2.4 Figure 100).
+ * fabric_cmd: the Admin or I/O command of a completion carried over a fabric,
+ * on queue fabric_qid.  Status bit 0 is reserved for both (Figure 99).
+ * admin_opcode: the NVMe-MI Admin command, -1 otherwise. */
 static void
 dissect_nvme_cqe_status_word(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree,
-                             unsigned status_off, bool nvmeof, int admin_opcode)
+                             unsigned status_off, bool nvmeof, int admin_opcode,
+                             const struct nvme_cmd_ctx *fabric_cmd, uint16_t fabric_qid)
 {
     proto_item *ti;
     proto_tree *grp;
     uint16_t val;
     unsigned i, sct, sc;
+    const char *sc_name = NULL;
+    /* The Admin command whose own figure names 12h and 15h: over NVMe-MI, or
+     * on a fabric's Admin queue. */
+    int name_opc = fabric_cmd && fabric_qid == 0 ? fabric_cmd->opcode : admin_opcode;
 
     ti = proto_tree_add_item_ret_uint16(cqe_tree, hf_nvme_cqe_status[0], nvme_tvb, status_off, 2, ENC_LITTLE_ENDIAN, &val);
-    /* SC (08:01) or SCT (11:09) nonzero means the command did not complete
-     * successfully.  Phase Tag, CRD, M and DNR are deliberately excluded --
-     * none of them indicates failure. */
-    if (val & 0xFFE)
+    sct = (val & 0xE00) >> 9;
+    sc = (val & 0x1FE) >> 1;
+    /* A nonzero SC (08:01) or SCT (11:09) is an error, except Successful
+     * Media Verification Read, the completion of a Read (NVM CS 1.3 section
+     * 5.12). */
+    if ((val & 0xFFE) &&
+        !(fabric_cmd && fabric_qid != 0 && fabric_cmd->opcode == NVME_IOQ_OPC_READ &&
+          sct == NVME_CQE_SCT_COMMAND &&
+          sc == NVME_CQE_SC_CMD_SUCCESSFUL_MEDIA_VERIFICATION_READ))
         expert_add_info(pinfo, ti, &ei_nvme_cqe_status_error);
     grp =  proto_item_add_subtree(ti, ett_data);
-    if (nvmeof)
+    if (nvmeof || fabric_cmd)
         proto_tree_add_item(grp, hf_nvme_cqe_status_rsvd, nvme_tvb, status_off, 2, ENC_LITTLE_ENDIAN);
     else
         proto_tree_add_item(grp, hf_nvme_cqe_status[1], nvme_tvb, status_off, 2, ENC_LITTLE_ENDIAN);
 
-    sct = (val & 0xE00) >> 9;
-    sc = (val & 0x1FE) >> 1;
     ti = proto_tree_add_item(grp, hf_nvme_cqe_status[2], nvme_tvb, status_off, 2, ENC_LITTLE_ENDIAN);
-    if (admin_opcode == NVME_AQ_OPC_SANITIZE_NS &&
+    /* Figure 106 names.  Get Log Page 90h also over NVMe-MI, which allows the
+     * Discovery log pages (NVMe-MI 2.2 Figure 144); 91h is about a queue that
+     * has not been authenticated, so it stays a fabric value. */
+    if (fabric_cmd && sct == NVME_CQE_SCT_COMMAND)
+        sc_name = nvme_fabric_admin_io_sc_name(fabric_cmd->opcode, fabric_qid, sc);
+    else if (admin_opcode == NVME_AQ_OPC_GET_LOG_PAGE && sct == NVME_CQE_SCT_COMMAND &&
+             sc == NVMEOF_CQE_SC_CMD_DISC_RESTART)
+        sc_name = "Discover Restart";
+    if (sc_name) {
+        proto_item_append_text(ti, " (%s)", sc_name);
+    } else if (name_opc == NVME_AQ_OPC_SANITIZE_NS &&
         sct == NVME_CQE_SCT_COMMAND && sc == 0x12) {
         proto_item *note_it;
 
@@ -12001,17 +13410,31 @@ dissect_nvme_cqe_status_word(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree 
         note_it = proto_tree_add_string(grp, hf_nvme_cqe_sc_note, nvme_tvb, status_off, 2,
                                         "NVMe Base 'Sanitize Namespace - Command Specific Status Values' lists Request Exceeds Maximum Namespace Sanitize Operations In Progress; 'Status Code - Command Specific Status Values' assigns this status to 3Ch");
         proto_item_set_generated(note_it);
-    } else if (admin_opcode >= 0 && sct == NVME_CQE_SCT_COMMAND &&
-        nvme_admin_sc_undefined_for_cmd((uint8_t)admin_opcode, sc)) {
-        const char *cmd = get_aq_opcode_name((uint8_t)admin_opcode);
+    } else if (name_opc == NVME_AQ_OPC_SET_FEATURES &&
+               sct == NVME_CQE_SCT_COMMAND && sc == 0x15) {
+        proto_item *note_it;
+
+        proto_item_append_text(ti, " (Set Features - Command Specific Status Values: I/O Command Set Combination Rejected)");
+        /* A disagreement between two figures, not a fault in the packet. */
+        note_it = proto_tree_add_string(grp, hf_nvme_cqe_sc_note, nvme_tvb, status_off, 2,
+                                        "NVMe Base 'Set Features - Command Specific Status Values' lists I/O Command Set Combination Rejected; 'Status Code - Command Specific Status Values' assigns this status to 2Bh");
+        proto_item_set_generated(note_it);
+    } else if (sct == NVME_CQE_SCT_COMMAND &&
+               ((admin_opcode >= 0 && nvme_admin_sc_undefined_for_cmd((uint8_t)admin_opcode, sc)) ||
+                (fabric_cmd && nvme_io_sc_undefined_for_cmd(fabric_cmd->opcode, fabric_qid, sc)))) {
+        const char *cmd = admin_opcode >= 0 ? get_aq_opcode_name((uint8_t)admin_opcode) :
+                                              get_ioq_opcode_name(fabric_cmd->opcode);
         const char *name = get_cqe_sc_string(sct, sc, false);
 
         proto_item_append_text(ti, " (Undefined for %s; %s for other commands)", cmd, name);
         expert_add_info_format(pinfo, ti, &ei_nvme_cqe_sc_undefined_for_cmd,
                                "Command Specific Status %02Xh (%s) is not defined for %s (%s)",
                                sc, name, cmd,
-                               sc >= 0x80 ? "NVM Command Set 'Status Code - Command Specific Status Values'" :
-                                            "NVMe Base 'Status Code - Command Specific Status Values'");
+                               sc == 0xb6 || sc == 0xb7 ?
+                                   "Zoned Namespace Command Set Specification" :
+                               sc >= 0x80 ?
+                                   "NVMe Base 'Status Code - Command Specific Status Values, I/O Command Set Specific'" :
+                                   "NVMe Base 'Status Code - Command Specific Status Values'");
     } else {
         proto_item_append_text(ti, " (%s)", get_cqe_sc_string(sct, sc, nvmeof));
     }
@@ -12022,13 +13445,58 @@ dissect_nvme_cqe_status_word(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree 
 
 void nvme_dissect_cqe_status(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree, unsigned status_off, bool nvmeof)
 {
-    dissect_nvme_cqe_status_word(nvme_tvb, pinfo, cqe_tree, status_off, nvmeof, -1);
+    dissect_nvme_cqe_status_word(nvme_tvb, pinfo, cqe_tree, status_off, nvmeof, -1, NULL, 0);
 }
 
 void nvme_dissect_admin_cqe_status(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree,
                                    unsigned status_off, uint8_t opcode)
 {
-    dissect_nvme_cqe_status_word(nvme_tvb, pinfo, cqe_tree, status_off, false, opcode);
+    dissect_nvme_cqe_status_word(nvme_tvb, pinfo, cqe_tree, status_off, false, opcode, NULL, 0);
+}
+
+/* A successful Asynchronous Event Request completion's Dword 1 is the Event
+ * Specific Parameter (Base 2.4 Figure 152).  Only the events below define it;
+ * for any other it is reserved and stays the raw dword.  Dword 0 (Figure 151),
+ * which names the event, is the dword before it in every CQE (Figure 97). */
+static void
+dissect_nvme_aer_cqe_dw1(tvbuff_t *tvb, int dw1_off, proto_tree *tree)
+{
+    uint8_t aet = tvb_get_uint8(tvb, dw1_off - 4) & 0x7;
+    uint8_t aei = tvb_get_uint8(tvb, dw1_off - 3);
+    proto_item *ti;
+    uint32_t nsid;
+
+    if (aet == 0x6 && (aei == 0x1 || aei == 0x3)) {
+        /* Sanitize Operation Completed / Entered Media Verification State
+         * (Figure 156): the sanitization target's NSID, 0h for the NVM
+         * subsystem. */
+        ti = proto_tree_add_item_ret_uint(tree, hf_nvme_cqe_aev_dw1_san_nsid, tvb,
+                                          dw1_off, 4, ENC_LITTLE_ENDIAN, &nsid);
+        if (nsid == 0)
+            proto_item_append_text(ti, " (NVM subsystem)");
+    } else if (aet == 0x4) {
+        switch (aei) {
+        case 0x0: /* Controller Data Queue Tail Pointer, Figure 161 */
+        case 0x1: /* Controller Data Queue Full Error, Figure 161 */
+            nvme_add_dword_fields(tvb, tree, dw1_off, hf_nvme_cqe_aev_dw1_cdqid,
+                                  hf_nvme_cqe_aev_dw1_cdq_rsvd, -1, -1);
+            break;
+        case 0x2: /* Power Threshold Exceeded, Figure 160 */
+            nvme_add_dword_fields(tvb, tree, dw1_off, hf_nvme_cqe_aev_dw1_ipv,
+                                  hf_nvme_cqe_aev_dw1_ips, hf_nvme_cqe_aev_dw1_pwr_rsvd0,
+                                  hf_nvme_cqe_aev_dw1_pmt);
+            proto_tree_add_item(tree, hf_nvme_cqe_aev_dw1_pwr_rsvd1, tvb, dw1_off, 4,
+                                ENC_LITTLE_ENDIAN);
+            break;
+        case 0x3: /* Voltage Threshold Event, Figure 159 */
+            nvme_add_dword_fields(tvb, tree, dw1_off, hf_nvme_cqe_aev_dw1_ivm,
+                                  hf_nvme_cqe_aev_dw1_vtht, hf_nvme_cqe_aev_dw1_vsent,
+                                  hf_nvme_cqe_aev_dw1_volt_rsvd);
+            break;
+        default:
+            break;
+        }
+    }
 }
 
 void nvme_dissect_admin_cqe_dw1(tvbuff_t *nvme_tvb, int dw1_off, proto_tree *cqe_tree,
@@ -12044,14 +13512,21 @@ void nvme_dissect_admin_cqe_dw1(tvbuff_t *nvme_tvb, int dw1_off, proto_tree *cqe
         (status & 0xFFE) == 0)
         nvme_add_dword_fields(nvme_tvb, cqe_tree, dw1_off, hf_nvme_cqe_cdp_ldps,
                               hf_nvme_cqe_cdp_rsvd, -1, -1);
+    /* As Dword 0, decoded only on success. */
+    if (cmd_ctx->opcode == NVME_AQ_OPC_ASYNC_EVE_REQ && (status & 0xFFE) == 0)
+        dissect_nvme_aer_cqe_dw1(nvme_tvb, dw1_off, cqe_tree);
 }
 
-static void dissect_nvme_cqe_common(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree, unsigned off, bool nvmeof)
+/* CQE bytes 15:08 over a fabric, where bytes 11:10 (SQID) are reserved (Base
+ * 2.4 Figures 98 and 100).  nvmeof: a Fabrics command; otherwise fabric_cmd
+ * is the Admin or I/O command and qid its queue. */
+static void dissect_nvme_cqe_common(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree, unsigned off,
+                                    bool nvmeof, const struct nvme_cmd_ctx *fabric_cmd, uint16_t qid)
 {
     proto_tree_add_item(cqe_tree, hf_nvme_cqe_sqhd, nvme_tvb, off+8, 2, ENC_LITTLE_ENDIAN);
-    proto_tree_add_item(cqe_tree, hf_nvme_cqe_sqid, nvme_tvb, off+10, 2, ENC_LITTLE_ENDIAN);
+    proto_tree_add_item(cqe_tree, hf_nvme_cqe_rsvd, nvme_tvb, off+10, 2, ENC_LITTLE_ENDIAN);
     proto_tree_add_item(cqe_tree, hf_nvme_cqe_cid, nvme_tvb, off+12, 2, ENC_LITTLE_ENDIAN);
-    nvme_dissect_cqe_status(nvme_tvb, pinfo, cqe_tree, off+14, nvmeof);
+    dissect_nvme_cqe_status_word(nvme_tvb, pinfo, cqe_tree, off+14, nvmeof, -1, fabric_cmd, qid);
 }
 
 void dissect_nvme_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_tree, struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx)
@@ -12064,9 +13539,9 @@ void dissect_nvme_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_t
     else
         col_append_sep_fstr(pinfo->cinfo, COL_INFO, "| ", "NVMe CQE for %s", get_aq_opcode_name(cmd_ctx->opcode));
 
-    if (!q_ctx->qid) {
+    if (!q_ctx->qid && !nvme_data_selectors_cut(cmd_ctx)) {
         if (cmd_ctx->opcode == NVME_AQ_OPC_IDENTIFY)
-            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", val_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
+            col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", rval_to_str_const(cmd_ctx->cmd_ctx.cmd_identify.cns, cns_table, "Unknown"));
         else if (cmd_ctx->opcode == NVME_AQ_OPC_GET_LOG_PAGE)
             col_append_sep_fstr(pinfo->cinfo, COL_INFO, " ", "%s", get_logpage_name_csi(cmd_ctx->cmd_ctx.get_logpage.lid, cmd_ctx->cmd_ctx.get_logpage.csi));
     }
@@ -12079,8 +13554,21 @@ void dissect_nvme_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_t
     nvme_publish_to_cmd_link(cqe_tree, nvme_tvb, hf_nvme_cmd_pkt, cmd_ctx);
     nvme_publish_cmd_latency(cqe_tree, cmd_ctx, hf_nvme_cmd_latency);
 
-    /* DW0 decoding is for the Admin queue (qid 0) only. */
-    if (!q_ctx->qid)
+    /* DW0 is decoded on the Admin queue only.  SEL (CDW10, NVMe Base 2.4
+     * Figures 446, 409, 167 and 198) selects its layout for these commands
+     * (Figures 450, 416, 174 and 201): raw if the capture cut SEL off (byte
+     * 40, or byte 41 for Get Features). */
+    if (!q_ctx->qid &&
+        ((nvme_sqe_cut_before(cmd_ctx, 41) &&
+          (cmd_ctx->opcode == NVME_AQ_OPC_NS_MGMT ||
+           cmd_ctx->opcode == NVME_AQ_OPC_MIGRATION_RECV ||
+           cmd_ctx->opcode == NVME_AQ_OPC_CTRL_DATA_QUEUE)) ||
+         (nvme_sqe_cut_before(cmd_ctx, 42) &&
+          cmd_ctx->opcode == NVME_AQ_OPC_GET_FEATURES)) &&
+        !(tvb_get_uint16(nvme_tvb, 14, ENC_LITTLE_ENDIAN) & 0xFFE)) {
+        proto_tree_add_item(cqe_tree, hf_nvme_cqe_dword0, nvme_tvb, 0, 4, ENC_LITTLE_ENDIAN);
+        nvme_add_reply_cut_note(cqe_tree, pinfo, nvme_tvb, 0, 4, cmd_ctx);
+    } else if (!q_ctx->qid)
         nvme_dissect_admin_cqe_dw0(nvme_tvb, 0, cqe_tree,
                                    tvb_get_uint16(nvme_tvb, 14, ENC_LITTLE_ENDIAN), cmd_ctx);
     else
@@ -12089,17 +13577,22 @@ void dissect_nvme_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_t
     if (!q_ctx->qid)
         nvme_dissect_admin_cqe_dw1(nvme_tvb, 4, cqe_tree,
                                    tvb_get_uint16(nvme_tvb, 14, ENC_LITTLE_ENDIAN), cmd_ctx);
-    dissect_nvme_cqe_common(nvme_tvb, pinfo, cqe_tree, 0, false);
+    dissect_nvme_cqe_common(nvme_tvb, pinfo, cqe_tree, 0, false, cmd_ctx, q_ctx->qid);
 
-    /* A Security Send that fails transferred no data (SIIS 1.20 Table 25):
-     * tell the Security Protocol dissector, on the first pass only. */
-    if (!q_ctx->qid && cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND &&
-        cmd_ctx->cmd_ctx.security.request_frame && !PINFO_FD_VISITED(pinfo) &&
-        (tvb_get_letohs(nvme_tvb, 14) & 0x0ffe)) {
-        struct nvme_security_info sec = nvme_security_info_of(cmd_ctx, true);
+    /* The Security Protocol dissector undoes what a failed command changed
+     * (SIIS 1.20 Table 25), and a TPer Reset that succeeds ends every session
+     * (Opal SSC 2.30 3.2.3). */
+    if (!q_ctx->qid && (cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND ||
+                        cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_RECV) &&
+        cmd_ctx->cmd_ctx.security.request_frame && !PINFO_FD_VISITED(pinfo)) {
+        struct nvme_security_info sec = nvme_security_info_of(cmd_ctx,
+                cmd_ctx->opcode == NVME_AQ_OPC_SECURITY_SEND);
 
-        dissector_try_uint_with_data(nvme_security_send_failed_table, sec.secp,
-                                     nvme_tvb, pinfo, NULL, false, &sec);
+        if (tvb_get_letohs(nvme_tvb, 14) & 0x0ffe)
+            dissector_try_uint_with_data(nvme_security_send_failed_table, sec.secp,
+                                         nvme_tvb, pinfo, NULL, false, &sec);
+        else
+            tcg_storage_security_send_completed(pinfo, &sec, true);
     }
 }
 
@@ -12120,6 +13613,8 @@ proto_register_nvme(void)
         { &hf_nvme_feat_hsize, { "Host Memory Buffer Size (HSIZE)", "nvme.features.hmb.hsize", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_hmdlal, { "Host Memory Descriptor List Address Lower (HMDLAL)", "nvme.features.hmb.hmdlal", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_hmdlau, { "Host Memory Descriptor List Address Upper (HMDLAU)", "nvme.features.hmb.hmdlau", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_feat_hmdlla, { "Host Memory Descriptor List Lower Address (HMDLLA)", "nvme.features.hmb.hmdlla", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_feat_hmdlua, { "Host Memory Descriptor List Upper Address (HMDLUA)", "nvme.features.hmb.hmdlua", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_hmdlec, { "Host Memory Descriptor List Entry Count (HMDLEC)", "nvme.features.hmb.hmdlec", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_ehm, { "Enable Host Memory (EHM)", "nvme.features.hmb.ehm", FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL } },
         { &hf_nvme_feat_hmnare, { "Host Memory Non-operational Access Restriction Enable (HMNARE)", "nvme.features.hmb.hmnare", FT_BOOLEAN, 32, NULL, 0x00000004, NULL, HFILL } },
@@ -12141,9 +13636,9 @@ proto_register_nvme(void)
         { &hf_nvme_feat_ept, { "Enable Power Threshold (EPT)", "nvme.features.power.ept", FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL } },
         { &hf_nvme_feat_pm_act, { "Power Measurement Action (ACT)", "nvme.features.measurement.act", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(feat_pm_act_rvals), 0x0f, NULL, HFILL } },
         { &hf_nvme_feat_pm_type, { "Power Measurement Type Select (PMTS)", "nvme.features.measurement.pmts", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_power_meas_type_rvals), 0xf0, NULL, HFILL } },
-        { &hf_nvme_feat_pm_smt, { "Stop Measurement Time (SMT)", "nvme.features.measurement.smt", FT_UINT32, BASE_DEC, NULL, 0xffff0000, NULL, HFILL } },
+        { &hf_nvme_feat_pm_smt, { "Stop Measurement Time (SMT)", "nvme.features.measurement.smt", FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_minute_minutes), 0xffff0000, NULL, HFILL } },
         { &hf_nvme_feat_pm_actsp, { "Action Specific (ACTSP)", "nvme.features.measurement.actsp", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_feat_pm_smtr, { "Stop Measurement Time Remaining (SMTR)", "nvme.features.measurement.smtr", FT_UINT32, BASE_DEC, NULL, 0xffff0000, NULL, HFILL } },
+        { &hf_nvme_feat_pm_smtr, { "Stop Measurement Time Remaining (SMTR)", "nvme.features.measurement.smtr", FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_minute_minutes), 0xffff0000, NULL, HFILL } },
         { &hf_nvme_feat_pm_pmgn, { "Power Measurement Generation Number (PMGN)", "nvme.features.measurement.pmgn", FT_UINT32, BASE_DEC, NULL, 0xff00, NULL, HFILL } },
         { &hf_nvme_feat_pm_pme, { "Power Measurement Enable (PME)", "nvme.features.measurement.pme", FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL } },
         { &hf_nvme_feat_vt_uvt, { "Undervoltage Threshold (UVT)", "nvme.features.voltage.uvt", FT_UINT32, BASE_DEC, NULL, 0x00003fff, "Volts = UVT x the VOLSS scale of the selected Identify Controller voltage sensor", HFILL } },
@@ -12185,7 +13680,7 @@ proto_register_nvme(void)
         { &hf_nvme_feat_rl_vs, { "Vendor Specific (VS)", "nvme.features.ratelim.vs", FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_gdhm, { "Generate Default Host Metadata (GDHM)", "nvme.features.metadata.gdhm", FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL } },
         { &hf_nvme_feat_noet, { "Number of FDP Event Types (NOET)", "nvme.features.fdpe.noet", FT_UINT32, BASE_DEC, NULL, 0xff, NULL, HFILL } },
-        { &hf_nvme_feat_fdpet, { "FDP Event Type (FDPET)", "nvme.features.fdpe.type", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_feat_fdpet, { "FDP Event Type (FDPET)", "nvme.features.fdpe.type", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fdp_event_type_rvals), 0, NULL, HFILL } },
         { &hf_nvme_feat_fdpe_attr, { "FDP Event Enable (FDPEE)", "nvme.features.fdpe.enabled", FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL } },
         { &hf_nvme_feat_nsal, { "Namespace Admin Label (NSAL)", "nvme.features.nsal", FT_STRINGZ, BASE_NONE, NULL, 0, NULL, HFILL } },
         { &hf_nvme_feat_emca, { "Embedded Management Controller Address (EMCA)", "nvme.features.emca", FT_STRINGZ, BASE_NONE, NULL, 0, NULL, HFILL } },
@@ -12219,7 +13714,7 @@ proto_register_nvme(void)
         { &hf_nvme_reach_count, { "Number of Reachability Descriptors", "nvme.cmd.get_logpage.reach.count", FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_reach_id, { "Reachability Group or Association Identifier", "nvme.cmd.get_logpage.reach.id", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_reach_nids, { "Number of Member Identifiers", "nvme.cmd.get_logpage.reach.nids", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_reach_desc_chngc, { "Descriptor Change Count (CHNGC)", "nvme.cmd.get_logpage.reach.desc_chngc", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_reach_desc_chngc, { "Descriptor Change Count (CHNGC)", "nvme.cmd.get_logpage.reach.desc_chngc", FT_UINT64, BASE_DEC|BASE_VAL64_STRING|BASE_SPECIAL_VALS, VALS64(id_zero_not_reported64), 0, NULL, HFILL } },
         { &hf_nvme_reach_rac, { "Reachability Association Characteristics (RAC)", "nvme.cmd.get_logpage.reach.rac", FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(reach_rac_rvals), 0, NULL, HFILL } },
         { &hf_nvme_reach_member, { "Member Namespace or Reachability Group Identifier", "nvme.cmd.get_logpage.reach.member", FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_hostdisc_genctr, { "Generation Counter (GENCTR)", "nvme.cmd.get_logpage.hostdisc.genctr", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
@@ -12248,23 +13743,23 @@ proto_register_nvme(void)
         { &hf_nvme_id_elbaf[2], { "Protection Information Format (PIF)", "nvme.cmd.identify.nvm_ns.pif", FT_UINT32, BASE_HEX, VALS(nvm_ns_pif_tbl), 0x00000180, NULL, HFILL } },
         { &hf_nvme_id_elbaf[3], { "Qualified Protection Information Format (QPIF)", "nvme.cmd.identify.nvm_ns.qpif", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(nvm_ns_qpif_tbl), 0x1e00, NULL, HFILL } },
         { &hf_nvme_id_elbaf[4], { "Reserved", "nvme.cmd.identify.nvm_ns.elbaf.rsvd", FT_UINT32, BASE_HEX, NULL, 0xffffe000, NULL, HFILL } },
-        { &hf_nvme_id_npdgl, { "Namespace Preferred Deallocate Granularity Large (NPDGL)", "nvme.cmd.identify.nvm_ns.npdgl", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_id_npdgl, { "Namespace Preferred Deallocate Granularity Large (NPDGL)", "nvme.cmd.identify.nvm_ns.npdgl", FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0, NULL, HFILL } },
         { &hf_nvme_id_nprg, { "Namespace Preferred Read Granularity (NPRG)", "nvme.cmd.identify.nvm_ns.nprg", FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL } },
         { &hf_nvme_id_npra, { "Namespace Preferred Read Alignment (NPRA)", "nvme.cmd.identify.nvm_ns.npra", FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL } },
         { &hf_nvme_id_nors, { "Namespace Optimal Read Size (NORS)", "nvme.cmd.identify.nvm_ns.nors", FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL } },
         { &hf_nvme_id_npdal, { "Namespace Preferred Deallocate Alignment Large (NPDAL)", "nvme.cmd.identify.nvm_ns.npdal", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_lbapss, { "LBA Format Placement Shard Size (LBAPSS)", "nvme.cmd.identify.nvm_ns.lbapss", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_tlbaag, { "Tracked LBA Allocation Granularity (TLBAAG)", "nvme.cmd.identify.nvm_ns.tlbaag", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[0], { "Verify Size Limit (VSL)", "nvme.cmd.identify.nvm_ctrl.vsl", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[1], { "Write Zeroes Size Limit (WZSL)", "nvme.cmd.identify.nvm_ctrl.wzsl", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[2], { "Write Uncorrectable Size Limit (WUSL)", "nvme.cmd.identify.nvm_ctrl.wusl", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[3], { "Dataset Management Ranges Limit (DMRL)", "nvme.cmd.identify.nvm_ctrl.dmrl", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[4], { "Dataset Management Range Size Limit (DMRSL)", "nvme.cmd.identify.nvm_ctrl.dmrsl", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[5], { "Dataset Management Size Limit (DMSL)", "nvme.cmd.identify.nvm_ctrl.dmsl", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl[6], { "Write Zeroes With Deallocate Size Limit (WZDSL)", "nvme.cmd.identify.nvm_ctrl.wzdsl", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_id_lbapss, { "LBA Format Placement Shard Size (LBAPSS)", "nvme.cmd.identify.nvm_ns.lbapss", FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0, NULL, HFILL } },
+        { &hf_nvme_id_tlbaag, { "Tracked LBA Allocation Granularity (TLBAAG)", "nvme.cmd.identify.nvm_ns.tlbaag", FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[0], { "Verify Size Limit (VSL)", "nvme.cmd.identify.nvm_ctrl.vsl", FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_size_limit), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[1], { "Write Zeroes Size Limit (WZSL)", "nvme.cmd.identify.nvm_ctrl.wzsl", FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_size_limit), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[2], { "Write Uncorrectable Size Limit (WUSL)", "nvme.cmd.identify.nvm_ctrl.wusl", FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_size_limit), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[3], { "Dataset Management Ranges Limit (DMRL)", "nvme.cmd.identify.nvm_ctrl.dmrl", FT_UINT8, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_size_limit), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[4], { "Dataset Management Range Size Limit (DMRSL)", "nvme.cmd.identify.nvm_ctrl.dmrsl", FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_size_limit), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[5], { "Dataset Management Size Limit (DMSL)", "nvme.cmd.identify.nvm_ctrl.dmsl", FT_UINT64, BASE_DEC | BASE_VAL64_STRING | BASE_SPECIAL_VALS, VALS64(id_zero_size_limit64), 0, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl[6], { "Write Zeroes With Deallocate Size Limit (WZDSL)", "nvme.cmd.identify.nvm_ctrl.wzdsl", FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_wzdsl), 0, NULL, HFILL } },
         { &hf_nvme_id_nvm_ctrl[7], { "LBA Migration Queue Format (LBAMQF)", "nvme.cmd.identify.nvm_ctrl.lbamqf", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(nvm_ctrl_lbamqf_tbl), 0, NULL, HFILL } },
         { &hf_nvme_id_nvm_ctrl_kpiocap[0], { "Key Per I/O Capabilities (KPIOCAP)", "nvme.cmd.identify.nvm_ctrl.kpiocap", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_nvm_ctrl_kpiocap[1], { "Key Per I/O Scope (KPIOSC)", "nvme.cmd.identify.nvm_ctrl.kpiocap.kpiosc", FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL } },
+        { &hf_nvme_id_nvm_ctrl_kpiocap[1], { "Key Per I/O Scope (KPIOSC)", "nvme.cmd.identify.nvm_ctrl.kpiocap.kpiosc", FT_BOOLEAN, 8, TFS(&kpioc_kpiosc_tfs), 0x02, NULL, HFILL } },
         { &hf_nvme_id_nvm_ctrl_kpiocap[2], { "Key Per I/O Supported (KPIOS)", "nvme.cmd.identify.nvm_ctrl.kpiocap.kpios", FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL } },
         { &hf_nvme_id_nvm_ctrl_kpiocap[3], { "Reserved", "nvme.cmd.identify.nvm_ctrl.kpiocap.rsvd", FT_UINT8, BASE_HEX, NULL, 0xfc, NULL, HFILL } },
         { &hf_nvme_id_nvm_ctrl_aocs[0], { "Admin Optional Command Support (AOCS)", "nvme.cmd.identify.nvm_ctrl.aocs", FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL } },
@@ -12291,7 +13786,7 @@ proto_register_nvme(void)
         { &hf_nvme_id_iocsc[2], { "Key Value Command Set (KVCS)", "nvme.cmd.identify.iocsc.kvcs", FT_BOOLEAN, 64, NULL, 0x02, NULL, HFILL } },
         { &hf_nvme_id_iocsc[3], { "Zoned Namespace Command Set (ZNSCS)", "nvme.cmd.identify.iocsc.znscs", FT_BOOLEAN, 64, NULL, 0x04, NULL, HFILL } },
         { &hf_nvme_id_iocsc[4], { "Subsystem Local Memory Command Set (SLMCS)", "nvme.cmd.identify.iocsc.slmcs", FT_BOOLEAN, 64, NULL, 0x08, NULL, HFILL } },
-        { &hf_nvme_id_iocsc[5], { "Computational Programs Command Set (CPNCS)", "nvme.cmd.identify.iocsc.cpncs", FT_BOOLEAN, 64, NULL, 0x10, NULL, HFILL } },
+        { &hf_nvme_id_iocsc[5], { "Computational Programs Namespace Command Set (CPNCS)", "nvme.cmd.identify.iocsc.cpncs", FT_BOOLEAN, 64, NULL, 0x10, NULL, HFILL } },
         { &hf_nvme_id_iocsc[6], { "Reserved", "nvme.cmd.identify.iocsc.rsvd", FT_UINT64, BASE_HEX, NULL, UINT64_C(0xffffffffffffffe0), NULL, HFILL } },
         { &hf_nvme_id_genctr, { "Generation Counter (GENCTR)", "nvme.cmd.identify.underlying.genctr", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_id_nument, { "Number Entries (NUMENT)", "nvme.cmd.identify.underlying.nument", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
@@ -12305,8 +13800,8 @@ proto_register_nvme(void)
         { &hf_nvme_id_trtype, { "Transport Type (TRTYPE)", "nvme.cmd.identify.underlying.trtype", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(trt_type_tbl), 0, NULL, HFILL } },
         { &hf_nvme_id_adrfam, { "Transport Address Family (ADRFAM)", "nvme.cmd.identify.underlying.adrfam", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(adrfam_type_tbl), 0, NULL, HFILL } },
         { &hf_nvme_id_treq[0], { "Transport Requirements (TREQ)", "nvme.cmd.identify.underlying.treq", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_id_treq[1], { "Transport Secure Channel (TSC)", "nvme.cmd.identify.underlying.treq.secch", FT_UINT8, BASE_HEX, VALS(treq_tsc_tbl), 0x03, NULL, HFILL } },
-        { &hf_nvme_id_treq[2], { "SQ Flow Control Disable (SQFCD)", "nvme.cmd.identify.underlying.treq.sqfc", FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL } },
+        { &hf_nvme_id_treq[1], { "Transport Secure Channel (TSC)", "nvme.cmd.identify.underlying.treq.tsc", FT_UINT8, BASE_HEX, VALS(treq_tsc_tbl), 0x03, NULL, HFILL } },
+        { &hf_nvme_id_treq[2], { "SQ Flow Control Disable (SQFCD)", "nvme.cmd.identify.underlying.treq.sqfcd", FT_BOOLEAN, 8, NULL, 0x04, NULL, HFILL } },
         { &hf_nvme_id_treq[3], { "Zero Host ID Support (ZHIDS)", "nvme.cmd.identify.underlying.treq.zhids", FT_BOOLEAN, 8, NULL, 0x08, NULL, HFILL } },
         { &hf_nvme_id_treq[4], { "Transport Authentication and Secure Channel (TASC)", "nvme.cmd.identify.underlying.treq.tasc", FT_UINT8, BASE_HEX, VALS(treq_tasc_tbl), 0x30, NULL, HFILL } },
         { &hf_nvme_id_treq[5], { "Reserved", "nvme.cmd.identify.underlying.treq.rsvd", FT_UINT8, BASE_HEX, NULL, 0xc0, NULL, HFILL } },
@@ -12316,24 +13811,41 @@ proto_register_nvme(void)
         { &hf_nvme_id_state_uuid, { "Vendor Specific Controller State UUID", "nvme.cmd.identify.state.uuid", FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL } },
         { &hf_nvme_admin_ns_mgmt_sel, { "Namespace Management Select (SEL)", "nvme.cmd.ns_mgmt.sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(ns_mgmt_sel_rvals), 0x0f, NULL, HFILL } },
         { &hf_nvme_admin_ns_csi, { "Command Set Identifier (CSI)", "nvme.cmd.ns_mgmt.csi", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(csi_tbl), 0xff000000, NULL, HFILL } },
+        { &hf_nvme_admin_ns_mgmt_rsvd[0], { "Reserved", "nvme.cmd.ns_mgmt.rsvd0", FT_UINT32, BASE_HEX, NULL, 0xfffffff0, NULL, HFILL } },
+        { &hf_nvme_admin_ns_mgmt_rsvd[1], { "Reserved", "nvme.cmd.ns_mgmt.rsvd1", FT_UINT32, BASE_HEX, NULL, 0x00ffffff, NULL, HFILL } },
         { &hf_nvme_admin_ns_attach_sel, { "Namespace Attachment Select (SEL)", "nvme.cmd.ns_attach.sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(ns_attach_sel_rvals), 0x0f, NULL, HFILL } },
+        { &hf_nvme_admin_ns_attach_rsvd, { "Reserved", "nvme.cmd.ns_attach.rsvd", FT_UINT32, BASE_HEX, NULL, 0xfffffff0, NULL, HFILL } },
         { &hf_nvme_admin_vm_act, { "Action (ACT)", "nvme.cmd.virt_mgmt.act", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(vm_act_rvals), 0x0f, NULL, HFILL } },
         { &hf_nvme_admin_vm_rt, { "Resource Type (RT)", "nvme.cmd.virt_mgmt.rt", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(vm_rt_rvals), 0x00000700, NULL, HFILL } },
         { &hf_nvme_admin_vm_cntlid, { "Controller Identifier (CNTLID)", "nvme.cmd.virt_mgmt.cntlid", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
         { &hf_nvme_admin_vm_nr, { "Number of Controller Resources (NR)", "nvme.cmd.virt_mgmt.nr", FT_UINT32, BASE_DEC, NULL, 0xffff, NULL, HFILL } },
+        { &hf_nvme_admin_vm_rsvd[0], { "Reserved", "nvme.cmd.virt_mgmt.rsvd0", FT_UINT32, BASE_HEX, NULL, 0x000000f0, NULL, HFILL } },
+        { &hf_nvme_admin_vm_rsvd[1], { "Reserved", "nvme.cmd.virt_mgmt.rsvd1", FT_UINT32, BASE_HEX, NULL, 0x0000f800, NULL, HFILL } },
+        { &hf_nvme_admin_vm_rsvd[2], { "Reserved", "nvme.cmd.virt_mgmt.rsvd2", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
         { &hf_nvme_admin_cap_oper, { "Operation (OPER)", "nvme.cmd.cap_mgmt.oper", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(cap_oper_rvals), 0x0f, NULL, HFILL } },
         { &hf_nvme_admin_cap_elid, { "Element Identifier (ELID)", "nvme.cmd.cap_mgmt.elid", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
         { &hf_nvme_admin_cap_capacity, { "Capacity (CAPL/CAPU)", "nvme.cmd.cap_mgmt.capacity", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
+        { &hf_nvme_admin_cap_rsvd, { "Reserved", "nvme.cmd.cap_mgmt.rsvd", FT_UINT32, BASE_HEX, NULL, 0x0000fff0, NULL, HFILL } },
         { &hf_nvme_admin_export_ra, { "Restricted Access (RA)", "nvme.cmd.export.ra", FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL } },
         { &hf_nvme_admin_export_recv_sel, { "Manage Exported NVM Subsystem Receive Select (SEL)", "nvme.cmd.export.recv_sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(export_recv_sel_rvals), 0xff, NULL, HFILL } },
         { &hf_nvme_admin_export_subsys_sel, { "Manage Exported NVM Subsystem Send Select (SEL)", "nvme.cmd.export.subsys_sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(export_send_sel_rvals), 0xff, NULL, HFILL } },
         { &hf_nvme_admin_export_ns_sel, { "Manage Exported Namespace Select (SEL)", "nvme.cmd.export.ns_sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(export_ns_sel_rvals), 0xff, NULL, HFILL } },
         { &hf_nvme_admin_export_port_sel, { "Manage Exported Port Select (SEL)", "nvme.cmd.export.port_sel", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(export_port_sel_rvals), 0xff, NULL, HFILL } },
+        { &hf_nvme_admin_export_ecntlid, { "Exported Controller Identifier (ECNTLID)", "nvme.cmd.export.ecntlid", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
+        { &hf_nvme_admin_export_epid, { "Exported Port ID (EPID)", "nvme.cmd.export.epid", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
+        { &hf_nvme_admin_export_andsf, { "Associate Namespace Data Structure Format (ANDSF)", "nvme.cmd.export.andsf", FT_UINT32, BASE_DEC, NULL, 0x0000ff00, NULL, HFILL } },
+        { &hf_nvme_admin_export_gepid, { "Generate Exported Port ID (GEPID)", "nvme.cmd.export.gepid", FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL } },
+        { &hf_nvme_admin_export_mos, { "Management Operation Specific (MOS)", "nvme.cmd.export.mos", FT_UINT32, BASE_HEX, NULL, 0x0000ff00, NULL, HFILL } },
+        { &hf_nvme_admin_export_mose, { "Management Operation Specific Extended (MOSE)", "nvme.cmd.export.mose", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
+        { &hf_nvme_admin_export_rsvd[0], { "Reserved", "nvme.cmd.export.rsvd0", FT_UINT32, BASE_HEX, NULL, 0x0000ff00, NULL, HFILL } },
+        { &hf_nvme_admin_export_rsvd[1], { "Reserved", "nvme.cmd.export.rsvd1", FT_UINT32, BASE_HEX, NULL, 0x0000fe00, NULL, HFILL } },
+        { &hf_nvme_admin_export_rsvd[2], { "Reserved", "nvme.cmd.export.rsvd2", FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL } },
         { &hf_nvme_admin_lba_slba, { "Starting LBA (SLBA)", "nvme.cmd.get_lba_status.slba", FT_UINT64, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_admin_lba_mndw, { "Maximum Number of Dwords (MNDW)", "nvme.cmd.get_lba_status.mndw", FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL } },
         { &hf_nvme_admin_lba_atype, { "Action Type (ATYPE)", "nvme.cmd.get_lba_status.atype", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(lba_atype_rvals), 0xff000000, NULL, HFILL } },
-        { &hf_nvme_admin_lba_rl, { "Range Length (RL)", "nvme.cmd.get_lba_status.rl", FT_UINT32, BASE_DEC, NULL, 0xffff, NULL, HFILL } },
-        { &hf_nvme_admin_sanns_act, { "Sanitize Namespace Action (SANACT)", "nvme.cmd.sanitize_ns.act", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_sanitize_ns_sanact_rvals), 0x07, NULL, HFILL } },
+        { &hf_nvme_admin_lba_rl, { "Range Length (RL)", "nvme.cmd.get_lba_status.rl", FT_UINT32, BASE_CUSTOM, CF_FUNC(add_lba_status_rl), 0xffff, NULL, HFILL } },
+        { &hf_nvme_admin_lba_rsvd, { "Reserved", "nvme.cmd.get_lba_status.rsvd", FT_UINT32, BASE_HEX, NULL, 0x00ff0000, NULL, HFILL } },
+        { &hf_nvme_admin_sanns_act, { "Sanitize Action (SANACT)", "nvme.cmd.sanitize_ns.act", FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_sanitize_ns_sanact_rvals), 0x07, NULL, HFILL } },
         { &hf_nvme_admin_sanns_ause, { "Allow Unrestricted Sanitize Exit (AUSE)", "nvme.cmd.sanitize_ns.ause", FT_BOOLEAN, 32, NULL, 0x00000008, NULL, HFILL } },
         { &hf_nvme_admin_sanns_preq, { "Purge Required (PREQ)", "nvme.cmd.sanitize_ns.preq", FT_BOOLEAN, 32, NULL, 0x00000010, NULL, HFILL } },
         { &hf_nvme_admin_sanns_emvs, { "Enter Media Verification State (EMVS)", "nvme.cmd.sanitize_ns.emvs", FT_BOOLEAN, 32, NULL, 0x00000400, NULL, HFILL } },
@@ -12357,7 +13869,7 @@ proto_register_nvme(void)
         { &hf_nvme_lsp_nlt, { "NSID List Type (NLT)", "nvme.cmd.get_logpage.lsp.nlt", FT_UINT8, BASE_DEC, VALS(lsp_nlt_vals), 0x01, NULL, HFILL } },
         { &hf_nvme_lsp_reserved, { "Reserved LSP Bits", "nvme.cmd.get_logpage.lsp.reserved", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lidsp_mcdas, { "Maximum Created Data Area Support (MCDAS)", "nvme.cmd.get_logpage.supported.mcdas", FT_BOOLEAN, 16, NULL, 0x0001, NULL, HFILL } },
-        { &hf_nvme_lidsp_ecrh, { "Establish Context and Read Header Supported (ECRH)", "nvme.cmd.get_logpage.supported.ecrh", FT_BOOLEAN, 16, NULL, 0x0001, NULL, HFILL } },
+        { &hf_nvme_lidsp_ecrh, { "Establish Context and Read 512 Bytes of Header Supported (ECRH)", "nvme.cmd.get_logpage.supported.ecrh", FT_BOOLEAN, 16, NULL, 0x0001, NULL, HFILL } },
         { &hf_nvme_pel_lid, { "Log Page Identifier", "nvme.cmd.get_logpage.pel.lid", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_pel_tnev, { "Total Number of Events", "nvme.cmd.get_logpage.pel.tnev", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_pel_tll, { "Total Log Length", "nvme.cmd.get_logpage.pel.tll", FT_UINT64, BASE_DEC, NULL, 0, NULL, HFILL } },
@@ -12424,7 +13936,7 @@ proto_register_nvme(void)
         { &hf_nvme_lp_rmi_ldc, { "Load Count (LDC)", "nvme.cmd.get_logpage.rmi.ldc", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_rmi_fldc, { "Failed Load Count (FLDC)", "nvme.cmd.get_logpage.rmi.fldc", FT_UINT32, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_rmi_rsvd1, { "Reserved", "nvme.cmd.get_logpage.rmi.rsvd1", FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_lp_mal_mat, { "Management Address Type (MAT)", "nvme.cmd.get_logpage.mal.mat", FT_UINT8, BASE_HEX, VALS(lp_mal_mat_tbl), 0, NULL, HFILL } },
+        { &hf_nvme_lp_mal_mat, { "Management Address Type (MAT)", "nvme.cmd.get_logpage.mal.mat", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(lp_mal_mat_tbl), 0, NULL, HFILL } },
         { &hf_nvme_lp_mal_rsvd, { "Reserved", "nvme.cmd.get_logpage.mal.rsvd", FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_mal_madrs, { "Management Address (MADRS)", "nvme.cmd.get_logpage.mal.madrs", FT_STRINGZPAD, BASE_NONE, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_dp_nump, { "Number of Personalities (NUMP)", "nvme.cmd.get_logpage.dp.nump", FT_UINT16, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL } },
@@ -12439,7 +13951,7 @@ proto_register_nvme(void)
         { &hf_nvme_lp_dp_cdplps, { "Device Personalities Log Page Size (CDPLPS)", "nvme.cmd.get_logpage.dp.cdplps", FT_UINT16, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_dp_pps, { "Personality Properties Size (PPS)", "nvme.cmd.get_logpage.dp.pps", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_dp_perid, { "Personality Identifier (PERID)", "nvme.cmd.get_logpage.dp.perid", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
-        { &hf_nvme_lp_dp_mrstt, { "Minimum Required Reset Type (MRSTT)", "nvme.cmd.get_logpage.dp.mrstt", FT_UINT8, BASE_HEX, VALS(lp_dp_mrstt_tbl), 0, NULL, HFILL } },
+        { &hf_nvme_lp_dp_mrstt, { "Minimum Required Reset Type (MRSTT)", "nvme.cmd.get_logpage.dp.mrstt", FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(lp_dp_mrstt_tbl), 0, NULL, HFILL } },
         { &hf_nvme_lp_dp_aus[0], { "Authenticated Unfreeze Support (AUS)", "nvme.cmd.get_logpage.dp.aus", FT_UINT8, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_dp_aus[1], { "Physical Credential Authentication Support (PCAS)", "nvme.cmd.get_logpage.dp.aus.pcas", FT_BOOLEAN, 8, NULL, 0x01, NULL, HFILL } },
         { &hf_nvme_lp_dp_aus[2], { "Programmable Key Authentication Support (PKAS)", "nvme.cmd.get_logpage.dp.aus.pkas", FT_BOOLEAN, 8, NULL, 0x02, NULL, HFILL } },
@@ -12597,7 +14109,7 @@ proto_register_nvme(void)
         { &hf_nvme_lp_mus_nvmsetid, { "NVM Set Identifier (NVMSETID)", "nvme.cmd.get_logpage.mus.nvmsetid", FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_mus_caf, { "Capacity Adjustment Factor (CAF)", "nvme.cmd.get_logpage.mus.caf", FT_UINT16, BASE_CUSTOM, CF_FUNC(add_nvme_caf), 0, NULL, HFILL } },
         { &hf_nvme_lp_mus_avsp, { "Available Spare (AVSP)", "nvme.cmd.get_logpage.mus.avsp", FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_percent), 0, NULL, HFILL } },
-        { &hf_nvme_lp_mus_pused, { "Percentage Used (PUSED)", "nvme.cmd.get_logpage.mus.pused", FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_percent), 0, NULL, HFILL } },
+        { &hf_nvme_lp_mus_pused, { "Percentage Used (PUSED)", "nvme.cmd.get_logpage.mus.pused", FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0, NULL, HFILL } },
         { &hf_nvme_lp_mus_mucs, { "Number of Channels (MUCS)", "nvme.cmd.get_logpage.mus.mucs", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_mus_cio, { "Channel Identifiers Offset (CIO)", "nvme.cmd.get_logpage.mus.cio", FT_UINT8, BASE_DEC, NULL, 0, NULL, HFILL } },
         { &hf_nvme_lp_mus_rsvd1, { "Reserved", "nvme.cmd.get_logpage.mus.rsvd1", FT_BYTES, BASE_NONE, NULL, 0, NULL, HFILL } },
@@ -12737,16 +14249,24 @@ proto_register_nvme(void)
             { "Opcode", "nvme.fabrics.cmd.opc",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvmeof_cmd_psdt,
+            { "PRP or SGL for Data Transfer", "nvme.fabrics.cmd.psdt",
+               FT_UINT8, BASE_HEX, VALS(nvmeof_psdt_tbl), 0xc0, NULL, HFILL}
+        },
         { &hf_nvmeof_cmd_rsvd,
             { "Reserved", "nvme.fabrics.cmd.rsvd",
-               FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT8, BASE_HEX, NULL, 0x3c, NULL, HFILL}
+        },
+        { &hf_nvmeof_cmd_fuse,
+            { "Fused Operation", "nvme.fabrics.cmd.fuse",
+               FT_UINT8, BASE_HEX, NULL, 0x03, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_cid,
             { "Command Identifier", "nvme.fabrics.cmd.cid",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_fctype,
-            { "Fabric Command Type", "nvme.fabrics.cmd.fctype",
+            { "Fabrics Command Type (FCTYPE)", "nvme.fabrics.cmd.fctype",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(fctype_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_connect_rsvd1,
@@ -12782,12 +14302,16 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_connect_cattr[3],
-            { "Support Deletion of IO Queues", "nvme.fabrics.cmd.connect.cattr.dioq",
+            { "Individual I/O Queue Deletion Support (INDIVIOQDELS)", "nvme.fabrics.cmd.connect.cattr.dioq",
                FT_UINT8, BASE_HEX, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_connect_cattr[4],
+            { "Connecting Entity", "nvme.fabrics.cmd.connect.cattr.connent",
+               FT_BOOLEAN, 8, TFS(&connent_tfs), 0x10, NULL, HFILL}
+        },
+        { &hf_nvmeof_cmd_connect_cattr[5],
             { "Reserved", "nvme.fabrics.cmd.connect.cattr.rsvd",
-               FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL}
+               FT_UINT8, BASE_HEX, NULL, 0xe0, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_connect_rsvd2,
             { "Reserved", "nvme.fabrics.cmd.connect.rsvd2",
@@ -12796,6 +14320,10 @@ proto_register_nvme(void)
         { &hf_nvmeof_cmd_connect_kato,
             { "Keep Alive Timeout", "nvme.fabrics.cmd.connect.kato",
                FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_milliseconds), 0x0, NULL, HFILL}
+        },
+        { &hf_nvmeof_cmd_connect_nvmsetid,
+            { "NVM Set Identifier", "nvme.fabrics.cmd.connect.nvmsetid",
+               FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_connect_rsvd3,
             { "Reserved", "nvme.fabrics.cmd.connect.rsvd3",
@@ -12853,6 +14381,10 @@ proto_register_nvme(void)
             { "Allocation Length", "nvme.fabrics.cmd.auth.al",
                FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvmeof_cmd_auth_tl,
+            { "Transfer Length", "nvme.fabrics.cmd.auth.tl",
+               FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvmeof_cmd_auth_rsdv3,
             { "Reserved", "nvme.fabrics.cmd.auth.rsvd3",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
@@ -12891,7 +14423,7 @@ proto_register_nvme(void)
         },
         { &hf_nvmeof_cmd_prop_get_set_offset,
             { "Offset", "nvme.fabrics.cmd.prop_get_set.offset",
-               FT_UINT32, BASE_HEX, VALS(prop_offset_tbl), 0x0, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(prop_offset_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_prop_get_rsvd2,
             { "Reserved", "nvme.fabrics.cmd.prop_get.rsvd2",
@@ -12950,8 +14482,12 @@ proto_register_nvme(void)
                FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_pow2_bytes), 0xF00000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_set_cc[9],
+            { "Controller Ready Independent of Media Enable", "nvme.fabrics.prop_get_set.cc.crime",
+               FT_UINT32, BASE_HEX, VALS(cc_crime_table), 0x1000000, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_set_cc[10],
             { "Reserved", "nvme.fabrics.prop_get_set.cc.rsvd1",
-               FT_UINT32, BASE_HEX, NULL, 0xff000000, NULL, HFILL}
+               FT_UINT32, BASE_HEX, NULL, 0xfe000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_set_csts[0],
             { "Controller Status", "nvme.fabrics.prop_get_set.csts",
@@ -12978,15 +14514,19 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX, NULL, 0x20, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_set_csts[6],
+            { "Shutdown Type", "nvme.fabrics.prop_get_set.csts.st",
+               FT_UINT32, BASE_HEX, VALS(csts_st_table), 0x40, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_set_csts[7],
             { "Reserved", "nvme.fabrics.prop_get_set.csts.rsvd",
-               FT_UINT32, BASE_HEX, NULL, 0xffffffC0, NULL, HFILL}
+               FT_UINT32, BASE_HEX, NULL, 0xffffff80, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_set_nssr[0],
-            { "NVM Subsystem Reset", "nvme.fabrics.cmd.prop_attr.set.nssr",
+            { "NVM Subsystem Reset", "nvme.fabrics.prop_get_set.nssr",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_set_nssr[1],
-            { "NVM Subsystem Reset Control", "nvme.fabrics.cmd.prop_attr.set.nssr.nssrc",
+            { "NVM Subsystem Reset Control", "nvme.fabrics.prop_get_set.nssr.nssrc",
                FT_UINT32, BASE_HEX, NULL, 0xffffffff, NULL, HFILL}
         },
         { &hf_nvmeof_cmd_prop_set_rsvd,
@@ -12997,8 +14537,12 @@ proto_register_nvme(void)
             { "Reserved", "nvme.fabrics.cmd.generic.rsvd1",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvmeof_cmd_generic_sgl1,
+            { "SGL1", "nvme.fabrics.cmd.generic.sgl1",
+               FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvmeof_cmd_generic_field,
-            { "Fabric Cmd specific field", "nvme.fabrics.cmd.generic.field",
+            { "Fabrics Command Type Specific (FCTS)", "nvme.fabrics.cmd.generic.field",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         /* NVMeOF Fabric Commands CQE fields */
@@ -13007,76 +14551,96 @@ proto_register_nvme(void)
                FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvmeof_cqe_sts,
-            { "Cmd specific Status", "nvme.fabrics.cqe.sts",
+            { "Fabrics Response Type Specific (FRTS)", "nvme.fabrics.cqe.frts",
                FT_UINT64, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvmeof_cqe_rsvd,
+            { "Reserved", "nvme.fabrics.cqe.rsvd",
+               FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvmeof_prop_get_ccap[0],
-            { "Controller Capabilities", "nvme.fabrics.prop_get.ccap",
+            { "Controller Capabilities", "nvme.fabrics.prop_get.cap",
                FT_UINT64, BASE_HEX, NULL, 0, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[1],
-            { "Maximum Queue Entries Supported", "nvme.fabrics.prop_get.ccap.mqes",
+            { "Maximum Queue Entries Supported", "nvme.fabrics.prop_get.cap.mqes",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_zero_base_64), 0xffff, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[2],
-            { "Contiguous Queues Required", "nvme.fabrics.prop_get.ccap.cqr",
+            { "Contiguous Queues Required", "nvme.fabrics.prop_get.cap.cqr",
                FT_BOOLEAN, 64, NULL, 0x10000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[3],
-            { "Supports Arbitration Mechanism with Weighted Round Robin and Urgent Priority Class", "nvme.fabrics.prop_get.ccap.ams.wrr",
+            { "Weighted Round Robin with Urgent Priority Class (WRRUPC)", "nvme.fabrics.prop_get.cap.ams.wrr",
                FT_BOOLEAN, 64, NULL, 0x20000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[4],
-            { "Supports Arbitration Mechanism Vendor Specific", "nvme.fabrics.prop_get.ccap.ams.vs",
+            { "Supports Arbitration Mechanism Vendor Specific", "nvme.fabrics.prop_get.cap.ams.vs",
                FT_BOOLEAN, 64, NULL, 0x40000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[5],
-            { "Reserved", "nvme.fabrics.prop_get.ccap.rsvd0",
+            { "Reserved", "nvme.fabrics.prop_get.cap.rsvd0",
                FT_UINT64, BASE_HEX, NULL, 0xF80000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[6],
-            { "Timeout (to ready status)", "nvme.fabrics.prop_get.ccap.to",
+            { "Timeout for CSTS.RDY to change to 1 or to 0 (TO)", "nvme.fabrics.prop_get.cap.to",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_500ms_units), 0xFF000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[7],
-            { "Doorbell Stride", "nvme.fabrics.prop_get.ccap.dstrd",
+            { "Doorbell Stride", "nvme.fabrics.prop_get.cap.dstrd",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_ctrl_pow2_dstrd_size), 0xF00000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[8],
-            { "NVM Subsystem Reset Supported", "nvme.fabrics.prop_get.ccap.nssrs",
+            { "NVM Subsystem Reset Supported", "nvme.fabrics.prop_get.cap.nssrs",
                FT_BOOLEAN, 64, NULL, 0x1000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[9],
-            { "Command Sets Supported", "nvme.fabrics.prop_get.ccap.css",
+            { "Command Sets Supported", "nvme.fabrics.prop_get.cap.css",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_ccap_css), 0x1FE000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[10],
-            { "Boot Partition Support", "nvme.fabrics.prop_get.ccap.bps",
+            { "Boot Partition Support", "nvme.fabrics.prop_get.cap.bps",
                FT_BOOLEAN, 64, NULL, 0x200000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[11],
-            { "Reserved", "nvme.fabrics.prop_get.ccap.rsdv1",
-               FT_UINT64, BASE_HEX, NULL, 0xC00000000000, NULL, HFILL}
+            { "Controller Power Scope", "nvme.fabrics.prop_get.cap.cps",
+               FT_UINT64, BASE_HEX|BASE_VAL64_STRING, VALS64(ccap_cps_table), 0xC00000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[12],
-            { "Memory Page Size Minimum", "nvme.fabrics.prop_get.ccap.mpsmin",
+            { "Memory Page Size Minimum", "nvme.fabrics.prop_get.cap.mpsmin",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_ctrl_pow2_page_size_64), 0xF000000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[13],
-            { "Memory Page Size Maximum", "nvme.fabrics.prop_get.ccap.mpsmax",
+            { "Memory Page Size Maximum", "nvme.fabrics.prop_get.cap.mpsmax",
                FT_UINT64, BASE_CUSTOM, CF_FUNC(add_ctrl_pow2_page_size_64), 0xF0000000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[14],
-            { "Persistent Memory Region Supported", "nvme.fabrics.prop_get.ccap.pmrs",
+            { "Persistent Memory Region Supported", "nvme.fabrics.prop_get.cap.pmrs",
                FT_BOOLEAN, 64, NULL, 0x100000000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[15],
-            { "Controller Memory Buffer Supported", "nvme.fabrics.prop_get.ccap.cmbs",
+            { "Controller Memory Buffer Supported", "nvme.fabrics.prop_get.cap.cmbs",
                FT_BOOLEAN, 64, NULL, 0x200000000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_ccap[16],
-            { "Reserved", "nvme.fabrics.prop_get.ccap.rsvd2",
-               FT_UINT64, BASE_HEX, NULL, 0xFC00000000000000, NULL, HFILL}
+            { "NVM Subsystem Shutdown Supported", "nvme.fabrics.prop_get.cap.nsss",
+               FT_BOOLEAN, 64, NULL, 0x400000000000000, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_ccap[17],
+            { "Controller Ready With Media Support", "nvme.fabrics.prop_get.cap.crms.crwms",
+               FT_BOOLEAN, 64, NULL, 0x800000000000000, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_ccap[18],
+            { "Controller Ready Independent of Media Support", "nvme.fabrics.prop_get.cap.crms.crims",
+               FT_BOOLEAN, 64, NULL, 0x1000000000000000, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_ccap[19],
+            { "NVM Subsystem Shutdown Enhancements Supported", "nvme.fabrics.prop_get.cap.nsses",
+               FT_BOOLEAN, 64, NULL, 0x2000000000000000, NULL, HFILL}
+        },
+        { &hf_nvmeof_prop_get_ccap[20],
+            { "Reserved", "nvme.fabrics.prop_get.cap.rsvd2",
+               FT_UINT64, BASE_HEX, NULL, 0xC000000000000000, NULL, HFILL}
         },
         { &hf_nvmeof_prop_get_vs[0],
             { "Version", "nvme.fabrics.prop_get.vs",
@@ -13098,9 +14662,41 @@ proto_register_nvme(void)
             { "Controller ID", "nvme.fabrics.cqe.connect.cntrlid",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        { &hf_nvmeof_cqe_connect_authreq,
-            { "Authentication Required", "nvme.fabrics.cqe.connect.authreq",
+        { &hf_nvmeof_cqe_connect_authreq[0],
+            { "Authentication and Security Requirements (AUTHREQ)", "nvme.fabrics.cqe.connect.authreq",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_authreq[1],
+            { "Authentication and Secure Channel Required (ASCR)", "nvme.fabrics.cqe.connect.authreq.ascr",
+               FT_BOOLEAN, 16, NULL, 0x0004, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_authreq[2],
+            { "Authentication Transaction Required (ATR)", "nvme.fabrics.cqe.connect.authreq.atr",
+               FT_BOOLEAN, 16, NULL, 0x0002, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_authreq[3],
+            { "Obsolete", "nvme.fabrics.cqe.connect.authreq.obsolete",
+               FT_UINT16, BASE_HEX, NULL, 0x0001, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_authreq[4],
+            { "Reserved", "nvme.fabrics.cqe.connect.authreq.rsvd",
+               FT_UINT16, BASE_HEX, NULL, 0xFFF8, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_ipo,
+            { "Invalid Parameter Offset (IPO)", "nvme.fabrics.cqe.connect.ipo",
+               FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_iattr[0],
+            { "Invalid Attributes (IATTR)", "nvme.fabrics.cqe.connect.iattr",
+               FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_iattr[1],
+            { "Invalid Parameter Start (IPS)", "nvme.fabrics.cqe.connect.iattr.ips",
+               FT_BOOLEAN, 8, TFS(&nvmeof_cqe_connect_ips_tfs), 0x01, NULL, HFILL}
+        },
+        { &hf_nvmeof_cqe_connect_iattr[2],
+            { "Reserved", "nvme.fabrics.cqe.connect.iattr.rsvd",
+               FT_UINT8, BASE_HEX, NULL, 0xFE, NULL, HFILL}
         },
         { &hf_nvmeof_cqe_connect_rsvd,
             { "Reserved", "nvme.fabrics.cqe.connect.rsvd",
@@ -13209,7 +14805,7 @@ proto_register_nvme(void)
         { &hf_nvmeof_cmd_latency,
             { "Cmd Latency", "nvme.fabrics.cmd_latency",
               FT_DOUBLE, BASE_NONE, NULL, 0x0,
-              "The time between the command and completion, in usec", HFILL }
+              "The time between the command and completion, in milliseconds", HFILL }
         },
         /* NVMe Command fields */
         { &hf_nvme_cmd_opc,
@@ -13305,39 +14901,57 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
         },
         { &hf_nvme_cmd_slba,
-            { "Start LBA", "nvme.cmd.slba",
+            { "Starting LBA (SLBA)", "nvme.cmd.slba",
                FT_UINT64, BASE_HEX, NULL, 0, NULL, HFILL}
         },
         { &hf_nvme_cmd_nlb,
             { "Number of Logical Blocks (NLB)", "nvme.cmd.nlb",
                FT_UINT16, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0, NULL, HFILL}
         },
+        /* CDW12 31:16 (NVM CS 1.3 Figures 54/71); the Read and Write
+         * Reserved bits differ. */
         { &hf_nvme_cmd_rsvd2,
             { "Reserved", "nvme.cmd.rsvd2",
-               FT_UINT16, BASE_HEX, NULL, 0x03ff, NULL, HFILL}
+               FT_UINT16, BASE_HEX, NULL, 0x02f0, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_rsvd2_write,
+            { "Reserved", "nvme.cmd.rsvd2",
+               FT_UINT16, BASE_HEX, NULL, 0x0200, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_stc,
+            { "Storage Tag Check (STC)", "nvme.cmd.stc",
+               FT_UINT16, BASE_HEX, NULL, 0x0100, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_dtype,
+            { "Directive Type (DTYPE)", "nvme.cmd.dtype",
+               FT_UINT16, BASE_HEX|BASE_RANGE_STRING, RVALS(rw_dtype_rvals), 0x00f0, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_cetype,
+            { "Command Extension Type (CETYPE)", "nvme.cmd.cetype",
+               FT_UINT16, BASE_HEX, NULL, 0x000f, NULL, HFILL}
         },
         { &hf_nvme_cmd_prinfo,
-            { "Protection info fields",
+            { "Protection Information (PRINFO)",
               "nvme.cmd.prinfo",
                FT_UINT16, BASE_HEX, NULL, 0x3c00, NULL, HFILL}
         },
         { &hf_nvme_cmd_prinfo_prchk_lbrtag,
-            { "check Logical block reference tag",
+            { "Reference Tag Check (RTCHK)",
               "nvme.cmd.prinfo.lbrtag",
                FT_UINT16, BASE_HEX, NULL, 0x0400, NULL, HFILL}
         },
         { &hf_nvme_cmd_prinfo_prchk_apptag,
-            { "check application tag field",
+            { "Application Tag Check (ATCHK)",
               "nvme.cmd.prinfo.apptag",
                FT_UINT16, BASE_HEX, NULL, 0x0800, NULL, HFILL}
         },
         { &hf_nvme_cmd_prinfo_prchk_guard,
-            { "check guard field",
+            { "Guard Check (GRDCHK)",
               "nvme.cmd.prinfo.guard",
                FT_UINT16, BASE_HEX, NULL, 0x1000, NULL, HFILL}
         },
         { &hf_nvme_cmd_prinfo_pract,
-            { "action",
+            { "Protection Information Action (PRACT)",
               "nvme.cmd.prinfo.action",
                FT_UINT16, BASE_HEX, NULL, 0x2000, NULL, HFILL}
         },
@@ -13349,12 +14963,12 @@ proto_register_nvme(void)
             { "Limited Retry", "nvme.cmd.lr",
                FT_UINT16, BASE_HEX, NULL, 0x8000, NULL, HFILL}
         },
-        /* NVM CS 1.2 Figure 56: CDW14 is ELBTL. */
+        /* NVM CS 1.3 Figure 57: CDW14 is ELBTL. */
         { &hf_nvme_cmd_elbtl,
             { "Expected Logical Block Tags Lower", "nvme.cmd.elbtl",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        /* NVM CS 1.2 Figure 57: ELBAT 15:00, ELBATM 31:16. */
+        /* NVM CS 1.3 Figure 58: ELBAT 15:00, ELBATM 31:16. */
         { &hf_nvme_cmd_elbat,
             { "Expected Logical Block Application Tag", "nvme.cmd.elbat",
                FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -13363,7 +14977,7 @@ proto_register_nvme(void)
             { "Expected Logical Block Application Tag Mask", "nvme.cmd.elbatm",
                FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL}
         },
-        /* The Write forms (NVM CS 1.2 Figures 73/74). */
+        /* The Write forms (NVM CS 1.3 Figures 74/75). */
         { &hf_nvme_cmd_lbtl,
             { "Logical Block Tags Lower", "nvme.cmd.lbtl",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
@@ -13377,7 +14991,7 @@ proto_register_nvme(void)
                FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL}
         },
         { &hf_nvme_cmd_dsm,
-            { "DSM Flags", "nvme.cmd.dsm",
+            { "Dataset Management (DSM)", "nvme.cmd.dsm",
                FT_NONE, BASE_NONE, NULL, 0, NULL, HFILL}
         },
         { &hf_nvme_cmd_dsm_access_freq,
@@ -13400,13 +15014,22 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cmd.rsvd3",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
+        /* CDW13 (NVM CS 1.3 Figures 56/72/73) */
+        { &hf_nvme_cmd_cev,
+            { "Command Extension Value (CEV)", "nvme.cmd.cev",
+               FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_dspec,
+            { "Directive Specific (DSPEC)", "nvme.cmd.dspec",
+               FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvme_identify_dword10[0],
             { "DWORD10", "nvme.cmd.identify.dword10",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_dword10[1],
             { "Controller or Namespace Structure (CNS)", "nvme.cmd.identify.dword10.cns",
-               FT_UINT32, BASE_HEX, VALS(cns_table), 0xff, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(cns_table), 0xff, NULL, HFILL}
         },
         { &hf_nvme_identify_dword10[2],
             { "Reserved", "nvme.cmd.identify.dword10.rsvd",
@@ -13420,12 +15043,12 @@ proto_register_nvme(void)
             { "DWORD11", "nvme.cmd.identify.dword11",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 324: CNS Specific Identifier. */
+        /* NVMe Base 2.4 Figure 334: CNS Specific Identifier. */
         { &hf_nvme_identify_dword11[1],
             { "CNS Specific Identifier (CNSSID)", "nvme.cmd.identify.dword11.cnssid",
                FT_UINT32, BASE_HEX, NULL, 0xffff, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 324: Reserved is 23:16, CSI is 31:24. */
+        /* NVMe Base 2.4 Figure 334: Reserved is 23:16, CSI is 31:24. */
         { &hf_nvme_identify_dword11[2],
             { "Reserved", "nvme.cmd.identify.dword11.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0x00ff0000, NULL, HFILL}
@@ -13482,7 +15105,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_get_logpage_numd,
             { "Number of Dwords", "nvme.cmd.get_logpage.numd",
-               FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_dword11[0],
             { "DWORD 11", "nvme.cmd.get_logpage.dword11",
@@ -13504,7 +15127,7 @@ proto_register_nvme(void)
             { "DWORD 14", "nvme.cmd.get_logpage.dword14",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 205: UIDX is 06:00, Reserved 22:07, Offset Type
+        /* NVMe Base 2.4 Figure 208: UIDX is 06:00, Reserved 22:07, Offset Type
          * bit 23, CSI 31:24. */
         { &hf_nvme_get_logpage_dword14[1],
             { "UUID Index", "nvme.cmd.get_logpage.dword14.uuid_index",
@@ -13762,6 +15385,15 @@ proto_register_nvme(void)
             { "Security Protocol Data", "nvme.cmd.security.data",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvme_security_data_part,
+            { "Security Data Part", "nvme.cmd.security.data.part",
+               FT_FRAMENUM, BASE_NONE, NULL, 0x0,
+               "A frame that carried part of this Security data", HFILL}
+        },
+        { &hf_nvme_security_reassembled_in,
+            { "Security Data Reassembled In", "nvme.cmd.security.data.reassembled_in",
+               FT_FRAMENUM, BASE_NONE, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvme_security_info,
             { "Security Protocol Information", "nvme.security.info",
                FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL}
@@ -13833,7 +15465,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cmd_set_features_dword11_pm[2],
             { "Workload Hint (WH)", "nvme.cmd.set_features.dword11.pm.wh",
-               FT_UINT32, BASE_HEX, NULL, 0xe0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(psd_apw_tbl), 0xe0, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_pm[3],
             { "Reserved", "nvme.cmd.set_features.dword11.pm.rsvd",
@@ -13868,7 +15500,7 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(sf_tmpsel_table), 0x000f0000, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_tt[3],
-            { "Threshold Type Select", "nvme.cmd.set_features.dword11.tt.thpsel",
+            { "Threshold Type Select", "nvme.cmd.set_features.dword11.tt.thsel",
                FT_UINT32, BASE_HEX, VALS(sf_thpsel_table), 0x300000, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_tt[4],
@@ -13882,6 +15514,10 @@ proto_register_nvme(void)
         { &hf_nvme_cmd_get_features_dword11_tt_tmpsel,
             { "Threshold Temperature Select", "nvme.cmd.get_features.dword11.tt.tmpsel",
                FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(gf_tmpsel_table), 0x000f0000, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_tt_thpsel,
+            { "Threshold Type Select", "nvme.cmd.get_features.dword11.tt.thsel",
+               FT_UINT32, BASE_HEX, VALS(sf_thpsel_table), 0x300000, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_erec[0],
             { "DWORD11", "nvme.cmd.set_features.dword11.erec",
@@ -13917,13 +15553,13 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cmd_set_features_dword11_nq[1],
             { "Number of IO Submission Queues Requested", "nvme.cmd.set_features.dword11.nq.nsqr",
-               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0xffff, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_nq_requested), 0xffff, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_nq[2],
             { "Number of IO Completion Queues Requested", "nvme.cmd.set_features.dword11.nq.ncqr",
-               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0xffff0000, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_nq_requested), 0xffff0000, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 474: THR 07:00 (0's based), TIME 15:08. */
+        /* NVMe Base 2.4 Figure 543: THR 07:00 (0's based), TIME 15:08. */
         { &hf_nvme_cmd_set_features_dword11_irqc[0],
             { "DWORD11", "nvme.cmd.set_features.dword11.irqc",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -13968,7 +15604,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cmd.set_features.dword11.wan.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xfffffffe, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 409; LHCN/CCRCN names from Figure 328. */
+        /* NVMe Base 2.4 Figure 474; LHCN/CCRCN names from Figure 338. */
         { &hf_nvme_cmd_set_features_dword11_aec[0],
             { "DWORD11", "nvme.cmd.set_features.dword11.aec",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -13982,7 +15618,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x100, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_aec[3],
-            { "Firmware Activation Notices", "nvme.cmd.set_features.dword11.aec.fwa",
+            { "Firmware Activation Notices (FAN)", "nvme.cmd.set_features.dword11.aec.fwa",
                FT_BOOLEAN, 32, NULL, 0x200, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_aec[4],
@@ -13998,7 +15634,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x1000, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_aec[7],
-            { "LBA Status Information Notices", "nvme.cmd.set_features.dword11.aec.lba",
+            { "LBA Status Information Alert Notices (LSIAN)", "nvme.cmd.set_features.dword11.aec.lba",
                FT_BOOLEAN, 32, NULL, 0x2000, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_aec[8],
@@ -14123,7 +15759,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cmd_set_features_dword12_rrl[1],
             { "Read Recovery Level", "nvme.cmd.set_features.dword12.rrl.rrl",
-               FT_UINT32, BASE_HEX, NULL, 0xf, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_rrl), 0xf, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword12_rrl[2],
             { "Reserved", "nvme.cmd.set_features.dword12.rrl.rsvd",
@@ -14195,7 +15831,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cmd_set_features_dword11_san[1],
             { "No-Deallocate Response Mode", "nvme.cmd.set_features.dword11.san.nodrm",
-               FT_BOOLEAN, 32, NULL, 0x1, NULL, HFILL}
+               FT_BOOLEAN, 32, TFS(&san_nodrm_tfs), 0x1, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_san[2],
             { "Reserved", "nvme.cmd.set_features.dword11.san.rsvd",
@@ -14258,7 +15894,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_rsrvn[4],
-            { "Mask Reservation Preempted Notification", "nvme.cmd.set_features.dword11.rsrvn.resrpe",
+            { "Mask Reservation Preempted Notification", "nvme.cmd.set_features.dword11.rsrvn.respre",
                FT_BOOLEAN, 32, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_rsrvn[5],
@@ -14395,15 +16031,52 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cmd_set_features_dword11_bpwpc[1],
             { "Boot Partition 0 Write Protection State (BP0WPS)", "nvme.cmd.set_features.dword11.bpwpc.bp0wps",
-               FT_UINT32, BASE_HEX, VALS(sf_bpwps), 0x7, NULL, HFILL}
+               FT_UINT32, BASE_HEX, VALS(sf_bpwps_set), 0x7, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_bpwpc[2],
             { "Boot Partition 1 Write Protection State (BP1WPS)", "nvme.cmd.set_features.dword11.bpwpc.bp1wps",
-               FT_UINT32, BASE_HEX, VALS(sf_bpwps), 0x38, NULL, HFILL}
+               FT_UINT32, BASE_HEX, VALS(sf_bpwps_set), 0x38, NULL, HFILL}
         },
         { &hf_nvme_cmd_set_features_dword11_bpwpc[3],
             { "Reserved", "nvme.cmd.set_features.dword11.bpwpc.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xffffffc0, NULL, HFILL}
+        },
+        /* Get Features fields that mirror a Set Features Command Dword 11 field. */
+        { &hf_nvme_cqe_get_features_dword0_bpwps[0],
+            { "Boot Partition 0 Write Protection State (BP0WPS)", "nvme.cqe.dword0.get_features.bpwpc.bp0wps",
+               FT_UINT32, BASE_HEX, VALS(sf_bpwps), 0x7, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_features_dword0_bpwps[1],
+            { "Boot Partition 1 Write Protection State (BP1WPS)", "nvme.cqe.dword0.get_features.bpwpc.bp1wps",
+               FT_UINT32, BASE_HEX, VALS(sf_bpwps), 0x38, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_features_dword0_iocsci,
+            { "I/O Command Set Combination Index (IOCSCI)", "nvme.cqe.dword0.get_features.iocsp.iocsci",
+               FT_UINT32, BASE_HEX, NULL, 0x1ff, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_features_dword0_plsm,
+            { "Power Loss Signaling Mode (PLSM)", "nvme.cqe.dword0.get_features.plsc.plsm",
+               FT_UINT32, BASE_HEX, VALS(sf_plsm), 0x3, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_irqv_iv,
+            { "IRQ Vector", "nvme.cmd.get_features.dword11.irqv.iv",
+               FT_UINT32, BASE_HEX, NULL, 0x0000ffff, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_eg_endgid,
+            { "Endurance Group Identifier", "nvme.cmd.get_features.dword11.eg.endgid",
+               FT_UINT32, BASE_HEX, NULL, 0xffff, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_fdp_endgid,
+            { "Endurance Group Identifier (ENDGID)", "nvme.cmd.get_features.dword11.fdp.endgid",
+               FT_UINT32, BASE_HEX, NULL, 0xffff, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_fdpe_phndl,
+            { "Placement Handle (PHNDL)", "nvme.cmd.get_features.dword11.fdpe.phndl",
+               FT_UINT32, BASE_HEX, NULL, 0xffff, NULL, HFILL}
+        },
+        { &hf_nvme_cmd_get_features_dword11_hid_exhid,
+            { "Enable Extended Host Identifier", "nvme.cmd.get_features.dword11.hid.exhid",
+               FT_BOOLEAN, 32, NULL, 0x1, NULL, HFILL}
         },
         /* Set Features Transfers */
         { &hf_nvme_set_features_tr_lbart,
@@ -14423,7 +16096,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 8, NULL, 0x1, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_lbart_attr[2],
-            { "LBA Range shall be hidden from OS/EFI/BIOS", "nvme.set_features.lbart.attr.hid",
+            { "Hide LBA Range (HLBAR)", "nvme.set_features.lbart.attr.hid",
                FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_lbart_attr[3],
@@ -14451,23 +16124,23 @@ proto_register_nvme(void)
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_apst[0],
-            { "Autonomous Power State Transition Structure", "nvme.set_features.lbart.apst",
+            { "Autonomous Power State Transition Structure", "nvme.set_features.apst",
                FT_UINT64, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_apst[1],
-            { "Reserved", "nvme.set_features.lbart.apst.rsvd0",
+            { "Reserved", "nvme.set_features.apst.rsvd0",
                FT_UINT64, BASE_HEX, NULL, 0x7, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_apst[2],
-            { "Idle Transition Power State", "nvme.set_features.lbart.apst.itps",
+            { "Idle Transition Power State", "nvme.set_features.apst.itps",
                FT_UINT64, BASE_HEX, NULL, 0xf8, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_apst[3],
-            { "Idle Time Prior to Transition (ms)", "nvme.set_features.lbart.apst.itpt",
+            { "Idle Time Prior to Transition (ms)", "nvme.set_features.apst.itpt",
                FT_UINT64, BASE_HEX, NULL, 0xffffff00, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_apst[4],
-            { "Reserved", "nvme.set_features.lbart.apst.rsvd1",
+            { "Reserved", "nvme.set_features.apst.rsvd1",
                FT_UINT64, BASE_HEX, NULL, 0xffffffff00000000, NULL, HFILL}
         },
         { &hf_nvme_set_features_tr_tst[0],
@@ -14482,7 +16155,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.set_features.tst.rsvd",
                FT_UINT64, BASE_HEX, NULL, 0xffff000000000000, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 415 (Get Features): byte 06 is TSTMPS. */
+        /* NVMe Base 2.4 Figure 480 (Get Features): byte 06 is TSTMPS. */
         { &hf_nvme_get_features_tr_tst[0],
             { "Timestamp Structure", "nvme.get_features.tst",
                FT_UINT64, BASE_HEX, NULL, 0x0, NULL, HFILL}
@@ -14631,6 +16304,10 @@ proto_register_nvme(void)
             { "Element Revision", "nvme.set_features.hmd.med.er",
                FT_UINT32, BASE_HEX, NULL, 0x00000f00, NULL, HFILL}
         },
+        { &hf_nvme_set_features_tr_hmd_med_rsvd,
+            { "Reserved", "nvme.set_features.hmd.med.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0x0000f0e0, NULL, HFILL}
+        },
         { &hf_nvme_set_features_tr_hmd_med_elen,
             { "Element Length", "nvme.set_features.hmd.med.elen",
                FT_UINT32, BASE_DEC, NULL, 0xffff0000, NULL, HFILL}
@@ -14751,7 +16428,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ns_nlbaf,
             { "Number of LBA Formats (NLBAF)", "nvme.cmd.identify.ns.nlbaf",
-               FT_UINT8, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_entries), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_flbas[0],
             { "Formatted LBA Size (FLBAS)", "nvme.cmd.identify.ns.flbas",
@@ -14919,19 +16596,19 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ns_nawun,
             { "Namespace Atomic Write Unit Normal (NAWUN)", "nvme.cmd.identify.ns.nawun",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_atomic_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nawupf,
             { "Namespace Atomic Write Unit Power Fail (NAWUPF)", "nvme.cmd.identify.ns.nawupf",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_atomic_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nacwu,
             { "Namespace Atomic Compare & Write Unit (NACWU)", "nvme.cmd.identify.ns.nacwu",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_atomic_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nabsn,
             { "Namespace Atomic Boundary Size Normal (NABSN)", "nvme.cmd.identify.ns.nabsn",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_boundary_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nabo,
             { "Namespace Atomic Boundary Offset (NABO)", "nvme.cmd.identify.ns.nabo",
@@ -14939,11 +16616,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ns_nabspf,
             { "Namespace Atomic Boundary Size Power Fail (NABSPF)", "nvme.cmd.identify.ns.nabspf",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_boundary_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_noiob,
             { "Namespace Optimal I/O Boundary (NOIOB)", "nvme.cmd.identify.ns.noiob",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ns_noiob), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nvmcap,
             { "NVM Capacity (NVMCAP)", "nvme.cmd.identify.ns.nvmcap",
@@ -14951,23 +16628,23 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ns_npwg,
             { "Namespace Preferred Write Granularity (NPWG)", "nvme.cmd.identify.ns.npwg",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_npwa,
             { "Namespace Preferred Write Alignment (NPWA)", "nvme.cmd.identify.ns.npwa",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_npdg,
             { "Namespace Preferred Deallocate Granularity (NPDG)", "nvme.cmd.identify.ns.npdg",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_npda,
             { "Namespace Preferred Deallocate Alignment (NPDA)", "nvme.cmd.identify.ns.npda",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_nows,
             { "Namespace Optimal Write Size (NOWS)", "nvme.cmd.identify.ns.nows",
-               FT_UINT16, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_mssrl,
             { "Maximum Single Source Range Length (MSSRL)", "nvme.cmd.identify.ns.mssrl",
@@ -14979,7 +16656,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ns_msrc,
             { "Maximum Source Range Count (MSRC)", "nvme.cmd.identify.ns.msrc",
-               FT_UINT8, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_entries), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_kpios[0],
             { "Key Per I/O Status (KPIOS)", "nvme.cmd.identify.ns.kpios",
@@ -15008,7 +16685,7 @@ proto_register_nvme(void)
         { &hf_nvme_identify_ns_kpiodaag,
             { "Key Per I/O Data Access Alignment and Granularity (KPIODAAG)",
               "nvme.cmd.identify.ns.kpiodaag",
-               FT_UINT32, BASE_DEC_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ns_rsvd1,
             { "Reserved", "nvme.cmd.identify.ns.rsvd1",
@@ -15062,7 +16739,7 @@ proto_register_nvme(void)
             { "Vendor Specific", "nvme.cmd.identify.ns.vs",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
-        /* Identify - I/O Command Set Independent Namespace (CNS 08h), Fig 335 */
+        /* Identify - I/O Command Set Independent Namespace (CNS 08h), Fig 346 */
         { &hf_nvme_identify_cs_ind_ns_nsfeat[0],
             { "Common Namespace Features (NSFEAT)", "nvme.cmd.identify.cs_ind_ns.nsfeat",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
@@ -15254,7 +16931,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_ieee,
             { "IEEE OUI Identifier (IEEE)", "nvme.cmd.identify.ctrl.ieee",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT24, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_cmic[0],
             { "Controller Multi-Path I/O and Namespace Sharing Capabilities (CMIC)", "nvme.cmd.identify.ctrl.cmic",
@@ -15270,7 +16947,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_cmic[3],
             { "Function Type (FT)", "nvme.cmd.identify.ctrl.cmic.sriov",
-               FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
+               FT_BOOLEAN, 8, TFS(&cmic_ft_tfs), 0x4, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_cmic[4],
             { "Asymmetric Namespace Access Reporting Support (ANARS)", "nvme.cmd.identify.ctrl.cmic.ana",
@@ -15325,11 +17002,11 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX, NULL, 0xff, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaes[2],
-            { "Namespace Attribute Notices Supported", "nvme.cmd.identify.ctrl.oaes.nan",
+            { "Attached Namespace Attribute Notices (NSAN)", "nvme.cmd.identify.ctrl.oaes.nan",
                FT_BOOLEAN, 32, NULL, 0x100, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaes[3],
-            { "Firmware Activation Supported", "nvme.cmd.identify.ctrl.oaes.fan",
+            { "Firmware Activation Notices (FAN)", "nvme.cmd.identify.ctrl.oaes.fan",
                FT_BOOLEAN, 32, NULL, 0x200, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaes[4],
@@ -15345,14 +17022,14 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x1000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaes[7],
-            { "LBA Status Information Notices Supported", "nvme.cmd.identify.ctrl.oaes.lba",
+            { "LBA Status Information Alert Notices (LSIAN)", "nvme.cmd.identify.ctrl.oaes.lba",
                FT_BOOLEAN, 32, NULL, 0x2000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaes[8],
             { "Endurance Group Event Aggregate Log Page Change Notices Supported", "nvme.cmd.identify.ctrl.oaes.ege",
                FT_BOOLEAN, 32, NULL, 0x4000, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 95:92. */
+        /* NVMe Base 2.4 Figure 338, bytes 95:92. */
         { &hf_nvme_identify_ctrl_oaes[9],
             { "Normal NVM Subsystem Shutdown Supported (NNSS)", "nvme.cmd.identify.ctrl.oaes.nnss",
                FT_BOOLEAN, 32, NULL, 0x8000, NULL, HFILL}
@@ -15445,7 +17122,7 @@ proto_register_nvme(void)
             { "UUID List Support", "nvme.cmd.identify.ctrl.ctratt.uuidl",
                FT_BOOLEAN, 32, NULL, 0x200, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 99:96. */
+        /* NVMe Base 2.4 Figure 338, bytes 99:96. */
         { &hf_nvme_identify_ctrl_ctratt[11],
             { "Multi-Domain Subsystem (MDS)", "nvme.cmd.identify.ctrl.ctratt.mds",
                FT_BOOLEAN, 32, NULL, 0x400, NULL, HFILL}
@@ -15605,7 +17282,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_nssl,
             { "NVM Subsystem Shutdown Latency (NSSL)", "nvme.cmd.identify.ctrl.nssl",
-               FT_UINT32, BASE_DEC|BASE_UNIT_STRING, UNS(&units_microseconds), 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_nssl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_rsvd6,
             { "Reserved", "nvme.cmd.identify.ctrl.rsvd6",
@@ -15629,7 +17306,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_cntrltype,
             { "Controller Type (CNTRLTYPE)", "nvme.cmd.identify.ctrl.cntrltype",
-               FT_UINT8, BASE_HEX, VALS(ctrl_type_tbl), 0x0, NULL, HFILL}
+               FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_fguid,
             { "FRU Globally Unique Identifier (FGUID)", "nvme.cmd.identify.ctrl.fguid",
@@ -15641,7 +17318,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_fguid_oui,
             { "Organizationally Unique Identifier", "nvme.cmd.identify.ctrl.fguid.oui",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT24, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_fguid_ei,
             { "Extension Identifier", "nvme.cmd.identify.ctrl.fguid.ei",
@@ -15669,7 +17346,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_crcap[2],
             { "Reachability Group ID Changeable (RGIDC)", "nvme.cmd.identify.ctrl.crcap.rgidc",
-               FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
+               FT_BOOLEAN, 8, TFS(&crcap_rgidc_tfs), 0x2, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_crcap[3],
             { "Reserved", "nvme.cmd.identify.ctrl.crcap.rsvd",
@@ -15717,10 +17394,10 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_mi_vwci[1],
             { "VPD Write Cycles Remaining (VWCR)", "nvme.cmd.identify.ctrl.mi.vwci.vwcr",
-               FT_UINT8, BASE_HEX, NULL, 0x7f, NULL, HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_vwcr), 0x7f, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_mi_vwci[2],
-            { "VPD Write Cycle Remaining Valid (VWCRV)", "nvme.cmd.identify.ctrl.mi.vwci.vwcrv",
+            { "VPD Write Cycles Remaining Valid (VWCRV)", "nvme.cmd.identify.ctrl.mi.vwci.vwcrv",
                FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_mi_mec[0],
@@ -15829,7 +17506,7 @@ proto_register_nvme(void)
             { "Supports Activation Without Reset", "nvme.cmd.identify.ctrl.frmw.anr",
                FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, byte 260. */
+        /* NVMe Base 2.4 Figure 338, byte 260. */
         { &hf_nvme_identify_ctrl_frmw[4],
             { "Support Multiple Update Detection (SMUD)", "nvme.cmd.identify.ctrl.frmw.smud",
                FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL}
@@ -15859,10 +17536,10 @@ proto_register_nvme(void)
                FT_BOOLEAN, 8, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_lpa[5],
-            { "Persistent Event Log Support", "nvme.cmd.identify.ctrl.lpa.ple",
+            { "Persistent Event Log Support", "nvme.cmd.identify.ctrl.lpa.pes",
                FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, byte 261. */
+        /* NVMe Base 2.4 Figure 338, byte 261. */
         { &hf_nvme_identify_ctrl_lpa[6],
             { "Miscellaneous Log Page Support (MLPS)", "nvme.cmd.identify.ctrl.lpa.mlps",
                FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL}
@@ -15917,11 +17594,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_mtfa,
             { "Maximum Time for Firmware Activation (MTFA)", "nvme.cmd.identify.ctrl.mtfa",
-               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_ms), 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_mtfa), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_hmpre,
             { "Host Memory Buffer Preferred Size (HMPRE)", "nvme.cmd.identify.ctrl.hmpre",
-               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_hmpre), 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_hmpre_pref), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_hmmin,
             { "Host Memory Buffer Minimum Size (HMMIN)", "nvme.cmd.identify.ctrl.hmmin",
@@ -15945,7 +17622,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_rpmbs[2],
             { "Authentication Method", "nvme.cmd.identify.ctrl.rpmbs.au",
-               FT_UINT32, BASE_HEX, NULL, 0x38, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(rpmbs_authm_tbl), 0x38, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_rpmbs[3],
             { "Reserved", "nvme.cmd.identify.ctrl.rpmbs.rsvd",
@@ -15971,7 +17648,7 @@ proto_register_nvme(void)
             { "Single Device Self-test Operation (SDSO)", "nvme.cmd.identify.ctrl.dsto.sdso",
                FT_BOOLEAN, 8, NULL, 0x1, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, byte 318. */
+        /* NVMe Base 2.4 Figure 338, byte 318. */
         { &hf_nvme_identify_ctrl_dsto[2],
             { "Host-Initiated Refresh Support (HIRS)", "nvme.cmd.identify.ctrl.dsto.hirs",
                FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
@@ -15981,12 +17658,12 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0xfc, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_fwug,
-            { "Firmware Update Granularity in 4 KiB Units (FWUG)", "nvme.cmd.identify.ctrl.fwug",
-               FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
+            { "Firmware Update Granularity (FWUG)", "nvme.cmd.identify.ctrl.fwug",
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_fwug), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_kas,
-            { "Keep Alive Support - Timer Value (KAS)", "nvme.cmd.identify.ctrl.kas",
-               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_ms), 0x0, NULL, HFILL}
+            { "Keep Alive Support (KAS)", "nvme.cmd.identify.ctrl.kas",
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_kas), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_hctma[0],
             { "Host Controlled Thermal Management Attributes (HCTMA)", "nvme.cmd.identify.ctrl.hctma",
@@ -16024,7 +17701,7 @@ proto_register_nvme(void)
             { "Overwrite Support (OWS)", "nvme.cmd.identify.ctrl.sanicap.ows",
                FT_BOOLEAN, 32, NULL, 0x4, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 331:328. */
+        /* NVMe Base 2.4 Figure 338, bytes 331:328. */
         { &hf_nvme_identify_ctrl_sanicap[4],
             { "Verification Support (VERS)", "nvme.cmd.identify.ctrl.sanicap.vers",
                FT_BOOLEAN, 32, NULL, 0x8, NULL, HFILL}
@@ -16051,11 +17728,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_hmminds,
             { "Host Memory Buffer Minimum Descriptor Entry Size in 4 KiB Units (HMMINDS)", "nvme.cmd.identify.ctrl.hmminds",
-               FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_hmmaxd,
             { "Host Memory Maximum Descriptors Entries (HMMAXD)", "nvme.cmd.identify.ctrl.hmmaxd",
-               FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_nsetidmax,
             { "NVM Set Identifier Maximum (NSETIDMAX)", "nvme.cmd.identify.ctrl.nsetidmax",
@@ -16098,11 +17775,11 @@ proto_register_nvme(void)
                FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_anacap[7],
-            { "ANAGRPID field in the Identify Namespace does not change", "nvme.cmd.identify.ctrl.anacap.panagrpid",
+            { "ANA Group ID Locked When Attached Support (ANAGIDLWAS)", "nvme.cmd.identify.ctrl.anacap.panagrpid",
                FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_anacap[8],
-            { "Supports non-zero value in the ANAGRPID field", "nvme.cmd.identify.ctrl.anacap.nzpanagrpid",
+            { "ANA Group ID Support (ANAGIDS)", "nvme.cmd.identify.ctrl.anacap.nzpanagrpid",
                FT_BOOLEAN, 8, NULL, 0x80, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_anagrpmax,
@@ -16131,7 +17808,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_kpioc[2],
             { "Key Per I/O Scope (KPIOSC)", "nvme.cmd.identify.ctrl.kpioc.kpiosc",
-               FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
+               FT_BOOLEAN, 8, TFS(&kpioc_kpiosc_tfs), 0x2, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_kpioc[3],
             { "Reserved", "nvme.cmd.identify.ctrl.kpioc.rsvd",
@@ -16143,7 +17820,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_mptfawr,
             { "Maximum Processing Time for Firmware Activation Without Reset (MPTFAWR)", "nvme.cmd.identify.ctrl.mptfawr",
-               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_ms), 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_mptfawr), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_rmdca[0],
             { "Restore Manufacturing Configuration Attributes (RMDCA)", "nvme.cmd.identify.ctrl.rmdca",
@@ -16199,7 +17876,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_cqt,
             { "Command Quiesce Time (CQT)", "nvme.cmd.identify.ctrl.cqt",
-               FT_UINT16, BASE_DEC|BASE_UNIT_STRING, UNS(&units_milliseconds), 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_cqt), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_cdpa[0],
             { "Configurable Device Personality Attributes (CDPA)", "nvme.cmd.identify.ctrl.cdpa",
@@ -16227,11 +17904,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_ipmsr[2],
             { "Sample Rate Scale (SRS)", "nvme.cmd.identify.ctrl.ipmsr.srs",
-               FT_UINT16, BASE_HEX, VALS(ctrl_srs_tbl), 0xff00, NULL, HFILL}
+               FT_UINT16, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_srs_tbl), 0xff00, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_msmt,
             { "Maximum Stop Measurement Time (MSMT)", "nvme.cmd.identify.ctrl.msmt",
-               FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_minutes), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_mnens,
             { "Maximum Number of Exported NVM Subsystems (MNENS)", "nvme.cmd.identify.ctrl.mnens",
@@ -16279,7 +17956,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen1[0],
             { "Voltage Sensor 1 (VSEN1)", "nvme.cmd.identify.ctrl.vsen1",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_SPECIAL_VALS, VALS(id_zero_no_sensor), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen1[1],
             { "IVMSR Voltage Sample Rate Value (VSRV)", "nvme.cmd.identify.ctrl.vsen1.vsrv",
@@ -16287,7 +17964,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen1[2],
             { "IVMSR Voltage Sample Rate Scale (VSRS)", "nvme.cmd.identify.ctrl.vsen1.vsrs",
-               FT_UINT32, BASE_HEX, VALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen1[3],
             { "Voltage Sample Scale (VOLSS)", "nvme.cmd.identify.ctrl.vsen1.volss",
@@ -16303,7 +17980,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen2[0],
             { "Voltage Sensor 2 (VSEN2)", "nvme.cmd.identify.ctrl.vsen2",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_SPECIAL_VALS, VALS(id_zero_no_sensor), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen2[1],
             { "IVMSR Voltage Sample Rate Value (VSRV)", "nvme.cmd.identify.ctrl.vsen2.vsrv",
@@ -16311,7 +17988,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen2[2],
             { "IVMSR Voltage Sample Rate Scale (VSRS)", "nvme.cmd.identify.ctrl.vsen2.vsrs",
-               FT_UINT32, BASE_HEX, VALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen2[3],
             { "Voltage Sample Scale (VOLSS)", "nvme.cmd.identify.ctrl.vsen2.volss",
@@ -16327,7 +18004,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen3[0],
             { "Voltage Sensor 3 (VSEN3)", "nvme.cmd.identify.ctrl.vsen3",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_SPECIAL_VALS, VALS(id_zero_no_sensor), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen3[1],
             { "IVMSR Voltage Sample Rate Value (VSRV)", "nvme.cmd.identify.ctrl.vsen3.vsrv",
@@ -16335,7 +18012,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen3[2],
             { "IVMSR Voltage Sample Rate Scale (VSRS)", "nvme.cmd.identify.ctrl.vsen3.vsrs",
-               FT_UINT32, BASE_HEX, VALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen3[3],
             { "Voltage Sample Scale (VOLSS)", "nvme.cmd.identify.ctrl.vsen3.volss",
@@ -16351,7 +18028,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen4[0],
             { "Voltage Sensor 4 (VSEN4)", "nvme.cmd.identify.ctrl.vsen4",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_SPECIAL_VALS, VALS(id_zero_no_sensor), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen4[1],
             { "IVMSR Voltage Sample Rate Value (VSRV)", "nvme.cmd.identify.ctrl.vsen4.vsrv",
@@ -16359,7 +18036,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_vsen4[2],
             { "IVMSR Voltage Sample Rate Scale (VSRS)", "nvme.cmd.identify.ctrl.vsen4.vsrs",
-               FT_UINT32, BASE_HEX, VALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
+               FT_UINT32, BASE_HEX|BASE_RANGE_STRING, RVALS(ctrl_srs_tbl), 0xff000000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_vsen4[3],
             { "Voltage Sample Scale (VOLSS)", "nvme.cmd.identify.ctrl.vsen4.volss",
@@ -16421,7 +18098,7 @@ proto_register_nvme(void)
             { "Supports Compare Command", "nvme.cmd.identify.ctrl.oncs.ccs",
                FT_BOOLEAN, 16, NULL, 0x1, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328 ONCS bits 3:1: "Support Variants". */
+        /* NVMe Base 2.4 Figure 338 ONCS bits 3:1: "Support Variants". */
         { &hf_nvme_identify_ctrl_oncs[2],
             { "Write Uncorrectable Support Variants (NVMWUSV)", "nvme.cmd.identify.ctrl.oncs.wus",
                FT_BOOLEAN, 16, TFS(&oncs_nvmwusv_tfs), 0x2, NULL, HFILL}
@@ -16435,7 +18112,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 16, TFS(&oncs_nvmwzsv_tfs), 0x8, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oncs[5],
-            { "Supports non-zero Save Field in Set/Get Features", "nvme.cmd.identify.ctrl.oncs.nzfs",
+            { "Save and Select Feature Support (SSFS)", "nvme.cmd.identify.ctrl.oncs.nzfs",
                FT_BOOLEAN, 16, NULL, 0x10, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oncs[6],
@@ -16446,12 +18123,12 @@ proto_register_nvme(void)
             { "Supports Timestamps", "nvme.cmd.identify.ctrl.oncs.tstmps",
                FT_BOOLEAN, 16, NULL, 0x40, NULL, HFILL}
         },
-        /* Figure 328 bit 7: "Support Variants". */
+        /* Figure 338 bit 7: "Support Variants". */
         { &hf_nvme_identify_ctrl_oncs[8],
             { "Verify Support (NVMVFYS)", "nvme.cmd.identify.ctrl.oncs.vers",
                FT_BOOLEAN, 16, TFS(&oncs_nvmvfys_tfs), 0x80, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 521:520. */
+        /* NVMe Base 2.4 Figure 338, bytes 521:520. */
         { &hf_nvme_identify_ctrl_oncs[9],
             { "Copy Support (NVMCPYS)", "nvme.cmd.identify.ctrl.oncs.cpys",
                FT_BOOLEAN, 16, NULL, 0x100, NULL, HFILL}
@@ -16504,7 +18181,7 @@ proto_register_nvme(void)
             { "Cryptographic Erase Supported", "nvme.cmd.identify.ctrl.fna.ces",
                FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, byte 524. */
+        /* NVMe Base 2.4 Figure 338, byte 524. */
         { &hf_nvme_identify_ctrl_fna[4],
             { "Format NVM Broadcast Support (FNVMBS)", "nvme.cmd.identify.ctrl.fna.fnvmbs",
                FT_BOOLEAN, 8, TFS(&fna_fnvmbs_tfs), 0x8, NULL, HFILL}
@@ -16573,7 +18250,7 @@ proto_register_nvme(void)
             { "Atomic Compare & Write Unit (ACWU)", "nvme.cmd.identify.ctrl.acwu",
                FT_UINT16, BASE_CUSTOM, CF_FUNC(add_ctrl_lblocks), 0x0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 535:534. */
+        /* NVMe Base 2.4 Figure 338, bytes 535:534. */
         { &hf_nvme_identify_ctrl_cdfs[0],
             { "Copy Descriptor Formats Supported (CDFS)", "nvme.cmd.identify.ctrl.cdfs",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
@@ -16618,10 +18295,10 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cmd.identify.ctrl.sgls.rsvd0",
                FT_UINT32, BASE_HEX, NULL, 0xf8, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 328, bytes 539:536: SDT is a count. */
+        /* NVMe Base 2.4 Figure 338, bytes 539:536: SDT is a count. */
         { &hf_nvme_identify_ctrl_sgls[4],
             { "SGL Descriptor Threshold (SDT)", "nvme.cmd.identify.ctrl.sgls.sdt",
-               FT_UINT32, BASE_DEC, NULL, 0xff00, NULL, HFILL}
+               FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_reported), 0xff00, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_sgls[5],
             { "Supports SGL Bit Bucket Descriptor", "nvme.cmd.identify.ctrl.sgls.bbd",
@@ -16632,7 +18309,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x20000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_sgls[7],
-            { "Supports Larger SGL List than Command Requires", "nvme.cmd.identify.ctrl.sgls.lsgl",
+            { "Length Larger than Data Transfer Support (LLDTS)", "nvme.cmd.identify.ctrl.sgls.lsgl",
                FT_BOOLEAN, 32, NULL, 0x40000, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_sgls[8],
@@ -16661,7 +18338,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_maxcna,
             { "Maximum I/O Controller Namespace Attachments (MAXCNA)", "nvme.cmd.identify.ctrl.maxcna",
-               FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_specified), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_oaqd,
             { "Optimal Aggregated Queue Depth (OAQD)", "nvme.cmd.identify.ctrl.oaqd",
@@ -16669,11 +18346,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_rhiri,
             { "Recommended Host-Initiated Refresh Interval (RHIRI)", "nvme.cmd.identify.ctrl.rhiri",
-               FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_day_days), 0x0, NULL, HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_rhiri), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_hirt,
             { "Host-Initiated Refresh Time (HIRT)", "nvme.cmd.identify.ctrl.hirt",
-               FT_UINT8, BASE_DEC|BASE_UNIT_STRING, UNS(&units_minutes), 0x0, NULL, HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_hirt), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_cmmrtd,
             { "Controller Maximum Memory Range Tracking Descriptors (CMMRTD)", "nvme.cmd.identify.ctrl.cmmrtd",
@@ -16781,7 +18458,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_nvmeof_msdbd,
             { "Maximum SGL Data Block Descriptors (MSDBD)", "nvme.cmd.identify.ctrl.nvmeof.msdbd",
-               FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT8, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_no_limit), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_nvmeof_ofcs[0],
             { "Optional Fabric Commands Support (OFCS)", "nvme.cmd.identify.ctrl.nvmeof.ofcs",
@@ -16837,11 +18514,11 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_psd_enlat,
             { "Entry Latency (ENLAT)", "nvme.cmd.identify.ctrl.psds.psd.enlat",
-               FT_UINT32, BASE_DEC | BASE_UNIT_STRING, UNS(&units_microsecond_microseconds), 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_psd_lat), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_psd_exlat,
             { "Exit Latency (EXLAT)", "nvme.cmd.identify.ctrl.psds.psd.exlat",
-               FT_UINT32, BASE_DEC | BASE_UNIT_STRING, UNS(&units_microsecond_microseconds), 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_ctrl_psd_lat), 0x0, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_psd_rrt,
             { "Relative Read Throughput (RRT)", "nvme.cmd.identify.ctrl.psds.psd.rrt",
@@ -16897,7 +18574,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ctrl_psd_apw,
             { "Active Power Workload (APW)", "nvme.cmd.identify.ctrl.psds.psd.apw",
-               FT_UINT8, BASE_HEX, VALS(psd_apw_tbl), 0x7, NULL, HFILL}
+               FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(psd_apw_tbl), 0x7, NULL, HFILL}
         },
         { &hf_nvme_identify_ctrl_psd_rsvd8,
             { "Reserved", "nvme.cmd.identify.ctrl.psds.psd.rsvd8",
@@ -16978,6 +18655,14 @@ proto_register_nvme(void)
             { "Namespace Identifier (NID)", "nvme.cmd.identify.nsdesc.nid",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
+        { &hf_nvme_identify_nsdesc_ieuid,
+            { "IEEE Extended Unique Identifier (IEUID)", "nvme.cmd.identify.nsdesc.ieuid",
+               FT_EUI64, BASE_NONE, NULL, 0x0, NULL, HFILL}
+        },
+        { &hf_nvme_identify_nsdesc_nuuid,
+            { "Namespace UUID (NUUID)", "nvme.cmd.identify.nsdesc.nuuid",
+               FT_GUID, BASE_NONE, NULL, 0x0, NULL, HFILL}
+        },
         { &hf_nvme_identify_nsdesc_csi,
             { "Command Set Identifier (CSI)", "nvme.cmd.identify.nsdesc.csi",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(csi_tbl), 0x0, NULL, HFILL}
@@ -17018,7 +18703,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_nvmset_ows,
             { "Optimal Write Size (OWS)", "nvme.cmd.identify.nvmset.ows",
-               FT_UINT32, BASE_DEC, NULL, 0x0, "In bytes", HFILL}
+               FT_UINT32, BASE_DEC | BASE_SPECIAL_VALS, VALS(id_zero_not_specified), 0x0, "In bytes", HFILL}
         },
         { &hf_nvme_identify_nvmset_tnvmsc,
             { "Total NVM Set Capacity (TNVMSC)", "nvme.cmd.identify.nvmset.tnvmsc",
@@ -17157,15 +18842,15 @@ proto_register_nvme(void)
         },
         { &hf_nvme_identify_ngl_nd,
             { "Number of Descriptors (ND)", "nvme.cmd.identify.ngl.nd",
-               FT_UINT8, BASE_DEC, NULL, 0x0, "0's based count", HFILL}
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(add_ctrl_entries), 0x0, "0's based count", HFILL}
         },
         { &hf_nvme_identify_ngl_nsg,
             { "Namespace Size Granularity (NSG)", "nvme.cmd.identify.ngl.nsg",
-               FT_UINT64, BASE_DEC, NULL, 0x0, "In bytes", HFILL}
+               FT_UINT64, BASE_DEC | BASE_VAL64_STRING | BASE_SPECIAL_VALS, VALS64(id_zero_not_reported64), 0x0, "In bytes", HFILL}
         },
         { &hf_nvme_identify_ngl_ncg,
             { "Namespace Capacity Granularity (NCG)", "nvme.cmd.identify.ngl.ncg",
-               FT_UINT64, BASE_DEC, NULL, 0x0, "In bytes", HFILL}
+               FT_UINT64, BASE_DEC | BASE_VAL64_STRING | BASE_SPECIAL_VALS, VALS64(id_zero_not_reported64), 0x0, "In bytes", HFILL}
         },
         /* Identify UUID List (CNS 17h) response */
         { &hf_nvme_identify_uuid_idassoc,
@@ -17179,139 +18864,139 @@ proto_register_nvme(void)
         /* get logpage response */
         /* Identify Response */
         { &hf_nvme_get_logpage_ify_genctr,
-            { "Generation Counter (GENCTR)", "nvme.cmd.get_logpage.identify.genctr",
+            { "Generation Counter (GENCTR)", "nvme.cmd.get_logpage.discovery.genctr",
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_numrec,
-            { "Number of Records (NUMREC)", "nvme.cmd.get_logpage.identify.numrec",
+            { "Number of Records (NUMREC)", "nvme.cmd.get_logpage.discovery.numrec",
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_recfmt,
-            { "Record Format (RECFMT)", "nvme.cmd.get_logpage.identify.recfmt",
+            { "Record Format (RECFMT)", "nvme.cmd.get_logpage.discovery.recfmt",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_dlpf[0],
-            { "Discovery Log Page Flags (DLPF)", "nvme.cmd.get_logpage.identify.dlpf",
+            { "Discovery Log Page Flags (DLPF)", "nvme.cmd.get_logpage.discovery.dlpf",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_dlpf[1],
-            { "Extended (EXTEND)", "nvme.cmd.get_logpage.identify.dlpf.extend",
+            { "Extended (EXTEND)", "nvme.cmd.get_logpage.discovery.dlpf.extend",
                FT_BOOLEAN, 8, TFS(&tfs_set_notset), 0x1,
                "The records contained in the log page may include Extended"
                " Discovery Log Page Entries", HFILL}
         },
         { &hf_nvme_get_logpage_ify_dlpf[2],
-            { "Port Local (PORTLCL)", "nvme.cmd.get_logpage.identify.dlpf.portlcl",
+            { "Port Local (PORTLCL)", "nvme.cmd.get_logpage.discovery.dlpf.portlcl",
                FT_BOOLEAN, 8, TFS(&tfs_set_notset), 0x2, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_dlpf[3],
-            { "All Subsystems (ALLSUB)", "nvme.cmd.get_logpage.identify.dlpf.allsub",
+            { "All Subsystems (ALLSUB)", "nvme.cmd.get_logpage.discovery.dlpf.allsub",
                FT_BOOLEAN, 8, TFS(&tfs_set_notset), 0x4, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_dlpf[4],
-            { "Reserved", "nvme.cmd.get_logpage.identify.dlpf.rsvd",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.dlpf.rsvd",
                FT_UINT8, BASE_HEX, NULL, 0xf8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rsvd0,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rsvd0",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rsvd0",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_tdlpl,
-            { "Total Discovery Log Page Length (TDLPL)", "nvme.cmd.get_logpage.identify.tdlpl",
+            { "Total Discovery Log Page Length (TDLPL)", "nvme.cmd.get_logpage.discovery.tdlpl",
                FT_UINT32, BASE_DEC, NULL, 0x0,
                "Length in bytes of the entire Discovery log page; 0h means not"
                " reported", HFILL}
         },
         { &hf_nvme_get_logpage_ify_rsvd,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rsvd",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rsvd",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd,
-            { "Discovery Log Entry", "nvme.cmd.get_logpage.identify.rcrd",
+            { "Discovery Log Entry", "nvme.cmd.get_logpage.discovery.rcrd",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tel,
-            { "Total Entry Length (TEL)", "nvme.cmd.get_logpage.identify.rcrd.tel",
+            { "Total Entry Length (TEL)", "nvme.cmd.get_logpage.discovery.rcrd.tel",
                FT_UINT32, BASE_DEC, NULL, 0x0,
                "Length in bytes of the entire Extended Discovery Log Page"
                " Entry", HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_numexat,
-            { "Number of Extended Attributes (NUMEXAT)", "nvme.cmd.get_logpage.identify.rcrd.numexat",
+            { "Number of Extended Attributes (NUMEXAT)", "nvme.cmd.get_logpage.discovery.rcrd.numexat",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_rsvd2,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.rsvd2",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.rsvd2",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_exat,
-            { "Extended Attribute", "nvme.cmd.get_logpage.identify.rcrd.exat",
+            { "Extended Attribute", "nvme.cmd.get_logpage.discovery.rcrd.exat",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_exat_type,
-            { "Extended Attribute Type (EXATTYPE)", "nvme.cmd.get_logpage.identify.rcrd.exat.type",
+            { "Extended Attribute Type (EXATTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.exat.type",
                FT_UINT16, BASE_HEX | BASE_RANGE_STRING, RVALS(exattype_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_exat_len,
-            { "Extended Attribute Length (EXATLEN)", "nvme.cmd.get_logpage.identify.rcrd.exat.len",
+            { "Extended Attribute Length (EXATLEN)", "nvme.cmd.get_logpage.discovery.rcrd.exat.len",
                FT_UINT16, BASE_DEC, NULL, 0x0,
                "Length of the Extended Attribute Value field; a non-zero"
                " multiple of four", HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_exat_val,
-            { "Extended Attribute Value (EXATVAL)", "nvme.cmd.get_logpage.identify.rcrd.exat.val",
+            { "Extended Attribute Value (EXATVAL)", "nvme.cmd.get_logpage.discovery.rcrd.exat.val",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_trtype,
-            { "Transport Type (TRTYPE)", "nvme.cmd.get_logpage.identify.rcrd.trtype",
+            { "Transport Type (TRTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.trtype",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(trt_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_adrfam,
-            { "Address Family (ADRFAM)", "nvme.cmd.get_logpage.identify.rcrd.adrfam",
+            { "Address Family (ADRFAM)", "nvme.cmd.get_logpage.discovery.rcrd.adrfam",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(adrfam_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_subtype,
-            { "Subsystem Type (SUBTYPE)", "nvme.cmd.get_logpage.identify.rcrd.subtype",
+            { "Subsystem Type (SUBTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.subtype",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(sub_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_treq[0],
-            { "Transport Requirements (TREQ)", "nvme.cmd.get_logpage.identify.rcrd.treq",
+            { "Transport Requirements (TREQ)", "nvme.cmd.get_logpage.discovery.rcrd.treq",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 310, byte 03: TSC 1:0, SQFCD 2, ZHIDS 3,
+        /* NVMe Base 2.4 Figure 320, byte 03: TSC 1:0, SQFCD 2, ZHIDS 3,
          * TASC 5:4, Reserved 7:6.  The pre-2.0 layout this was written against
          * had a 1-bit secure-channel flag and SQ flow control on bit 1. */
         { &hf_nvme_get_logpage_ify_rcrd_treq[1],
-            { "Transport Secure Channel (TSC)", "nvme.cmd.get_logpage.identify.rcrd.treq.secch",
+            { "Transport Secure Channel (TSC)", "nvme.cmd.get_logpage.discovery.rcrd.treq.tsc",
                FT_UINT8, BASE_HEX, VALS(treq_tsc_tbl), 0x3, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_treq[2],
-            { "SQ Flow Control Disable (SQFCD)", "nvme.cmd.get_logpage.identify.rcrd.treq.sqfc",
+            { "SQ Flow Control Disable (SQFCD)", "nvme.cmd.get_logpage.discovery.rcrd.treq.sqfcd",
                FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_treq[3],
-            { "Zero Host ID Support (ZHIDS)", "nvme.cmd.get_logpage.identify.rcrd.treq.zhids",
+            { "Zero Host ID Support (ZHIDS)", "nvme.cmd.get_logpage.discovery.rcrd.treq.zhids",
                FT_BOOLEAN, 8, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_treq[4],
             { "Transport Authentication and Secure Channel (TASC)",
-               "nvme.cmd.get_logpage.identify.rcrd.treq.tasc",
+               "nvme.cmd.get_logpage.discovery.rcrd.treq.tasc",
                FT_UINT8, BASE_HEX, VALS(treq_tasc_tbl), 0x30, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_treq[5],
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.treq.rsvd",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.treq.rsvd",
                FT_UINT8, BASE_HEX, NULL, 0xc0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_portid,
-            { "Port ID (PORTID)", "nvme.cmd.get_logpage.identify.rcrd.portid",
+            { "Port ID (PORTID)", "nvme.cmd.get_logpage.discovery.rcrd.portid",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_cntlid,
-            { "Controller ID (CNTLID)", "nvme.cmd.get_logpage.identify.rcrd.cntlid",
+            { "Controller ID (CNTLID)", "nvme.cmd.get_logpage.discovery.rcrd.cntlid",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_asqsz,
-            { "Admin Max SQ Size (ASQSZ)", "nvme.cmd.get_logpage.identify.rcrd.asqsz",
+            { "Admin Max SQ Size (ASQSZ)", "nvme.cmd.get_logpage.discovery.rcrd.asqsz",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_disc_rcrd_eflags[0],
@@ -17327,7 +19012,7 @@ proto_register_nvme(void)
                 "nvme.cmd.get_logpage.discovery.rcrd.eflags.epcsd",
                 FT_BOOLEAN, 16, NULL, 0x2, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 310, bytes 11:10: NCC is bit 2. */
+        /* NVMe Base 2.4 Figure 320, bytes 11:10: NCC is bit 2. */
         { &hf_nvme_get_logpage_disc_rcrd_eflags[3],
             { "No CDC Connectivity (NCC)", "nvme.cmd.get_logpage.discovery.rcrd.eflags.ncc",
                 FT_BOOLEAN, 16, NULL, 0x4, NULL, HFILL}
@@ -17337,59 +19022,59 @@ proto_register_nvme(void)
                 FT_UINT16, BASE_HEX, NULL, 0xfff8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_rsvd0,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.rsvd0",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.rsvd0",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_trsvcid,
-            { "Transport Service Identifier (TRSVCID)", "nvme.cmd.get_logpage.identify.rcrd.trsvcid",
+            { "Transport Service Identifier (TRSVCID)", "nvme.cmd.get_logpage.discovery.rcrd.trsvcid",
                FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_rsvd1,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.rsvd1",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.rsvd1",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_subnqn,
-            { "NVM Subsystem Qualified Name (SUBNQN)", "nvme.cmd.get_logpage.identify.rcrd.subnqn",
+            { "NVM Subsystem Qualified Name (SUBNQN)", "nvme.cmd.get_logpage.discovery.rcrd.subnqn",
                FT_STRINGZTRUNC, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_traddr,
-            { "Transport Address (TRADDR)", "nvme.cmd.get_logpage.identify.rcrd.traddr",
+            { "Transport Address (TRADDR)", "nvme.cmd.get_logpage.discovery.rcrd.traddr",
                FT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas,
-            { "Transport Specific Address Subtype (TSAS)", "nvme.cmd.get_logpage.identify.rcrd.tsas",
+            { "Transport Specific Address Subtype (TSAS)", "nvme.cmd.get_logpage.discovery.rcrd.tsas",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_qptype,
-            { "RDMA QP Service Type (RDMA_QPTYPE)", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_qptype",
-               FT_UINT8, BASE_HEX, VALS(qp_type_tbl), 0x0, NULL, HFILL}
+            { "RDMA QP Service Type (RDMA_QPTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_qptype",
+               FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(qp_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_prtype,
-            { "RDMA Provider Type (RDMA_PRTYPE)", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_prtype",
-               FT_UINT8, BASE_HEX, VALS(pr_type_tbl), 0x0, NULL, HFILL}
+            { "RDMA Provider Type (RDMA_PRTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_prtype",
+               FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(pr_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_cms,
-            { "RDMA Connection Management Service (RDMA_CMS)", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_cms",
-               FT_UINT8, BASE_HEX, VALS(cms_type_tbl), 0x0, NULL, HFILL}
+            { "RDMA Connection Management Service (RDMA_CMS)", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_cms",
+               FT_UINT8, BASE_HEX|BASE_RANGE_STRING, RVALS(cms_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_rsvd0,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_rsvd0",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_rsvd0",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_pkey,
-            { "RDMA Partition Key (RDMA_PKEY)", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_pkey",
+            { "RDMA Partition Key (RDMA_PKEY)", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_pkey",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_rdma_rsvd1,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.tsas.rdma_rsvd1",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.tsas.rdma_rsvd1",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_tcp_sectype,
-            { "Security Type (SECTYPE)", "nvme.cmd.get_logpage.identify.rcrd.tsas.tcp_sectype",
+            { "Security Type (SECTYPE)", "nvme.cmd.get_logpage.discovery.rcrd.tsas.tcp_sectype",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(sec_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ify_rcrd_tsas_tcp_rsvd,
-            { "Reserved", "nvme.cmd.get_logpage.identify.rcrd.tsas.tcp_rsvd",
+            { "Reserved", "nvme.cmd.get_logpage.discovery.rcrd.tsas.tcp_rsvd",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         /* Error Information Response */
@@ -17413,7 +19098,7 @@ proto_register_nvme(void)
             { "Status Field", "nvme.cmd.get_logpage.errinf.sf",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 209 STS: Phase Tag bit 0, Status 15:1. */
+        /* NVMe Base 2.4 Figure 212 STS: Phase Tag bit 0, Status 15:1. */
         { &hf_nvme_get_logpage_errinf_sf[1],
             { "Status Field Value", "nvme.cmd.get_logpage.errinf.sf.val",
                FT_UINT16, BASE_HEX, NULL, 0xfffe, NULL, HFILL}
@@ -17451,8 +19136,8 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_errinf_trtype,
-            { "Transport Type", "nvme.cmd.get_logpage.errinf.trype",
-               FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(trt_type_tbl), 0x0, NULL, HFILL}
+            { "Transport Type", "nvme.cmd.get_logpage.errinf.trtype",
+               FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(errinf_trt_type_tbl), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_errinf_cmdset,
             { "Command Set Identifier (CSI)", "nvme.cmd.get_logpage.errinf.cmdset",
@@ -17480,35 +19165,35 @@ proto_register_nvme(void)
         },
         /* Get LogPage SMART response */
         { &hf_nvme_get_logpage_smart_cw[0],
-            { "Critical Warning", "nvme.cmd.get_logpage.smart.cw",
+            { "Critical Warning (CW)", "nvme.cmd.get_logpage.smart.cw",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[1],
-            { "Spare Capacity Below Threshold", "nvme.cmd.get_logpage.smart.cw.sc",
+            { "Available Spare Capacity Below Threshold (ASCBT)", "nvme.cmd.get_logpage.smart.cw.ascbt",
                FT_BOOLEAN, 8, NULL, 0x1, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[2],
-            { "Temperature Crossed Threshold", "nvme.cmd.get_logpage.smart.cw.temp",
+            { "Temperature Threshold Condition (TTC)", "nvme.cmd.get_logpage.smart.cw.ttc",
                FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[3],
-            { "Reliability Degraded due to Significant Media Errors", "nvme.cmd.get_logpage.smart.cw.sme",
+            { "NVM Subsystem Degraded Reliability (NDR)", "nvme.cmd.get_logpage.smart.cw.ndr",
                FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[4],
-            { "Media Placed in RO State", "nvme.cmd.get_logpage.smart.cw.ro",
+            { "All Media Read-Only (AMRO)", "nvme.cmd.get_logpage.smart.cw.amro",
                FT_BOOLEAN, 8, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[5],
-            { "Volatile Memory Backup Device Has Failed", "nvme.cmd.get_logpage.smart.cw.bdf",
+            { "Volatile Memory Backup Failed (VMBF)", "nvme.cmd.get_logpage.smart.cw.vmbf",
                FT_BOOLEAN, 8, NULL, 0x10, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[6],
-            { "Persistent Memory Region Placed in RO State", "nvme.cmd.get_logpage.smart.cw.mrro",
+            { "Persistent Memory Region Read-Only (PMRRO)", "nvme.cmd.get_logpage.smart.cw.pmrro",
                FT_BOOLEAN, 8, NULL, 0x20, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[7],
-            { "Indeterminate Personality State", "nvme.cmd.get_logpage.smart.cw.ips",
+            { "Indeterminate Personality State (IPS)", "nvme.cmd.get_logpage.smart.cw.ips",
                FT_BOOLEAN, 8, NULL, 0x40, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_cw[8],
@@ -17520,23 +19205,23 @@ proto_register_nvme(void)
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_asc,
-            { "Available Spare Capacity (%)", "nvme.cmd.get_logpage.smart.asc",
+            { "Available Spare (AVSP) (%)", "nvme.cmd.get_logpage.smart.asc",
                FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_ast,
-            { "Available Spare Capacity Threshold (%)", "nvme.cmd.get_logpage.smart.ast",
+            { "Available Spare Threshold (AVSPT) (%)", "nvme.cmd.get_logpage.smart.ast",
                FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_lpu,
-            { "Percentage Used (PUSED)", "nvme.cmd.get_logpage.smart.lae",
-               FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
+            { "Percentage Used (PUSED)", "nvme.cmd.get_logpage.smart.pused",
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[0],
-            { "Endurance Group Critical Warning Summary", "nvme.cmd.get_logpage.smart.egcws",
+            { "Endurance Group Critical Warning Summary (EGCWS)", "nvme.cmd.get_logpage.smart.egcws",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[1],
-            { "Spare Capacity of Endurance Group Below Threshold", "nvme.cmd.get_logpage.smart.egcws.sc",
+            { "Endurance Group Available Spare Capacity Below Threshold (EGASCBT)", "nvme.cmd.get_logpage.smart.egcws.egascbt",
                FT_BOOLEAN, 8, NULL, 0x1, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[2],
@@ -17544,11 +19229,11 @@ proto_register_nvme(void)
                FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[3],
-            { "Reliability of Endurance Group Degraded due to Media Errors", "nvme.cmd.get_logpage.smart.egcws.me",
+            { "Endurance Group Degraded Reliability (EGDR)", "nvme.cmd.get_logpage.smart.egcws.egdr",
                FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[4],
-            { "A Namespace in Endurance Group Placed in RO State", "nvme.cmd.get_logpage.smart.egcws.ro",
+            { "Endurance Group Read-Only (EGRO)", "nvme.cmd.get_logpage.smart.egcws.egro",
                FT_BOOLEAN, 8, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_egcws[5],
@@ -17604,7 +19289,7 @@ proto_register_nvme(void)
                FT_BYTES, BASE_NO_DISPLAY_VALUE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_us,
-            { "Unexpected Power Losses (UPL)", "nvme.cmd.get_logpage.smart.us",
+            { "Unexpected Power Losses (UPL)", "nvme.cmd.get_logpage.smart.upl",
                FT_BYTES, BASE_NO_DISPLAY_VALUE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_smart_ele,
@@ -17814,7 +19499,7 @@ proto_register_nvme(void)
             { "UUID Selection Supported (USS)", "nvme.cmd.get_logpage.cmd_and_eff.cseds.uss",
                FT_BOOLEAN, 32, NULL, 0x80000, NULL, HFILL}
         },
-        /* CSP (Figure 214) reserves bits 11:6. */
+        /* CSP (Figure 217) reserves bits 11:6. */
         { &hf_nvme_get_logpage_cmd_and_eff_cseds[10],
             { "Command Scope (CSP)", "nvme.cmd.get_logpage.cmd_and_eff.cseds.csp",
                FT_UINT32, BASE_HEX, NULL, 0xfff00000, NULL, HFILL}
@@ -17878,7 +19563,7 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_csto[1],
-            { "Current Self-Test Operation Status", "nvme.cmd.get_logpage.selftest.csto.st",
+            { "Device Self-test Operation Status (DSTOS)", "nvme.cmd.get_logpage.selftest.csto.st",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(stest_type_active_tbl), 0xf, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_csto[2],
@@ -17890,7 +19575,7 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_cstc[1],
-            { "Self-Test Completion Percent", "nvme.cmd.get_logpage.selftest.cstc.pcnt",
+            { "Device Self-test Completion Status (DSTCS) (%)", "nvme.cmd.get_logpage.selftest.cstc.pcnt",
                FT_UINT8, BASE_DEC, NULL, 0x7f, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_cstc[2],
@@ -17902,7 +19587,7 @@ proto_register_nvme(void)
                FT_UINT16, BASE_HEX, NULL, 0xffff, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res,
-            { "Latest Self-test Result Data Structure", "nvme.cmd.get_logpage.selftest.res",
+            { "Self-test Result Data Structure", "nvme.cmd.get_logpage.selftest.res",
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res_status[0],
@@ -17914,7 +19599,7 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(stest_result_tbl), 0xf, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res_status[2],
-            { "Device Self-test Type", "nvme.cmd.get_logpage.selftest.res.status.type",
+            { "Self-test Code (DSTC)", "nvme.cmd.get_logpage.selftest.res.status.type",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(stest_type_done_tbl), 0xf0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res_sn,
@@ -17966,7 +19651,7 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res_sct[1],
-            { "Additional Information", "nvme.cmd.get_logpage.selftest.res.sct.ai",
+            { "Additional Status Code Info (ASTCI)", "nvme.cmd.get_logpage.selftest.res.sct.ai",
                FT_UINT8, BASE_HEX, NULL, 0x7, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_selftest_res_sct[2],
@@ -17983,7 +19668,7 @@ proto_register_nvme(void)
         },
         /* Telemetry Log Response */
         { &hf_nvme_get_logpage_telemetry_li,
-            { "Log Identifier", "nvme.cmd.get_logpage.telemetry.li",
+            { "Log Page Identifier (LID)", "nvme.cmd.get_logpage.telemetry.li",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_rsvd0,
@@ -17992,18 +19677,18 @@ proto_register_nvme(void)
         },
         { &hf_nvme_get_logpage_telemetry_ieee,
             { "IEEE OUI Identifier (IEEE)", "nvme.cmd.get_logpage.telemetry.ieee",
-               FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT24, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_da1lb,
-            { "Telemetry Data Area 1 Last Block", "nvme.cmd.get_logpage.telemetry.da1b",
+            { "Telemetry Data Area 1 Last Block", "nvme.cmd.get_logpage.telemetry.da1lb",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_da2lb,
-            { "Telemetry Data Area 2 Last Block", "nvme.cmd.get_logpage.telemetry.da2b",
+            { "Telemetry Data Area 2 Last Block", "nvme.cmd.get_logpage.telemetry.da2lb",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_da3lb,
-            { "Telemetry Data Area 3 Last Block", "nvme.cmd.get_logpage.telemetry.da3b",
+            { "Telemetry Data Area 3 Last Block", "nvme.cmd.get_logpage.telemetry.da3lb",
                FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_rsvd1,
@@ -18011,7 +19696,7 @@ proto_register_nvme(void)
                FT_BYTES, BASE_NONE, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_da4lb,
-            { "Telemetry Data Area 4 Last Block", "nvme.cmd.get_logpage.telemetry.da4b",
+            { "Telemetry Data Area 4 Last Block", "nvme.cmd.get_logpage.telemetry.da4lb",
                FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_telemetry_rsvd2,
@@ -18044,27 +19729,27 @@ proto_register_nvme(void)
         },
         /* Endurance Group Response */
         { &hf_nvme_get_logpage_egroup_cw[0],
-            { "Critical Warning", "nvme.cmd.get_logpage.egroup.cw",
+            { "Endurance Group Critical Warning (EGCW)", "nvme.cmd.get_logpage.egroup.egcw",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_cw[1],
-            { "Available Spare Capacity Below Threshold", "nvme.cmd.get_logpage.egroup.cw.asc",
+            { "Endurance Group Available Spare Below (EGASB)", "nvme.cmd.get_logpage.egroup.egcw.egasb",
                FT_BOOLEAN, 8, NULL, 0x1, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_cw[2],
-            { "Reserved", "nvme.cmd.get_logpage.egroup.cw.rsvd0",
+            { "Reserved", "nvme.cmd.get_logpage.egroup.egcw.rsvd0",
                FT_BOOLEAN, 8, NULL, 0x2, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_cw[3],
-            { "Reliability of Endurance Group Degraded due to Media Errors", "nvme.cmd.get_logpage.egroup.cw.rd",
+            { "Endurance Group Degraded Reliability (EGDR)", "nvme.cmd.get_logpage.egroup.egcw.egdr",
                FT_BOOLEAN, 8, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_cw[4],
-            { "All Namespaces in Endurance Group Placed in RO State", "nvme.cmd.get_logpage.egroup.cw.ro",
+            { "Endurance Group Read-Only (EGRO)", "nvme.cmd.get_logpage.egroup.egcw.egro",
                FT_BOOLEAN, 8, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_cw[5],
-            { "Reserved", "nvme.cmd.get_logpage.egroup.cw.rsvd1",
+            { "Reserved", "nvme.cmd.get_logpage.egroup.egcw.rsvd1",
                FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_egfeat[0],
@@ -18084,16 +19769,16 @@ proto_register_nvme(void)
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_as,
-            { "Available Spare Capacity %", "nvme.cmd.get_logpage.egroup.as",
+            { "Available Spare (AVSP) (%)", "nvme.cmd.get_logpage.egroup.as",
                FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_ast,
-            { "Available Spare Threshold %", "nvme.cmd.get_logpage.egroup.ast",
+            { "Available Spare Threshold (AVSPT) (%)", "nvme.cmd.get_logpage.egroup.ast",
                FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_pu,
-            { "Life Age (Percentage Used) %", "nvme.cmd.get_logpage.egroup.pu",
-               FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}
+            { "Percentage Used (PUSED)", "nvme.cmd.get_logpage.egroup.pu",
+               FT_UINT8, BASE_CUSTOM, CF_FUNC(nvme_fmt_percent_used), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_egroup_did,
             { "Domain Identifier", "nvme.cmd.get_logpage.egroup.did",
@@ -18201,7 +19886,7 @@ proto_register_nvme(void)
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_pred_lat_dtwin_wt,
-            { "DTWIN Writes Typical (optimal block size)", "nvme.cmd.get_logpage.pred_lat.dtwin_wt",
+            { "DTWIN Writes Typical (Optimal Write Size units)", "nvme.cmd.get_logpage.pred_lat.dtwin_wt",
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_pred_lat_dtwin_tm,
@@ -18225,7 +19910,7 @@ proto_register_nvme(void)
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_pred_lat_dtwin_we,
-            { "DTWIN Writes Estimate (optimal block size)", "nvme.cmd.get_logpage.pred_lat.dtwin_we",
+            { "DTWIN Writes Estimate (Optimal Write Size units)", "nvme.cmd.get_logpage.pred_lat.dtwin_we",
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_pred_lat_dtwin_te,
@@ -18279,15 +19964,15 @@ proto_register_nvme(void)
                FT_UINT64, BASE_DEC, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ana_grp_anas[0],
-            { "ANA State", "nvme.cmd.get_logpage.ana.grp.anas",
+            { "Asymmetric Namespace Access State Attributes (ANASA)", "nvme.cmd.get_logpage.ana.grp.anasa",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ana_grp_anas[1],
-            { "Asymmetric Namespace Access State", "nvme.cmd.get_logpage.ana.grp.anas.state",
+            { "Asymmetric Namespace Access State", "nvme.cmd.get_logpage.ana.grp.anasa.anas",
                FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(ana_state_tbl), 0xf, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ana_grp_anas[2],
-            { "Reserved", "nvme.cmd.get_logpage.ana.grp.anas.rsvd",
+            { "Reserved", "nvme.cmd.get_logpage.ana.grp.anasa.rsvd",
                FT_UINT8, BASE_HEX, NULL, 0xf0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_ana_grp_rsvd,
@@ -18337,7 +20022,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_get_logpage_lba_status_nel_ne_ratype,
             { "Recommended Action Type (RATYPE)", "nvme.cmd.get_logpage.lba_status.nel.ne.ratype",
-               FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
+               FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(lba_atype_rvals), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_lba_status_nel_ne_rsvd,
             { "Reserved", "nvme.cmd.get_logpage.lba_status.nel.ne.rsvd",
@@ -18353,7 +20038,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_get_logpage_lba_status_nel_ne_rd_rnlb,
             { "Range Number of Logical Blocks (RNLB)", "nvme.cmd.get_logpage.lba_status.nel.ne.rd.rnlb",
-               FT_UINT32, BASE_DEC, NULL, 0x0, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_lba_status_nel_ne_rd_rsvd,
             { "Reserved", "nvme.cmd.get_logpage.lba_status.nel.ne.rd.rsvd",
@@ -18476,7 +20161,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_get_logpage_sanitize_ssi[2],
             { "Failure State (FAILS)", "nvme.cmd.get_logpage.sanitize.ssi.fails",
-               FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(san_sans_tbl), 0xf0,
+               FT_UINT8, BASE_HEX | BASE_RANGE_STRING, RVALS(san_fails_tbl), 0xf0,
                "Sanitize state in which the failure occurred", HFILL}
         },
         { &hf_nvme_get_logpage_sanitize_rsvd0,
@@ -18606,7 +20291,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cmd.get_logpage.mi_cmd_sup_and_eff.cseds.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xfffe0, NULL, HFILL}
         },
-        /* CSP (Figure 269) reserves bits 11:6. */
+        /* CSP (Figure 273) reserves bits 11:6. */
         { &hf_nvme_get_logpage_mi_cmd_sup_and_eff_cseds[7],
             { "Command Scope (CSP)", "nvme.cmd.get_logpage.mi_cmd_sup_and_eff.cseds.csp",
                FT_UINT32, BASE_HEX, NULL, 0xfff00000, NULL, HFILL}
@@ -18739,7 +20424,7 @@ proto_register_nvme(void)
         },
         /* Get LogPage Physical Interface Receiver Eye Opening Measurement (LID 19h) response */
         { &hf_nvme_get_logpage_eom_lid,
-            { "Log Identifier", "nvme.cmd.get_logpage.eom.lid",
+            { "Log Page Identifier (LID)", "nvme.cmd.get_logpage.eom.lid",
                FT_UINT8, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_get_logpage_eom_eomip,
@@ -18945,7 +20630,7 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_cqe_aev_dword0[1],
-            { "Asynchronous Event Type", "nvme.cqe.dword0.aev.aet",
+            { "Asynchronous Event Type (AET)", "nvme.cqe.dword0.aev.aet",
                FT_UINT32, BASE_HEX, VALS(nvme_cqe_aev_aet_dword0_tbl), 0x7, NULL, HFILL}
         },
         { &hf_nvme_cqe_aev_dword0[2],
@@ -18953,16 +20638,72 @@ proto_register_nvme(void)
                FT_UINT32, BASE_HEX, NULL, 0xf8, NULL, HFILL}
         },
         { &hf_nvme_cqe_aev_dword0[3],
-            { "Asynchronous Event Information", "nvme.cqe.dword0.aev.aei",
+            { "Asynchronous Event Information (AEI)", "nvme.cqe.dword0.aev.aei",
                FT_UINT32, BASE_HEX, NULL, 0xff00, NULL, HFILL}
         },
         { &hf_nvme_cqe_aev_dword0[4],
-            { "Log Page Identifier", "nvme.cqe.dword0.aev.lpi",
+            { "Log Page Identifier (LID)", "nvme.cqe.dword0.aev.lid",
                FT_UINT32, BASE_CUSTOM, CF_FUNC(add_logpage_lid), 0xff0000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_lpi_raw,
+            { "Log Page Identifier (LID)", "nvme.cqe.dword0.aev.lid",
+               FT_UINT32, BASE_HEX, NULL, 0xff0000, NULL, HFILL}
         },
         { &hf_nvme_cqe_aev_dword0[5],
             { "Reserved", "nvme.cqe.dword0.aev.rsvd1",
                FT_UINT32, BASE_HEX, NULL, 0xff000000, NULL, HFILL}
+        },
+        /* AER completion Dword 1, the Event Specific Parameter (Figures 156, 159-161) */
+        { &hf_nvme_cqe_aev_dw1_san_nsid,
+            { "Sanitization Target NSID", "nvme.cqe.dword1.aev.sanitize.nsid",
+               FT_UINT32, BASE_HEX, NULL, 0x0,
+               "The NSID of the sanitization target; 0h if it was the NVM subsystem", HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_cdqid,
+            { "Controller Data Queue Identifier (CDQID)", "nvme.cqe.dword1.aev.cdq.cdqid",
+               FT_UINT32, BASE_HEX, NULL, 0x0000ffff, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_cdq_rsvd,
+            { "Reserved", "nvme.cqe.dword1.aev.cdq.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_ipv,
+            { "Interval Power Value (IPV)", "nvme.cqe.dword1.aev.power.ipv",
+               FT_UINT32, BASE_DEC, NULL, 0x0000ffff, "Watts = IPV x the IPS scale", HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_ips,
+            { "Interval Power Scale (IPS)", "nvme.cqe.dword1.aev.power.ips",
+               FT_UINT32, BASE_HEX, VALS(nvme_power_scale_vals), 0x00030000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_pwr_rsvd0,
+            { "Reserved", "nvme.cqe.dword1.aev.power.rsvd0",
+               FT_UINT32, BASE_HEX, NULL, 0x000c0000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_pmt,
+            { "Power Measurement Type (PMT)", "nvme.cqe.dword1.aev.power.pmt",
+               FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(nvme_power_meas_type_rvals),
+               0x00f00000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_pwr_rsvd1,
+            { "Reserved", "nvme.cqe.dword1.aev.power.rsvd1",
+               FT_UINT32, BASE_HEX, NULL, 0xff000000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_ivm,
+            { "Interval Voltage Measurement (IVM)", "nvme.cqe.dword1.aev.voltage.ivm",
+               FT_UINT32, BASE_DEC, NULL, 0x00003fff,
+               "Volts = IVM x the VOLSS scale of the VSENT Identify Controller voltage sensor", HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_vtht,
+            { "Voltage Threshold Type (VTHT)", "nvme.cqe.dword1.aev.voltage.vtht",
+               FT_UINT32, BASE_HEX, VALS(nvme_cqe_aev_vtht_vals), 0x0000c000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_vsent,
+            { "Voltage Sensor Triggered (VSENT)", "nvme.cqe.dword1.aev.voltage.vsent",
+               FT_UINT32, BASE_HEX, VALS(nvme_vsen_sel_vals), 0x00030000, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_aev_dw1_volt_rsvd,
+            { "Reserved", "nvme.cqe.dword1.aev.voltage.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0xfffc0000, NULL, HFILL}
         },
         /* Set Feature Responses */
         { &hf_nvme_cqe_fwc_dword0[0],
@@ -19009,6 +20750,42 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cqe.dword0.virt_mgmt.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL}
         },
+        { &hf_nvme_cqe_abort_dword0[0],
+            { "DWORD0", "nvme.cqe.dword0.abort",
+               FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_abort_dword0[1],
+            { "Immediate Abort Not Performed (IANP)", "nvme.cqe.dword0.abort.ianp",
+               FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_abort_dword0[2],
+            { "Reserved", "nvme.cqe.dword0.abort.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0xfffffffe, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_ctrl_state_dword0[0],
+            { "DWORD0", "nvme.cqe.dword0.get_ctrl_state",
+               FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_ctrl_state_dword0[1],
+            { "Controller Suspended (CSUP)", "nvme.cqe.dword0.get_ctrl_state.csup",
+               FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_get_ctrl_state_dword0[2],
+            { "Reserved", "nvme.cqe.dword0.get_ctrl_state.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0xfffffffe, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_cdq_dword0[0],
+            { "DWORD0", "nvme.cqe.dword0.cdq",
+               FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_cdq_dword0[1],
+            { "Controller Data Queue Identifier (CDQID)", "nvme.cqe.dword0.cdq.cdqid",
+               FT_UINT32, BASE_HEX, NULL, 0x0000ffff, NULL, HFILL}
+        },
+        { &hf_nvme_cqe_cdq_dword0[2],
+            { "Reserved", "nvme.cqe.dword0.cdq.rsvd",
+               FT_UINT32, BASE_HEX, NULL, 0xffff0000, NULL, HFILL}
+        },
         { &hf_nvme_cqe_dword0_sf_nq[0],
             { "DWORD0: Set Feature Number of Queues Result", "nvme.cqe.dword0.set_features.nq",
                FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL}
@@ -19018,7 +20795,7 @@ proto_register_nvme(void)
                FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0xffff, NULL, HFILL}
         },
         { &hf_nvme_cqe_dword0_sf_nq[2],
-            { "Number of IO Completion Queues Allocated", "nvme.cqe.dword0.set_features.ncqa",
+            { "Number of IO Completion Queues Allocated", "nvme.cqe.dword0.set_features.nq.ncqa",
                FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0xffff0000, NULL, HFILL}
         },
         /* Get Feature Responses */
@@ -19056,7 +20833,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cqe_get_features_dword0_pm[2],
             { "Workload Hint (WH)", "nvme.cqe.dword0.get_features.pm.wh",
-               FT_UINT32, BASE_HEX, NULL, 0xe0, NULL, HFILL}
+               FT_UINT32, BASE_HEX | BASE_RANGE_STRING, RVALS(psd_apw_tbl), 0xe0, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_pm[3],
             { "Reserved", "nvme.cqe.dword0.get_features.pm.rsvd",
@@ -19078,7 +20855,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cqe.dword0.get_features.lbart.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xffffffc0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 section 5.2.26.1.3: the selected 16-bit threshold. */
+        /* NVMe Base 2.4 section 5.2.30.1.3: the selected 16-bit threshold. */
         { &hf_nvme_cqe_get_features_dword0_tt[0],
             { "DWORD0", "nvme.cqe.dword0.get_features.tt",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -19091,7 +20868,7 @@ proto_register_nvme(void)
             { "Not defined for a Get Features completion",
                "nvme.cqe.dword0.get_features.tt.undefined",
                FT_UINT32, BASE_HEX, NULL, 0xffff0000,
-               "NVMe Base 5.2.26.1.3 returns only \"the temperature"
+               "NVMe Base 2.4 section 5.2.30.1.3 returns only \"the temperature"
                " threshold selected by Command Dword 11\" in Dword 0, so these"
                " bits have no assigned meaning -- not even Reserved, which"
                " would require them to be cleared to 0h", HFILL}
@@ -19136,7 +20913,7 @@ proto_register_nvme(void)
             { "Number of IO Completion Queues Allocated", "nvme.cqe.dword0.get_features.nq.ncqa",
                FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_zero_based), 0xffff0000, NULL, HFILL}
         },
-        /* Section 5.2.26.2.2: Dword 0 is Figure 474. */
+        /* Section 5.2.30.2.1: Dword 0 is Figure 543. */
         { &hf_nvme_cqe_get_features_dword0_irqc[0],
             { "DWORD0", "nvme.cqe.dword0.get_features.irqc",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -19181,7 +20958,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cqe.dword0.get_features.wan.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xfffffffe, NULL, HFILL}
         },
-        /* Section 5.2.26.1.5: Dword 0 is Figure 409. */
+        /* Section 5.2.30.1.6: Dword 0 is Figure 474. */
         { &hf_nvme_cqe_get_features_dword0_aec[0],
             { "DWORD0", "nvme.cqe.dword0.get_features.aec",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -19195,7 +20972,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x100, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_aec[3],
-            { "Firmware Activation Notices", "nvme.cqe.dword0.get_features.aec.fwa",
+            { "Firmware Activation Notices (FAN)", "nvme.cqe.dword0.get_features.aec.fwa",
                FT_BOOLEAN, 32, NULL, 0x200, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_aec[4],
@@ -19211,7 +20988,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x1000, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_aec[7],
-            { "LBA Status Information Notices", "nvme.cqe.dword0.get_features.aec.lba",
+            { "LBA Status Information Alert Notices (LSIAN)", "nvme.cqe.dword0.get_features.aec.lba",
                FT_BOOLEAN, 32, NULL, 0x2000, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_aec[8],
@@ -19324,7 +21101,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cqe_get_features_dword0_rrl[1],
             { "Read Recovery Level", "nvme.cqe.dword0.get_features.rrl.rrl",
-               FT_UINT32, BASE_HEX, NULL, 0xf, NULL, HFILL}
+               FT_UINT32, BASE_CUSTOM, CF_FUNC(add_nvme_rrl), 0xf, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_rrl[2],
             { "Reserved", "nvme.cqe.dword0.get_features.rrl.rsvd",
@@ -19346,7 +21123,7 @@ proto_register_nvme(void)
             { "DWORD0", "nvme.cqe.dword0.get_features.plmw",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
         },
-        /* NVMe Base 2.3 section 5.2.26.1.13: Dword 0 is Figure 425. */
+        /* NVMe Base 2.4 section 5.2.30.1.14: Dword 0 is Figure 490. */
         { &hf_nvme_cqe_get_features_dword0_plmw[1],
             { "Window Select (WSEL)", "nvme.cqe.dword0.get_features.plmw.ws",
                FT_UINT32, BASE_HEX, VALS(sf_ws_table), 0x7, NULL, HFILL}
@@ -19373,7 +21150,7 @@ proto_register_nvme(void)
         },
         { &hf_nvme_cqe_get_features_dword0_san[1],
             { "No-Deallocate Response Mode", "nvme.cqe.dword0.get_features.san.nodrm",
-               FT_BOOLEAN, 32, NULL, 0x1, NULL, HFILL}
+               FT_BOOLEAN, 32, TFS(&san_nodrm_tfs), 0x1, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_san[2],
             { "Reserved", "nvme.cqe.dword0.get_features.san.rsvd",
@@ -19424,7 +21201,7 @@ proto_register_nvme(void)
                FT_BOOLEAN, 32, NULL, 0x4, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_rsrvn[4],
-            { "Mask Reservation Preempted Notification", "nvme.cqe.dword0.get_features.rsrvn.resrpe",
+            { "Mask Reservation Preempted Notification", "nvme.cqe.dword0.get_features.rsrvn.respre",
                FT_BOOLEAN, 32, NULL, 0x8, NULL, HFILL}
         },
         { &hf_nvme_cqe_get_features_dword0_rsrvn[5],
@@ -19455,7 +21232,7 @@ proto_register_nvme(void)
             { "Reserved", "nvme.cqe.dword0.get_features.nswp.rsvd",
                FT_UINT32, BASE_HEX, NULL, 0xfffffff8, NULL, HFILL}
         },
-        /* NVMe Base 2.3 Figure 199: Dword 0 when Select is 11b. */
+        /* NVMe Base 2.4 Figure 201: Dword 0 when Select is 11b. */
         { &hf_nvme_cqe_get_features_dword0_caps[0],
             { "DWORD0", "nvme.cqe.dword0.get_features.caps",
                FT_UINT32, BASE_HEX, NULL, 0, NULL, HFILL}
@@ -19485,8 +21262,8 @@ proto_register_nvme(void)
             { "SQ Head Pointer", "nvme.cqe.sqhd",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
-        { &hf_nvme_cqe_sqid,
-            { "SQ Identifier", "nvme.cqe.sqid",
+        { &hf_nvme_cqe_rsvd,
+            { "Reserved", "nvme.cqe.rsvd",
                FT_UINT16, BASE_HEX, NULL, 0x0, NULL, HFILL}
         },
         { &hf_nvme_cqe_cid,
@@ -19522,11 +21299,12 @@ proto_register_nvme(void)
                FT_UINT16, BASE_HEX, NULL, 0x3000, NULL, HFILL}
         },
         { &hf_nvme_cqe_status[5],
-            { "More Information in Log Page", "nvme.cqe.status.m",
-               FT_BOOLEAN, 16, NULL, 0x4000, NULL, HFILL}
+            { "More (M)", "nvme.cqe.status.m",
+               FT_BOOLEAN, 16, NULL, 0x4000,
+               "More status information is available in the Error Information log page", HFILL}
         },
         { &hf_nvme_cqe_status[6],
-            { "Do not Retry", "nvme.cqe.status.dnr",
+            { "Do Not Retry (DNR)", "nvme.cqe.status.dnr",
                FT_BOOLEAN, 16, NULL, 0x8000, NULL, HFILL}
         },
         { &hf_nvme_cmd_pkt,
@@ -19627,7 +21405,7 @@ proto_register_nvme(void)
         { &hf_nvme_cmd_latency,
             { "Cmd Latency", "nvme.cmd_latency",
               FT_DOUBLE, BASE_NONE, NULL, 0x0,
-              "The time between the command and completion, in usec", HFILL }
+              "The time between the command and completion, in milliseconds", HFILL }
         },
         { &hf_nvme_gen_data,
             { "Nvme Data", "nvme.data",
@@ -19643,6 +21421,14 @@ proto_register_nvme(void)
             { "nvme.identify.nsdesc.nidl_mismatch", PI_MALFORMED, PI_WARN,
               "NIDL does not match the length the NIDT requires", EXPFILL }
         },
+        { &ei_nvme_nsdesc_nidt_repeated,
+            { "nvme.identify.nsdesc.nidt_repeated", PI_PROTOCOL, PI_WARN,
+              "Repeated NIDT: a controller shall not return multiple Namespace Identification Descriptors with the same NIDT (NVMe Base 'Namespace Identification Descriptor list (CNS 03h)')", EXPFILL }
+        },
+        { &ei_nvme_nsdesc_nid_missing,
+            { "nvme.identify.nsdesc.nid_missing", PI_PROTOCOL, PI_WARN,
+              "No Namespace Identification Descriptor with NIDT 1h, 2h or 3h: a controller shall return at least one (NVMe Base 'Namespace Identification Descriptor list (CNS 03h)')", EXPFILL }
+        },
         { &ei_nvme_identify_cns_reserved,
             { "nvme.identify.cns_reserved", PI_PROTOCOL, PI_WARN,
               "Reserved CNS value: no Identify data structure is defined (NVMe Base 'Identify - CNS Values')", EXPFILL }
@@ -19654,6 +21440,17 @@ proto_register_nvme(void)
         { &ei_nvme_ctrl_list_count,
             { "nvme.controller_list.count_invalid", PI_PROTOCOL, PI_WARN,
               "NUMCIDS exceeds the defined maximum of 2047", EXPFILL } },
+        { &ei_nvme_id_list_order,
+            { "nvme.id_list.not_ascending", PI_PROTOCOL, PI_WARN,
+              "List identifiers shall be in increasing order (NVMe Base 'Controller List',"
+              " 'Namespace List', 'NVM Set List', 'Domain List' and 'Endurance Group List')", EXPFILL } },
+        { &ei_nvme_id_list_count,
+            { "nvme.cmd.identify.list_count_invalid", PI_PROTOCOL, PI_WARN,
+              "The entry count exceeds the number of entries that the list can hold", EXPFILL } },
+        { &ei_nvme_identify_ctrl_vwcr,
+            { "nvme.cmd.identify.ctrl.mi.vwci.vwcr_invalid", PI_PROTOCOL, PI_WARN,
+              "VPD Write Cycles Remaining shall be 0h when the VPD Write Cycles"
+              " Remaining Valid bit is cleared", EXPFILL } },
         { &ei_nvme_cqe_sc_undefined_for_cmd,
             { "nvme.cqe.status.sc.undefined_for_cmd", PI_PROTOCOL, PI_WARN,
               "Command Specific Status is not defined for this command", EXPFILL }
@@ -19673,6 +21470,11 @@ proto_register_nvme(void)
         { &ei_nvme_logpage_window_misaligned,
             { "nvme.cmd.get_logpage.window_misaligned", PI_MALFORMED, PI_WARN,
               "Log page window does not start on a record boundary", EXPFILL }
+        },
+        { &ei_nvme_eom_desc_field_absent,
+            { "nvme.cmd.get_logpage.eom.desc_field_absent", PI_PROTOCOL, PI_WARN,
+              "EOM Lane Descriptor gives a size for a Printable Eye or Eye Data field"
+              " that Optional Data Present says is not present", EXPFILL }
         },
         { &ei_nvme_eom_desc_field_overrun,
             { "nvme.cmd.get_logpage.eom.desc_field_overrun", PI_MALFORMED, PI_WARN,
@@ -19732,10 +21534,21 @@ proto_register_nvme(void)
               "Log Page Offset shall be dword aligned when Offset Type is"
               " clear (bits 1:0 cleared to 00b)", EXPFILL }
         },
+        { &ei_nvme_logpage_telemetry_block,
+            { "nvme.cmd.get_logpage.telemetry.not_block_multiple", PI_PROTOCOL, PI_WARN,
+              "Telemetry log offset and data transfer shall be multiples of 512 bytes"
+              " (NVMe Base 'Telemetry Host-Initiated' and 'Telemetry Controller-Initiated')",
+              EXPFILL }
+        },
         { &ei_nvme_data_wrong_direction,
             { "nvme.data.wrong_direction", PI_UNDECODED, PI_NOTE,
               "Data travelled in the direction this command does not define"
               " data for; structure-specific decode skipped", EXPFILL }
+        },
+        { &ei_nvme_reply_sqe_cut,
+            { "nvme.reply.sqe_cut", PI_UNDECODED, PI_NOTE,
+              "The capture cut the command off before the fields that select"
+              " this reply's structure; shown raw", EXPFILL }
         },
         { &ei_nvme_feat_field_invalid,
             { "nvme.features.field_invalid", PI_PROTOCOL, PI_WARN,
@@ -19779,11 +21592,14 @@ proto_register_nvme(void)
      * as the data pointer. */
     nvme_security_secp_table = register_dissector_table("nvme.security.secp",
             "NVMe Security Protocol (SECP)", proto_nvme, FT_UINT8, BASE_HEX);
-    /* A Security Send's failed completion, for the same SECP, with the
-     * completion queue entry as the tvb and the same data pointer. */
+    /* The failed completion of a Security Send, or of a Security Receive
+     * whose data came first, for the same SECP, with the completion queue
+     * entry as the tvb and the same data pointer. */
     nvme_security_send_failed_table = register_dissector_table(
-            "nvme.security.send_failed", "NVMe Security Send failure",
+            "nvme.security.send_failed", "NVMe Security Send/Receive failure",
             proto_nvme, FT_UINT8, BASE_HEX);
+    reassembly_table_register(&nvme_security_reassembly_table,
+                              &addresses_ports_reassembly_table_functions);
 }
 
 /*

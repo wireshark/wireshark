@@ -77,6 +77,7 @@ static expert_field ei_nvme_mi_ctl_reserved_opcode;
 static expert_field ei_nvme_mi_ctl_orphan_response;
 static expert_field ei_nvme_mi_ctl_tag_mismatch;
 static expert_field ei_nvme_mi_ctl_mpr;
+static expert_field ei_nvme_mi_ctl_rro_range;
 
 /* Control Primitive opcodes (NVMe-MI 2.2 Figure 38); ABORT and REPLAY are in
  * packet-nvme-mi.h.  05h..EFh are reserved; F0h..FFh are vendor specific. */
@@ -341,6 +342,19 @@ dissect_nvme_mi_control(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                              resp ? ett_nvme_mi_ctl_cpsr : ett_nvme_mi_ctl_cpsp,
                              fields);
 
+    /* Figure 46: an RRO beyond the response being replayed is refused.  The
+     * framing layer bounded that response's packets and kept the RRO. */
+    if (!resp && opcode == NVME_MI_CP_OPC_REPLAY && trans &&
+        trans->replay_packets_max &&
+        trans->replay_rro >= trans->replay_packets_max)
+        proto_tree_add_expert_format(ctl_tree, pinfo, &ei_nvme_mi_ctl_rro_range,
+            tvb, 2, 1,
+            "RRO %u is past the last packet of the response it replays (at"
+            " most %u at the 64-byte baseline transmission unit); the"
+            " Management Endpoint returns an Invalid Parameter Error Response"
+            " (NVMe-MI 'Replay Control Primitive Request Fields')",
+            trans->replay_rro, trans->replay_packets_max);
+
     return tvb_captured_length(tvb);
 }
 
@@ -462,7 +476,8 @@ proto_register_nvme_mi_control(void)
         { &hf_nvme_mi_ctl_mes_itu,
           { "Incorrect Transmission Unit (ITU)", "nvme-mi.control.mes.itu",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0200,
-            "Received transmission unit size differs from negotiated", HFILL },
+            "Payload size of a middle packet differs from that of the start"
+            " packet (DSP0236 'Terminating message assembly/dropped messages')", HFILL },
         },
         { &hf_nvme_mi_ctl_mes_udstid,
           { "Unknown Destination ID (UDSTID)", "nvme-mi.control.mes.udstid",
@@ -477,7 +492,8 @@ proto_register_nvme_mi_control(void)
         { &hf_nvme_mi_ctl_mes_utunt,
           { "Unsupported Transmission Unit (UTUNT)", "nvme-mi.control.mes.utunt",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0040,
-            "Requested transmission unit value is not supported", HFILL },
+            "Transmission unit size of a received packet is not supported"
+            " (DSP0236 'Dropped packets')", HFILL },
         },
         { &hf_nvme_mi_ctl_mes_bmice,
           { "Bad Message Integrity Check Error (BMICE)", "nvme-mi.control.mes.bmice",
@@ -485,7 +501,7 @@ proto_register_nvme_mi_control(void)
             "Received message failed MIC verification", HFILL },
         },
         { &hf_nvme_mi_ctl_mes_cmnics,
-          { "Command Message to non-Idle Slot (CMNICS)", "nvme-mi.control.mes.cmnics",
+          { "Command Message to non-Idle Command Slot (CMNICS)", "nvme-mi.control.mes.cmnics",
             FT_BOOLEAN, 16, TFS(&tfs_set_notset), 0x0008,
             "Command arrived on a slot not in the Idle state", HFILL },
         },
@@ -538,6 +554,12 @@ proto_register_nvme_mi_control(void)
             "A Management Endpoint shall not transmit a More Processing"
             " Required Response for a Control Primitive (NVMe-MI"
             " section 4.1.2)", EXPFILL }
+        },
+        { &ei_nvme_mi_ctl_rro_range,
+          { "nvme-mi.control.rro_range", PI_PROTOCOL, PI_WARN,
+            "RRO is beyond the length of the Response Message it replays; the"
+            " Management Endpoint returns an Invalid Parameter Error Response"
+            " (NVMe-MI 'Replay Control Primitive Request Fields')", EXPFILL }
         },
     };
 

@@ -4,7 +4,7 @@
 Generate a pcapng test capture for the core NVMe dissector (packet-nvme.c)
 driven over NVMe/TCP (packet-nvme-tcp.c).
 
-nvme-tcp-admin.pcapng  (383 frames; F1-F8 below, the rest per build_admin_capture)
+nvme-tcp-admin.pcapng  (F1-F8 below, the rest per build_admin_capture)
   A single NVMe/TCP connection (host 10.0.0.1:55000 <-> controller
   10.0.0.2:4420) carrying Admin-queue CapsuleCommand PDUs.  Each command
   exercises one arm of the admin-queue opcode switch in dissect_nvme_cmd()
@@ -25,9 +25,6 @@ nvme-tcp-admin.pcapng  (383 frames; F1-F8 below, the rest per build_admin_captur
     Frame 8  Identify (06h) with CDW2/CDW3 markers set     -> SQE bytes 15:08
                                                               as two dwords
 
-  No CQE responses are emitted; test/suite_dissection_nvme.py checks the
-  request decode of these frames.
-
   The commands land on the admin queue (qid 0) without a Fabrics Connect: none
   of the opcodes is an I/O opcode, so nvme-tcp's qid heuristic
   (nvme_cmd_implies_admin_queue) defaults the queue to admin.
@@ -37,6 +34,19 @@ nvme-tcp-fdp-events.pcapng  (14 frames, build_fdp_events)
   its NOET: a successful read in one and in two windows, an FDP Disabled error,
   and a C2HData SUCCESS completion.  Frame map at build_fdp_events.
 
+nvme-tcp-data-ends.pcapng F1-F49  (build_data_ends)
+  Log page and Features data that is longer than what the controller has to
+  return, and completions with status codes that later specifications assigned.
+  Frame map at build_data_ends.
+
+nvme-tcp-io.pcapng F186-F209  (build_data_cut)
+  PDUs whose data the snap length cut, with and without padding before the
+  data and with Data Offset 0 and later ones.  Frame map at build_data_cut.
+
+nvme-tcp-io.pcapng F210-F223  (build_hdgst_cut)
+  PDUs that the snap length cut before the end of their header digest.  Frame
+  map at build_hdgst_cut.
+
 Wire format layers (outer to inner):
   Ethernet II            (14 bytes, DLT_EN10MB = 1)
   IPv4                   (20 bytes)
@@ -44,13 +54,12 @@ Wire format layers (outer to inner):
   NVMe/TCP CapsuleCmd    (8-byte common header + 64-byte SQE)
 """
 
+import itertools
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import itertools
-
 from pcapng_testgen import DLT_EN10MB, crc32c, epb, eth, idb, ipv4, shb, tcp
 
 # ---------------------------------------------------------------------------
@@ -111,14 +120,8 @@ def capsule_cmd_pdu(sqe, data=b'', pdo=0, hdgst=False, ddgst=False,
 
     The defaults are no in-capsule data, no digests and PDO 0.
 
-    `pdo` is the common header's PDU Data Offset: the offset from byte 0 to the
-    CCICD field.  A `pdo` past the 72-byte header and its optional digest
-    inserts that many bytes of alignment padding, which is what a host does to
-    satisfy the controller's negotiated PDU Data Alignment (Figure 27's CPDA).
-    Figure 30 has no data-length field: the capsule ends at the last byte of
-    capsule data, so the length is implied by PLEN, PDO and the data digest.
-    The padding is a recognisable non-zero fill rather than zeroes, so a decoder
-    that reads it by mistake produces a visibly wrong value.
+    `pdo` is the PDU Data Offset; past the header and its digest it inserts
+    non-zero alignment padding (Figure 27's CPDA).
     """
     assert len(sqe) == 64
     hlen = 8 + 64
@@ -199,13 +202,8 @@ COMMANDS = [
         cdw11=0x00000014),
 ]
 
-# SQE bytes 15:08 are Command Dword 2 and Command Dword 3 -- two separate
-# command-specific dwords in the Common Command Format (NVMe Base 2.3
-# Figure 92).  Only Figure 93, the optional format for vendor specific
-# commands, reserves 15:08 as one field.  Every other command in this capture
-# leaves both dwords zero, which cannot tell a correct two-dword decode from a
-# swapped or mis-sized one, so the trailing frame carries two distinct,
-# byte-asymmetric markers.
+# SQE bytes 15:08 are Command Dwords 2 and 3 (NVMe Base 2.3 Figure 92).
+# Distinct, byte-asymmetric markers show a swapped or mis-sized decode.
 CDW2_MARKER = 0x11223344
 CDW3_MARKER = 0x55667788
 
@@ -216,17 +214,8 @@ CDW23_COMMAND = sqe(AQ_IDENTIFY, cid=7, cdw2=CDW2_MARKER, cdw3=CDW3_MARKER,
 # ---------------------------------------------------------------------------
 # H2CTermReq PDU with a deliberately short PLEN
 # ---------------------------------------------------------------------------
-# A Termination Request header is 24 bytes: the 8-byte common header, FES at
-# offset 8, FEI at offset 10, reserved out to 24, then the header of the PDU
-# that caused the termination.  dissect_nvme_tcp_h2ctermreq() computed that
-# trailing length as `packet_len - 24` on an unsigned PLEN, so a PLEN below 24
-# wrapped to a huge value.
-#
-# tcp_dissect_pdus() only rejects PLEN < 8, and dissect_nvme_tcp_pdu() only
-# returns early when PLEN - HLEN underflows, so HLEN is set to PLEN here to
-# reach the TermReq arm of the switch at all.  PLEN 20 is large enough for FES
-# and FEI to be read (the pre-fix code got that far) and short enough to
-# underflow the trailing length.
+# A Termination Request header is 24 bytes, so PLEN 20 is too short. HLEN
+# equals PLEN so that the PDU reaches the TermReq decoder.
 
 NVME_TCP_H2C_TERM = 0x02
 NVME_TCP_FES_INVALID_PDU_HDR = 0x01
@@ -274,21 +263,10 @@ def c2h_data_pdu(cid, payload, datal=None, datao=0, pdo=0,
     """Controller-to-host data PDU: 8-byte common header then
     cccid(2) ttag(2) data-offset(4) data-length(4) rsvd(4), then the payload.
 
-    `last` and `success` set FLAGS bits 2 (LAST_PDU) and 3 (SUCCESS) of
-    NVMe/TCP 1.3 Figure 33.  Both default to clear, as every capture written
-    before this function took them has them.
-
-    `datao` is the Data Offset field: where the payload belongs in the
-    command's data buffer.  `pdo` is the common header's PDU Data Offset: where
-    the payload starts inside this PDU.  They are different coordinates and
-    both default to zero.
-
-    A `pdo` greater than the 24-byte header inserts that many bytes of
-    alignment padding between the header and the payload, which is what a
-    controller does to satisfy the host's negotiated PDU Data Alignment
-    (NVMe/TCP 1.3 Figures 25 and 26).  The padding is written as a recognisable
-    non-zero fill rather than zeroes, so a decoder that reads it by mistake
-    produces a visibly wrong value instead of a plausible-looking zero.
+    `last` and `success` set FLAGS bits 2 (LAST_PDU) and 3 (SUCCESS; NVMe/TCP
+    1.3 Figure 33). `datao` places the payload in the command's data buffer,
+    `pdo` in this PDU: past the header it inserts non-zero alignment padding
+    (Figures 25 and 26).
     """
     if datal is None:
         datal = len(payload)
@@ -339,16 +317,8 @@ NVME_TCP_F_SUCCESS = 0x08
 def h2c_data_pdu(cid, payload, datal=None, datao=0, pdo=0, ttag=1, last=False,
                  hdgst=False, ddgst=False, corrupt_ddgst=False):
     """Host-to-controller data PDU: the mirror of c2h_data_pdu() for the write
-    direction (NVMe/TCP 1.3 Figure 32) -- the same 24-byte header shape, the
-    same two coordinates, the same PAD row, and the LAST_PDU flag Figure 32
-    adds at FLAGS bit 2.
-
-    `datao` is the Data Offset field: where the payload belongs in the command's
-    data buffer.  `pdo` is the PDU Data Offset: where it starts inside this PDU,
-    after the header, any header digest and the alignment padding inserted for
-    the controller's negotiated PDU Data Alignment (Figure 27's CPDA).  The
-    padding is 0xEE rather than zeroes, so a digest computed over the wrong
-    range produces a visibly wrong value instead of a plausible one.
+    direction (NVMe/TCP 1.3 Figure 32), with the same arguments. The padding is
+    0xEE.
     """
     if datal is None:
         datal = len(payload)
@@ -396,53 +366,25 @@ def r2t_pdu(cid, ttag, r2to, r2tl):
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-h2c-digest.pcapng - the write direction's data digest and its
+# nvme-tcp-io.pcapng F147-F156 - the write direction's data digest and its
 # padding
 # ---------------------------------------------------------------------------
 #
-# The counterpart of build_data_offset() for the two PDU types that carry a data
-# digest host to controller.  NVMe/TCP 1.3 section 3.3 makes PDU PAD bytes
-# reserved and protected by neither digest, and section 3.3.1.1 names the three
-# PDUs that carry one: a Command Capsule with in-capsule data, H2CData and
-# C2HData.  Only the last had its digest range resolved from the PDU Data
-# Offset; the other two checksummed what was left after the header and its
-# digest, which is the padding length too many bytes -- over the data digest
-# itself where the pad is four bytes, off the end of the PDU where it is eight.
+# A data digest covers the data only, not the PAD before it (NVMe/TCP 1.3
+# sections 3.3 and 3.3.1.1). The 160-byte write goes in five 32-byte windows.
 #
-# One TCP connection, ten frames.  The write is 160 bytes, transferred as five
-# 32-byte windows, so every H2CData frame is a distinct slice of one buffer and
-# the five Data Offsets sum to exactly the R2T's R2TL.
+#   F1  CapsuleCmd, Fabrics Connect, QID 0
+#   F2  CapsuleCmd, Firmware Image Download, Command Data Buffer SGL
+#   F3  R2T, TTAG 1, R2TO 0, R2TL 160
+#   F4  H2CData, PDO 32, DATAO 0,   DDGST      eight pad bytes
+#   F5  H2CData, PDO 32, DATAO 32,  both       four pad bytes
+#   F6  H2CData, PDO 24, DATAO 64,  DDGST      no padding
+#   F7  H2CData, PDO 32, DATAO 96,  DDGST      as F4, wrong digest
+#   F8  H2CData, PDO 0,  DATAO 128, no digest  no data span: shown at offset 0
+#   F9  CapsuleCmd as F2, 32 bytes of in-capsule data, PDO 80, DDGST
+#   F10 as F9, wrong digest
 #
-#   F1  CapsuleCmd, Fabrics Connect, QID 0     fixes the queue as the admin queue,
-#                                             where the shared data path renders
-#                                             the block's bytes as nvme.data --
-#                                             so the span that is checksummed is
-#                                             also the span a test can read
-#   F2  CapsuleCmd, Firmware Image Download    the command the data belongs to,
-#       with a Command Data Buffer SGL        an Admin opcode whose data travels
-#                                             host to controller
-#   F3  R2T, TTAG 1, R2TO 0, R2TL 160          the controller asks for it
-#   F4  H2CData, PDO 32, DATAO 0,   DDGST      eight pad bytes: the old range ran
-#                                             over the digest and past the PDU
-#   F5  H2CData, PDO 32, DATAO 32,  both       four pad bytes, because the header
-#                                             digest takes four of them: the old
-#                                             range ended exactly on the digest
-#   F6  H2CData, PDO 24, DATAO 64,  DDGST      unpadded control: both ranges agree
-#   F7  H2CData, PDO 32, DATAO 96,  DDGST      the same shape as F4 with a
-#                                             deliberately wrong digest
-#   F8  H2CData, PDO 0,  DATAO 128, no digest  the legacy shape: a sender that
-#                                             leaves the PDU Data Offset zero
-#                                             describes no span, so the
-#                                             bytes are shown at offset 0
-#   F9  CapsuleCmd, the same command with 32 bytes of in-capsule data, PDO 80,
-#       DDGST
-#                                             the second vector: Figure 30 has
-#                                             no data-length field, so the span
-#                                             comes from PLEN, PDO and the digest
-#   F10 the same, with a deliberately wrong digest
-#
-# The padding is 0xEE, so a digest computed over a range that includes it cannot
-# accidentally match.
+# The padding is 0xEE, so a digest over it cannot match.
 
 H2C_HOST_PORT = 55400
 H2C_XFER_LEN = 160
@@ -507,24 +449,12 @@ def build_h2c_digest():
 # page
 # ---------------------------------------------------------------------------
 #
-# DATAL is read straight off the C2HData PDU by dissect_nvme_tcp_data_pdu() and
-# handed to dissect_nvme_data_response() as the response length, while the
-# payload tvb is only a tvb_new_subset_remaining().  The per-structure decoders
-# in packet-nvme.c all bound their fields on that length, so a DATAL larger than
-# the bytes actually sent must be clamped to them.
-#
-# SMART (LID 02h) is deliberately an ordinary log page: the clamp has to hold
-# for every LID, not just the ones whose decoders were hardened individually,
-# and this is by construction the coverage for the whole shared admin data
-# path being reached from NVMe/TCP rather than from NVMe-MI.
+# A DATAL larger than the payload is clamped to it, for every log page.
 #
 #   Frame 1  Identify (06h)                     -> pins the queue as admin
 #   Frame 2  Get Log Page (02h), LID=02h        -> request
 #   Frame 3  C2HData, 200 bytes, honest DATAL   -> the reference field set
 #   Frame 4  C2HData, the same 200 bytes, DATAL=512 (the full page)
-#
-# Frames 3 and 4 carry byte-identical payloads, so any difference between their
-# dissections is caused solely by the wire-declared length.
 
 NVME_LID_SMART = 0x02
 SMART_FULL_LEN = 512
@@ -551,12 +481,8 @@ def build_logpage_datal():
 # ANA log read decodes the same on every pass
 # ---------------------------------------------------------------------------
 #
-# The ANA log decoder carries its descriptor walk from one C2HData PDU of a
-# command to the next in the per-command context.  That context outlives the
-# first pass, so a second pass (tshark -2, or a GUI click) must not reach the
-# DATAO 0 window holding the state the last window left.  "The first C2HData
-# PDU of a command shall start with an offset of zero" (NVMe/TCP 1.3 3.3.2.1),
-# so that window always starts at the page header.
+# The first C2HData PDU of a command starts at offset 0 (NVMe/TCP 1.3 3.3.2.1),
+# so it must restart the ANA descriptor walk on every pass.
 #
 # Page (NVMe Base 2.3 Figures 227/228): header CHGC 5, NAGD 2; Descriptor 0 =
 # AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (44 bytes); Descriptor 1 =
@@ -605,49 +531,18 @@ def build_ana_redecode():
 # span and logical placement are two different coordinates
 # ---------------------------------------------------------------------------
 #
-# A C2HData PDU says two separate things about the bytes it carries.  The
-# common header's PDU Data Offset (NVMe/TCP 1.3 Figure 25 byte 3) says where
-# they start *inside the PDU*, after the 24-byte header, any header digest and
-# any alignment padding the controller inserted for the host's negotiated PDU
-# Data Alignment (Figure 26).  The C2HData header's Data Offset field
-# (Figure 33 bytes 15:12) says where they belong *in the command's data
-# buffer*.  Reading a field that lives at a fixed logical offset needs both:
-# the wrong physical start reads padding, and the wrong logical placement reads
-# the wrong part of the structure.
+# PDO places the data in the PDU, after the padding (NVMe/TCP 1.3 Figure 25);
+# DATAO places it in the command's data buffer (Figure 33). Identify Controller
+# VER, at logical bytes 83:80 (NVMe Base 2.3 Figure 328), needs both.
 #
-# Identify Controller (CNS 01h) is the vehicle because its Version field sits
-# at logical bytes 83:80 (NVMe Base 2.3 Figure 328 / 2.4 Figure 338) -- far
-# enough into the structure that a transfer split across blocks puts it in a
-# later one, at a local offset that only the Data Offset field can supply.
+#   Frame 1  Identify (06h), CNS 01h
+#   Frame 2  C2HData, PDO 24, DATAO 0, 64 bytes: no padding
+#   Frame 3  C2HData, PDO 32, DATAO 64, 32 bytes: VER at local offset 16
+#   Frame 4  C2HData, PDO 32, DATAO 128, 32 bytes: no VER
+#   Frame 5  C2HData, PDO 0, DATAO 80, 4 bytes: no data span, so shown at
+#            offset 0 and decoded as no field
 #
-#   Frame 1  Identify (06h), CNS 01h            -> the request every block
-#                                                  below associates with
-#   Frame 2  C2HData, PDU Data Offset 24, Data Offset 0, 64 bytes
-#            an unpadded control: the physical start is the first byte after
-#            the header, exactly where every capture written before this one
-#            put it, and the logical origin is the start of the structure
-#   Frame 3  C2HData, PDU Data Offset 32, Data Offset 64, 32 bytes
-#            eight bytes of padding, then logical bytes 95:64 -- so the
-#            Version field is at local offset 16 and nowhere else.  Read from
-#            the header instead of the padded start, local 16 lands in the
-#            payload's Firmware Revision bytes; read at logical offset zero it
-#            is not read at all
-#   Frame 4  C2HData, PDU Data Offset 32, Data Offset 128, 32 bytes
-#            the same padded shape, a later window.  Logical bytes 159:128
-#            contain no Version field, and its bytes at local 83:80 are
-#            unrelated -- a block placed at offset zero would read them as one
-#            and overwrite what frame 3 established
-#   Frame 5  C2HData, PDU Data Offset 0, Data Offset 80, 4 bytes
-#            the legacy shape: a sender that leaves the PDU Data Offset zero
-#            describes no physical span at all.  The best-effort
-#            rendering stays -- the bytes are still shown, still read
-#            from immediately after the header and still placed at offset zero
-#            -- but the PDU has not said where they are, so nothing may be
-#            attributed to a specification field from them.  Had its zero been
-#            taken at face value, the Version field would have decoded here
-#
-# The padding is 0xEE rather than zeroes so that a decoder reading it produces
-# a visibly wrong value instead of a plausible-looking zero.
+# The padding is 0xEE, so reading it gives a visibly wrong value.
 
 # Identify Controller data structure bytes, laid out so every window below is
 # a real slice of one structure.
@@ -694,19 +589,11 @@ def build_data_offset():
         (IDCTRL[64:96],   64,  32, {}),
         (IDCTRL[128:160], 128, 32, {}),
         (IDCTRL[80:84],   80,  0,  {}),
-        # F6-F9, appended so the five frames above keep their bytes and order.
-        #
-        # The data digest is where the two coordinates stop being a display
-        # question.  It protects the data and nothing else -- not the padding
-        # in front of it, not itself -- so it can only be checked over the
-        # resolved span.  Checking the leftover count from the data start
-        # instead reads past a unit whose padding is eight bytes, and over the
-        # digest itself where it is four.
+        # F6-F9: the data digest covers the data only, not the padding before
+        # it.
         #
         # F6  padded, data digest, no header digest      8 bytes of padding
-        # F7  padded, both digests                       4 bytes of padding,
-        #                                                so the header digest
-        #                                                moves the data start
+        # F7  padded, both digests                       4 bytes of padding
         # F8  unpadded control, data digest              padding length zero
         # F9  padded, deliberately wrong data digest     the negative control
         (IDCTRL[64:96],   64,  32, {'ddgst': True}),
@@ -721,31 +608,19 @@ def build_data_offset():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-truncated.pcapng - a genuinely snaplen-sliced C2HData response
+# nvme-tcp-io.pcapng F143-F146 - a genuinely snaplen-sliced C2HData response
 # ---------------------------------------------------------------------------
 #
-# The counterpart to build_logpage_datal.  There the declared length
-# is a lie about bytes that were never sent, and the dissector must decode what
-# arrived without complaint.  Here the declared length is honest and the
-# *capture* is short, which Wireshark reports as
-# [Packet size limited during capture] for every other protocol.
-#
-# The two are only distinguishable because dissect_nvme_data_response() clamps
-# the transport's declared length to tvb_reported_length() rather than to
-# tvb_captured_length(): the reported length still counts the sliced-off bytes,
-# so the decoders read into them and throw BoundsError.  Clamping to the
-# captured length instead silently renders a short frame as a complete one.
+# DATAL is honest and the capture is short, so the page must show as truncated,
+# not as complete: the clamp is to tvb_reported_length(), not to
+# tvb_captured_length().
 #
 #   Frame 1  Identify (06h)                     -> pins the queue as admin
 #   Frame 2  Get Log Page (02h), LID=02h        -> request
 #   Frame 3  C2HData, 200 bytes, fully captured -> control: SMART decodes
 #   Frame 4  the same frame, stored with 100 of its 200 payload bytes
 #
-# Frames 3 and 4 are byte-identical on the wire and carry an identical honest
-# DATAL; they differ only in the EPB's Captured/Original Packet Length pair, so
-# any difference between their dissections is caused solely by the capture
-# slice.  The Interface Description Block keeps its 65535 snaplen: Wireshark
-# derives the per-frame captured/reported split from the EPB, not the IDB.
+# Frames 3 and 4 differ only in the EPB's captured length.
 
 TRUNC_KEPT_PAYLOAD = 100
 
@@ -769,20 +644,14 @@ def build_truncated():
 # than NUMREC claims
 # ---------------------------------------------------------------------------
 #
-# The Discovery Log Page (NVMe Base 2.3 Figure 312) is a 1024-byte header whose
-# NUMREC field at bytes 15:08 counts the Discovery Log Entries that follow, each
-# also 1024 bytes.  dissect_nvme_get_logpage_ify_resp() renders the first entry
-# unconditionally and then loops "while (len && rcrd_ctr <= recnum)" with
-# rcrd_ctr already at 1, so it rendered NUMREC + 1 entries whenever the response
-# carried the bytes for them -- e.g. a host that asks for a fixed window rather
-# than sizing the request from a previous NUMREC.
+# NUMREC (bytes 15:08, NVMe Base 2.3 Figure 312) counts the 1,024-byte entries
+# after the header; bytes past them are not entries.
 #
 #   Frame 1  Identify (06h)                 -> pins the queue as admin (qid 0)
 #   Frame 2  Get Log Page (02h), LID=70h    -> request for the full 3072 bytes
 #   Frame 3  C2HData: NUMREC=1, two entries -> only DLE0 is real
 #
-# The two entries carry different Transport Types so "which entries rendered"
-# is answerable by value and not just by count.
+# The entries have different Transport Types, so a test can tell them apart.
 
 NVME_LID_DISCOVERY = 0x70
 DISCOVERY_HDR_LEN = 1024
@@ -792,17 +661,13 @@ DISCOVERY_RCRD_LEN = 1024
 def discovery_log_page(numrec, nentries):
     """Discovery log page header plus `nentries` Discovery Log Entries.
 
-    `numrec` is what the header claims; `nentries` is how many are actually
-    appended.  They differ for the over-long response this fixture is for.
-    TRTYPE (byte 0 of each entry) is 3h TCP for DLE0 and 1h RDMA for DLE1, so a
-    spurious extra entry is identifiable rather than merely counted.
+    `numrec` is what the header claims, `nentries` how many entries follow.
+    TRTYPE is 3h (TCP) for DLE0 and 1h (RDMA) for DLE1.
 
-    TREQ (byte 03) and EFLAGS (bytes 11:10) carry every sub-field set to a
-    distinct non-zero value, per NVMe Base 2.3 Figure 310:
+    TREQ (byte 03) and EFLAGS (bytes 11:10) set every sub-field (NVMe Base 2.3
+    Figure 310):
       TREQ 1Dh   -> TSC 01b (Required), SQFCD 1, ZHIDS 1, TASC 01b
-      EFLAGS 7h  -> DUPRETINFO 1, EPCSD 1, NCC 1
-    Both were decoded against the pre-2.0 layout, which had a 1-bit secure
-    channel flag with SQ flow control on bit 1 and no NCC bit at all."""
+      EFLAGS 7h  -> DUPRETINFO 1, EPCSD 1, NCC 1"""
     h = bytearray(DISCOVERY_HDR_LEN)
     struct.pack_into('<Q', h, 0, 0x1122334455667788)   # 07:00 GENCTR
     struct.pack_into('<Q', h, 8, numrec)               # 15:08 NUMREC
@@ -838,16 +703,9 @@ def build_discovery():
 # Base 2.3 enum
 # ---------------------------------------------------------------------------
 #
-# css_table mapped CC.CSS (bits 06:04 of Controller Configuration) as 0h="NVM
-# IO Command Set", 1h="Admin Command Set Only".  Base 2.3 Figure 41 makes 1h
-# Reserved and puts the two legal non-zero settings at 110b (All Supported
-# I/O Command Sets) and 111b (Admin Command Set Only, the normal setting for
-# an Administrative or Discovery controller) -- both of which rendered
-# "Unknown".  A Fabrics Property Set command carries the value to write in
-# the request itself (NVMe Base 2.3 section 6), so this needs no paired
-# response: a single request frame per CSS value is a complete, self-
-# contained decode.  This is Fabrics-only (Fabrics opcode 7Fh is Prohibited
-# over NVMe-MI), so NVMe/TCP is the only place this table is reachable from.
+# CC.CSS (NVMe Base 2.3 Figure 41): 110b is All Supported I/O Command Sets,
+# 111b Admin Command Set Only. A Property Set carries the value itself, so no
+# response is needed.
 #
 #   Frame 1  Fabrics Property Set (7Fh, FCTYPE 00h), offset 14h (CC),
 #            value 60h -> CSS = 110b (All Supported I/O Command Sets)
@@ -872,48 +730,20 @@ def build_css():
 # not run on an I/O completion
 # ---------------------------------------------------------------------------
 #
-# Admin and I/O opcodes share one numbering space, so a completion cannot be
-# decoded from its opcode alone.  09h is Set Features on the Admin queue and
-# Dataset Management on an I/O queue; 0Ch is Asynchronous Event Request and
-# Verify.  dissect_nvme_cqe() ran nvme_dissect_admin_cqe_dw0() on every
-# completion, so an I/O completion was decoded against the Admin meaning of its
-# opcode while COL_INFO, which has always been queue-aware, named the I/O one
-# in the same frame.
-#
-# Nothing populates cmd_ctx->cmd_ctx for an I/O command either (dissect_nvme_cmd
-# only fills it on the Admin arm), so the Set Features arm read a Feature
-# Identifier that was never on the wire.
-#
-# Two TCP connections, so the file carries both queues and the *same* CQE
-# Dword 0 can be shown decoding differently on each:
+# Admin and I/O opcodes share numbers, so a completion is decoded by its queue.
+# Each connection gets the same CQE Dword 0.
 #
 #   Connection A, host port 55000 -- Admin queue (qid 0)
-#     Frame 1  Asynchronous Event Request (0Ch)  -> 0Ch with NSID 0h, so
-#                                                   nvme_cmd_implies_admin_queue()
-#                                                   pins the queue to admin
-#     Frame 2  CapsuleResponse, DW0 = 00080202h  -> the control: the Async Event
-#                                                   subtree is correct here and
-#                                                   must survive the fix
+#     Frame 1  Asynchronous Event Request (0Ch), NSID 0h
+#     Frame 2  CapsuleResponse, DW0 = 00080202h  -> Async Event subtree
 #
 #   Connection B, host port 55001 -- I/O queue (qid 1)
-#     Frame 3  Fabrics Connect (7Fh/01h) QID=1   -> sets the queue id explicitly
-#                                                   rather than relying on the
-#                                                   opcode heuristic, which does
-#                                                   not list Verify
+#     Frame 3  Fabrics Connect (7Fh/01h) QID=1
 #     Frame 4  Verify (0Ch)
-#     Frame 5  CapsuleResponse, DW0 = 00080202h  -> the same dword, shown
-#                                                   plain, with no Async Event
-#                                                   subtree
+#     Frame 5  CapsuleResponse, DW0 = 00080202h  -> plain dword
 #     Frame 6  Dataset Management (09h)
-#     Frame 7  CapsuleResponse, same DW0, status SCT=1h SC=0Eh -> no "Set
-#                                                   Features Error Specific
-#                                                   Code"; the status is
-#                                                   non-zero because only then
-#                                                   would the Set Features arm
-#                                                   differ from the plain dword.
-#
-# DW0 08 02 02h is AET 010b (Notice), AEI 02h (Telemetry Log Changed), Log Page
-# Identifier 08h -- a fully populated Async Event.
+#     Frame 7  CapsuleResponse, same DW0, status SCT=1h SC=0Eh -> plain dword,
+#              no "Set Features Error Specific Code"
 
 NVME_TCP_RSP = 0x05
 NVME_TCP_RSP_PDU_SIZE = 24
@@ -1003,18 +833,9 @@ def build_ioq_cqe():
 # One-Shot Asynchronous Event Information enumerations
 # ---------------------------------------------------------------------------
 #
-# NVMe Base 2.3 Figure 150 selects the Asynchronous Event Information table
-# from the Asynchronous Event Type: 011b is Immediate (Figure 156) and 100b is
-# One-Shot (Figure 157).  nvme_dissect_admin_cqe_dw0() decoded neither, so both
-# enumerations rendered as the bare AEI byte -- including Immediate 00h, NVM
-# Subsystem Normal Shutdown, which is what a controller reports once it has
-# processed an NVMe-MI Shutdown command.
-#
-# Four Asynchronous Event Request commands and their completions on one admin
-# connection.  The AEI values are chosen so that decoding an event against the
-# wrong table cannot produce the right string: 00h and 01h mean different
-# things in the two tables, and 02h is Power Threshold Exceeded in One-Shot but
-# reserved in Immediate.
+# The AEI table depends on the AET: 011b is Immediate (NVMe Base 2.3 Figure
+# 156), 100b One-Shot (Figure 157). The AEI values below mean different things
+# in the two tables.
 #
 #   F1/F2  AET 011b AEI 00h -> NVM Subsystem Normal Shutdown
 #   F3/F4  AET 011b AEI 01h -> Temperature Threshold Hysteresis Recovery
@@ -1050,43 +871,17 @@ def build_aer_immediate():
 # no Connect was captured
 # ---------------------------------------------------------------------------
 #
-# dissect_nvme_tcp_command() guesses the queue type from the commands on a
-# connection whose Fabrics Connect was never captured:
-#
-#     if ((queue->n_q_ctx.qid == UINT16_MAX) && !nvme_is_io_queue_opcode(opcode))
-#         queue->n_q_ctx.qid = 0;
-#
-# (now nvme_cmd_implies_admin_queue(); build_ioq_guess has the current rule).
-# The guess is one-way and sticky: once pinned to 0 the connection is an Admin
-# queue for every later frame.  nvme_is_io_queue_opcode() listed only the
-# eleven NVM commands that predate NVMe 1.4, so Verify (0Ch), I/O Management
-# Receive (12h), Cancel (18h), Copy (19h) and I/O Management Send (1Dh) were
-# all read as evidence of an Admin queue.
-#
-# 12h is the one of those five that is not *also* an assigned Admin opcode
-# (NVM Command Set 1.2 Figure 21 and NVMe Base 2.3 Figure 589 both list it as
-# an I/O command; the Admin opcode space leaves 12h unassigned), so guessing
-# Admin for it names a Reserved command and mis-decodes everything that
-# follows on the same connection.
+# Without a Connect, the queue type is guessed from the opcodes
+# (build_ioq_guess has the rule). I/O Management Receive (12h) has no Admin
+# meaning, so it must not make the queue Admin.
 #
 #   Connection A, host port 55000 -- an I/O queue, no Connect
-#     F1  I/O Management Receive (12h)  -> named "Reserved (0x12)" before the
-#                                          fix, and pins the connection Admin
-#     F2  Read (02h), SLBA 2h, NLB 7    -> the consequence: on a connection
-#                                          pinned to Admin this decodes as Get
-#                                          Log Page and reads LID 02h (SMART)
-#                                          out of the Starting LBA
+#     F1  I/O Management Receive (12h)
+#     F2  Read (02h), SLBA 2h, NLB 7
 #
 #   Connection B, host port 55001 -- an Admin queue, no Connect
-#     F3  Asynchronous Event Request (0Ch)
-#     F4  Get Log Page (02h), LID 02h   -> the control.  0Ch, 18h and 1Dh
-#                                          are I/O opcodes that are also
-#                                          assigned Admin opcodes; with NSID
-#                                          0h, which no I/O command carries,
-#                                          they are the Admin commands.  F3's
-#                                          NSID is 0h; read 0Ch as I/O
-#                                          regardless and F4 decodes as a
-#                                          Read.
+#     F3  Asynchronous Event Request (0Ch), NSID 0h
+#     F4  Get Log Page (02h), LID 02h
 
 IOQ_IO_MGMT_RECV = 0x12
 IOQ_READ         = 0x02
@@ -1123,52 +918,18 @@ def build_ioq_noconnect():
 # Transport SGL Data Block descriptor (SGL Descriptor Type 5h)
 # ---------------------------------------------------------------------------
 #
-# dissect_nvme_cmd_sgl()'s switch had cases for types 0h..4h and then fell
-# through to the vendor-specific/default no-op, so type 5h -- which is in
-# sgl_type_tbl and is therefore *named* on the wire -- rendered nothing below
-# the SGL Identifier byte.  NVMe/TCP Transport 1.3 section 3.3.2 makes it the
-# Command Data Buffer Descriptor (Sub Type Ah) for every command whose data
-# moves outside the capsule, so the transfer size the host asked for was
-# invisible on most real frames.
-#
-# NVMe Base 2.3 Figure 123: 07:00 Reserved, 11:08 Length (LEN), 14:12
+# NVMe/TCP 1.3 section 3.3.2 uses type 5h, Sub Type Ah, for data outside the
+# capsule. NVMe Base 2.3 Figure 123: 07:00 Reserved, 11:08 Length (LEN), 14:12
 # Reserved, 15 SGL Identifier.
 #
-#   F1  Read (02h) with a type 5h / sub type Ah descriptor.  LEN = 112233h and
-#       both Reserved runs are deliberately non-zero and byte-asymmetric, so a
-#       Length item reading the wrong four bytes shows a wrong value rather
-#       than a zero any offset renders alike.
-#   F2  Read with a type 0h / sub type 0h SGL Data Block descriptor -- the
-#       control for the case that always worked, and the one where the leading
-#       eight bytes are an Address rather than Reserved.
-#   F3  Read with a type Fh Vendor Specific descriptor, which stays undecoded:
-#       the pin that the new case is type 5h only and did not broaden the
-#       default.
-#
-# F4 rides along on the same capture for an unrelated reason: it is the only
-# Read in the corpus whose end-to-end protection tags are non-zero, and the
-# two Command Dword 15 halves had their display labels transposed.  NVM
-# Command Set 1.2 Figure 57 (Read - Command Dword 15) puts ELBAT at bits
-# 15:00 (SQE bytes 61:60) and ELBATM at bits 31:16 (bytes 63:62); the
-# dissector's offsets and abbrevs matched that, but nvme.cmd.elbat was
-# captioned "... Tag Mask" and nvme.cmd.elbatm "... Tag", so a filter and a
-# visual read of the tree gave opposite answers.  Its SGL is type Fh, like
-# F3's, so it adds nothing to the SGL censuses above.
-#
-#   F4  Read whose CDW14 (ELBTL) is 8BADF00Dh, ELBAT is A51Ch and ELBATM is
-#       F00Dh -- three distinct values, so a swap of either the labels or the
-#       offsets shows.
-#
-# F5 rides along for the same reason F4 does.  dissect_nvme_rw_cmd() serves
-# Read and Write alike, so all three of those fields were captioned with
-# Read's Expected names on a Write too.  NVM Command Set 1.2 Figures 73 and 74
-# name Write's Dword 14 and Dword 15 fields LBTL, LBAT and LBATM -- no
-# "Expected" -- because they are values to be written, not values the
-# controller is asked to check.  Its SGL is type Fh like F3's and F4's.
-#
-#   F5  Write whose CDW14 (LBTL) is C0FFEE11h, LBAT is 1234h and LBATM is
-#       BEEFh.  All six values across F4 and F5 are distinct, so neither the
-#       Read and Write field sets nor the tag and mask can be confused.
+#   F1  Read (02h), type 5h / sub type Ah; LEN 112233h and both Reserved runs
+#       are non-zero and byte-asymmetric
+#   F2  Read, type 0h / sub type 0h: the first eight bytes are an Address
+#   F3  Read, type Fh Vendor Specific: not decoded
+#   F4  Read, type Fh; CDW14 (ELBTL) 8BADF00Dh, ELBAT A51Ch, ELBATM F00Dh (NVM
+#       Command Set 1.2 Figure 57)
+#   F5  Write, type Fh; CDW14 (LBTL) C0FFEE11h, LBAT 1234h, LBATM BEEFh
+#       (Figures 73 and 74: no "Expected" in the names)
 
 SGL_TRANSPORT_LEN = 0x00112233
 SGL_DATA_BLOCK_LEN = 0x00004000
@@ -1228,27 +989,21 @@ def build_sgl_transport():
 # beside C2HData whose CID is a CID 0 block's frame number
 # ---------------------------------------------------------------------------
 #
-# nvme_add_data_tr_pkt() keyed a data block by [CCCID, frame], except for
-# CCCID 0, which it keyed by [frame] alone (the 0 meant "no RDMA key").  CID
-# 0000h is legal (NVMe Base 2.3 Figure 91; only FFFFh is to be avoided), so
-# one connection's tree held both shapes, and a frame number F and a CID F
-# met at the same top-level node.  The tree walk then read a command context
-# as a subtree and allocated through a wild pointer.
+# CID 0000h is legal (NVMe Base 2.3 Figure 91). Data of CID 0 and of a CID
+# equal to a frame number must be tracked apart; mixing them up crashed.
 #
-#   Connection 55030 (the forward order)
+#   Connection 55030
 #     F1  Read, CID 0
-#     F2  C2HData CCCID 0       -> was the leaf [F2]
+#     F2  C2HData CCCID 0
 #     F3  Read, CID = F2's frame
-#     F4  C2HData CCCID = F2    -> was [F2, F4], through that leaf: crash
+#     F4  C2HData CCCID = F2
 #
 #   Connection 55031 (the reverse order)
 #     F5  Read, CID = F8's frame
-#     F6  C2HData CCCID = F8    -> [F8, F6]: F8 is now a subtree
+#     F6  C2HData CCCID = F8
 #     F7  Read, CID 0
-#     F8  C2HData CCCID 0       -> was [F8], overwriting that subtree
+#     F8  C2HData CCCID 0
 #     F9  C2HData CCCID = F8, Data Offset 32
-#                               -> was [F8, F9], through ctx0: crash; and
-#                                  F6 lost its command link on a revisit
 #
 # Every block must link to its own command on both passes.
 
@@ -1290,30 +1045,20 @@ def build_c2h_cid_zero(first):
 # descriptor whose Address matches an H2CData block's tracking key
 # ---------------------------------------------------------------------------
 #
-# NVMe/TCP correlated H2CData by [frame, CCCID] in the queue's data_requests
-# tree, which dissect_nvme_cmd_sgl() also fills with a Keyed SGL Data Block
-# descriptor's [Address low, Address high, Key, Length].  Keyed SGLs are an
-# RDMA mechanism: NVMe/TCP 1.3 section 3.3.2 allows only the SGL Data Block
-# (Sub Type 1h) and Transport SGL Data Block (Sub Type Ah) descriptors and
-# has the controller reject any other.  A capsule that carries one anyway, with
-# an Address of (CID << 32) | frame, walked the four-level key into an H2CData
-# leaf, used a command context as a subtree and allocated through a wild
-# pointer.
+# NVMe/TCP does not allow Keyed SGLs (NVMe/TCP 1.3 section 3.3.2). One whose
+# Address is (CID << 32) | frame matches the key that tracks an H2CData block;
+# confusing the two crashed.
 #
 #   Connection 55040 (H2CData first)
 #     F1  Write, CID 7, Transport SGL
-#     F2  H2CData CCCID 7           -> [F2, 7]
+#     F2  H2CData CCCID 7
 #     F3  Write, CID 8, Keyed SGL, Address (7 << 32) | F2
-#                                   -> was [F2, 7, Key, Length], through
-#                                      that leaf: crash
 #
 #   Connection 55041 (Keyed SGL first)
 #     F4  Write, CID 9, Keyed SGL, Address (10 << 32) | F6
-#                                   -> was [F6, 10, Key, Length]
 #     F5  Write, CID 10, Transport SGL
-#     F6  H2CData CCCID 10          -> [F6, 10], over that subtree
+#     F6  H2CData CCCID 10
 #     F7  Write, CID 11, Keyed SGL, the same Address as F4
-#                                   -> was through the F6 leaf: crash
 #
 # The Keyed SGL fields still decode from the wire, and each H2CData block
 # links to its own command on both passes.
@@ -1372,13 +1117,12 @@ def build_h2c_keyed_sgl(first):
 # Write NLB
 # ---------------------------------------------------------------------------
 #
-# NLB is a 0's based value (NVM Command Set 1.2 Figures 53 and 70), so 0000h
-# is one logical block and FFFFh is 65,536.  nvme.cmd.nlb was published as
-# NLB + 1 in 16 bits, which made FFFFh 0.
+# NLB is a 0's based value (NVM Command Set 1.2 Figures 53 and 70): 0000h is
+# one logical block and FFFFh is 65,536.
 #
 #   Connection 55050
 #     F1  Fabrics Connect, QID 1       -> an I/O queue
-#     F2  Read, CID 2, NLB FFFFh        -> was 0
+#     F2  Read, CID 2, NLB FFFFh
 #     F3  Write, CID 3, NLB 0000h
 
 NLB_PORT = 55050
@@ -1415,7 +1159,7 @@ def build_nlb_bounds():
 #   Connection 55060 -- an I/O queue, no Connect, NSID 1 throughout
 #     F1   Read (02h), CID 1, SLBA 2h
 #     F2   Write (01h), CID 2
-#     F3   Verify (0Ch)                  -> made the queue Admin
+#     F3   Verify (0Ch)
 #     F4   Copy (19h)
 #     F5   Cancel (18h)
 #     F6   I/O Management Send (1Dh)
@@ -1423,22 +1167,22 @@ def build_nlb_bounds():
 #     F8   Vendor Specific 90h
 #     F9   7Dh, I/O Command Set specific (reserved in Figure 142)
 #     F10  Fabrics Authentication Send   (allowed on an I/O queue, Figure 574)
-#     F11  Read, CID 11, SLBA 2h         -> was Get Log Page, LID 02h
+#     F11  Read, CID 11, SLBA 2h
 #     F12  C2HData for CID 11
 #     F13  CapsuleResp for CID 11
 #
 #   Connection 55061 -- an Admin queue, no Connect
-#     F14  Get Log Page (02h), CID 1     -> a Read: nothing shows Admin yet
+#     F14  Get Log Page (02h), CID 1, NSID 1  -> a Read: nothing shows Admin yet
 #     F15  Keep Alive (18h), NSID 0h     -> shows the Admin queue
-#     F16  C2HData for CID 1             } decoded as F14 was, a Read; they
-#     F17  CapsuleResp for CID 1         } were decoded as Get Log Page
+#     F16  C2HData for CID 1             decoded as F14 was, a Read
+#     F17  CapsuleResp for CID 1         the same
 #     F18  CapsuleResp for CID 2
 #     F19  Get Log Page, CID 3, LID 02h  -> Admin from F15 on
 #     F20  C2HData for CID 3
 #     F21  CapsuleResp for CID 3
 #
 #   Connections 55062-55065 -- Admin queues, no Connect.  Each first command
-#   is the only evidence, and each Get Log Page (LID 02h, NSID 0h) after it
+#   is the only evidence, and each Get Log Page (LID 02h, NSID 1) after it
 #   decodes as a Read unless that evidence was taken.
 #     F22  Property Get (7Fh, FCTYPE 04h)  -> shows the Admin queue
 #     F23  Get Log Page
@@ -1451,7 +1195,7 @@ def build_nlb_bounds():
 #
 #   Connection 55066 -- an I/O queue whose Connect was cut by the snaplen
 #     F30  Connect for QID 1, frame cut to 100 bytes: SQE bytes 38 on are not
-#          captured, so the QID (SQE byte 42) is unknown -> made the queue Admin
+#          captured, so the QID (SQE byte 42) is unknown
 #     F31  Read, CID 2, SLBA 2h
 #     F32  CapsuleResp for CID 2
 #     F33  Write, CID 3
@@ -1459,20 +1203,15 @@ def build_nlb_bounds():
 #   Connection 55067 -- an I/O queue
 #     F34  Async Event Request / Verify (0Ch), frame cut to 68 bytes: the NSID
 #          (SQE bytes 4-7) is not all captured, so it shows nothing
-#                                        -> made the queue Admin
 #     F35  Read, CID 2, SLBA 2h
 #
 #   Connection 55068 -- an Admin queue, no Connect: host data follows its
 #   command's queue type
-#     F36  Set Features (09h), NSID 0h, buffered SGL, 64 bytes, CID 1
-#                                        -> a Dataset Management, as F14
+#     F36  Set Features (09h), NSID 1, buffered SGL, 64 bytes, CID 1
 #     F37  Keep Alive (18h), NSID 0h     -> shows the Admin queue
-#     F38  H2CData for CID 1             } decoded as F36 was; they were
-#     F39  CapsuleResp for CID 1         } decoded as Set Features
+#     F38  H2CData for CID 1             decoded as F36 was
+#     F39  CapsuleResp for CID 1         the same
 #     F40  CapsuleResp for CID 2
-#
-# A second pass decoded F1, F2 and F14 from the queue type the first pass
-# ended with, so the two passes differed.
 
 GUESS_IOQ_PORT = 55060
 GUESS_AQ_PORT = 55061
@@ -1533,11 +1272,11 @@ def build_ioq_guess():
     command(io, IOQ_READ, 11, cdw10=NOCONN_SLBA, cdw12=NOCONN_NLB0) # F11
     respond(io, 11, data)                                           # F12-F13
 
-    command(aq, AQ_GET_LOG_PAGE, 1, nsid=0, cdw10=smart)            # F14
+    command(aq, AQ_GET_LOG_PAGE, 1, cdw10=smart)                    # F14
     command(aq, AQ_KEEP_ALIVE, 2, nsid=0)                           # F15
     respond(aq, 1, data)                                            # F16-F17
     respond(aq, 2)                                                  # F18
-    command(aq, AQ_GET_LOG_PAGE, 3, nsid=0, cdw10=smart)            # F19
+    command(aq, AQ_GET_LOG_PAGE, 3, cdw10=smart)                    # F19
     respond(aq, 3, data)                                            # F20-F21
 
     for port, opcode, nsid in (                                     # F22-F29
@@ -1546,7 +1285,7 @@ def build_ioq_guess():
             (GUESS_MI_SEND_PORT, AQ_MI_SEND, 0),
             (GUESS_SANITIZE_PORT, AQ_SANITIZE, 0)):
         command(port, opcode, 1, nsid=nsid)
-        command(port, AQ_GET_LOG_PAGE, 2, nsid=0, cdw10=smart)
+        command(port, AQ_GET_LOG_PAGE, 2, cdw10=smart)
 
     cut = GUESS_CUT_CONNECT_PORT
     emit(cut, True, capsule_cmd_pdu(connect_sqe(cid=1, qid=1)),
@@ -1562,7 +1301,7 @@ def build_ioq_guess():
 
     h2c = GUESS_H2C_PORT
     emit(h2c, True, capsule_cmd_pdu(sqe_with_sgl(
-        sqe(AQ_SET_FEATURES, cid=1, nsid=0, cdw10=0x07),
+        sqe(AQ_SET_FEATURES, cid=1, nsid=1, cdw10=0x07),
         sgl_descriptor(0x5, SGL_SUB_CMD_DATA_BUFFER, bytes(8), len(data),
                        bytes(3)))))                                 # F36
     command(h2c, AQ_KEEP_ALIVE, 2, nsid=0)                          # F37
@@ -1573,24 +1312,20 @@ def build_ioq_guess():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-plen-zero.pcapng (build_plen_zero) - a PDU header with PLEN 0
+# nvme-tcp-io.pcapng F179-F185 (build_plen_zero) - a PDU header with PLEN 0
 # ---------------------------------------------------------------------------
 #
-# PLEN counts the whole PDU, the 8-byte common header included (NVMe/TCP 1.3
-# Figure 25), so 0 is never valid.  tcp_dissect_pdus() reads a PDU length of
-# 0 as "one more segment", so a PLEN 0 header held every later segment in
-# that direction in a reassembly that never completed.  The heuristic does
-# not take a PLEN 0 header for a PDU start (Figure 31), so the connection
-# opens with ICReq/ICResp (section 3.1): only they pin it, and once pinned
-# every PDU header reaches tcp_dissect_pdus().
+# PLEN counts the whole PDU (NVMe/TCP 1.3 Figure 25), so 0 is never valid, and
+# later segments must not be held for it. The ICReq/ICResp pins the connection,
+# so that every PDU header reaches tcp_dissect_pdus().
 #
 #   F1  ICReq                              host to controller
 #   F2  ICResp                             controller to host
 #   F3  Identify, CID 1                    host to controller
 #   F4  CapsuleResp common header, PLEN 0  -> malformed (05 00 18 00 00 00 00 00)
-#   F5  CapsuleResp, CID 1                 -> was held by F4's reassembly
+#   F5  CapsuleResp, CID 1
 #   F6  Identify, CID 2                    host to controller
-#   F7  CapsuleResp, CID 2                 -> was held by F4's reassembly
+#   F7  CapsuleResp, CID 2
 #
 # F4 is malformed on purpose, so this capture is not in the suite's CAPTURES.
 
@@ -1613,15 +1348,12 @@ def build_plen_zero():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-pdu-queue-parity.pcapng (build_pdu_queue_parity) - two PDUs in one
+# nvme-tcp-io.pcapng F174-F178 (build_pdu_queue_parity) - two PDUs in one
 # segment, the second of which shows the queue
 # ---------------------------------------------------------------------------
 #
-# With no Connect captured, a command only an Admin queue takes (Identify)
-# makes the queue Admin, and later PDUs follow it.  A PDU decoded before that
-# in the same segment is not told apart by the frame, so its queue was the one
-# learned later on every pass but the first: Write on the first pass, Create
-# I/O Submission Queue after.
+# Identify makes the queue Admin, but a PDU before it in the same segment must
+# decode the same on every pass.
 #
 #   F1  ICReq
 #   F2  ICResp
@@ -1642,15 +1374,12 @@ def build_pdu_queue_parity():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-ddgst-truncated.pcapng (build_ddgst_truncated) - a data digest the
+# nvme-tcp-data-ends.pcapng F50-F62 (build_ddgst_truncated) - a data digest the
 # capture did not keep
 # ---------------------------------------------------------------------------
 #
-# The data digest is the last field of a PDU that sets DDGSTF (NVMe/TCP 1.3
-# Figures 30 and 33).  It was read before the PDU type was dispatched, so when
-# it was not captured the read threw and the command or transfer was never
-# tracked: the Connect's CQE showed as unknown data and its queue ID was never
-# learned, and the C2HData was never linked to its Read.
+# A missing data digest (NVMe/TCP 1.3 Figures 30 and 33) must not stop the
+# command or its data from being tracked.
 #
 #   F1  Connect, 1024 bytes in-capsule data, DDGST  stored without the digest
 #   F2  CapsuleResp for F1
@@ -1716,13 +1445,10 @@ def build_ddgst_truncated():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-security.pcapng: native Security Send/Receive windows
+# nvme-tcp-io.pcapng F157-F173: native Security Send/Receive windows
 # ---------------------------------------------------------------------------
-# Admin Security Send (81h) / Receive (82h) over NVMe/TCP carrying TCG
-# ComPackets and Level 0 Discovery data: an Identify first, then whole,
-# short, padded and windowed transfers, and data on the wrong half of a
-# transaction in each direction.  gen-nvme-mi-test-capture.py appends the same
-# frames to nvme-mi-tcg-conformance.pcapng.
+# An Identify, then whole, short, padded and windowed Security Send (81h) and
+# Receive (82h) transfers of TCG data, and data in the wrong direction.
 
 AQ_SECURITY_SEND = 0x81
 AQ_SECURITY_RECV = 0x82
@@ -1745,7 +1471,7 @@ def tcg_compacket(payload, comid):
 
 
 def security_native_packets():
-    """The Ethernet frames of nvme-tcp-security.pcapng, in order."""
+    """The Ethernet frames of nvme-tcp-io.pcapng F157-F173, in order."""
     packets = []
     sequence = [1, 1]
 
@@ -1808,7 +1534,7 @@ def build_security():
 
 # Shared Admin/SECP 00h vectors; no build or dissector invocation.
 #
-# MI 2.1 Figures 134/136/141/145 and Base 2.3 Figures 142/215/216/220/222.
+# MI 2.2 Figures 137/139/144/148 and Base 2.3 Figures 142/215/216/220/222.
 # SECP00 exercises the legacy length interpretation, not SPC-5 conformance:
 # SPC-5 is not decoded. Every case is a request/response pair.
 # Native twins have one initial Identify frame, then the same common pairs.
@@ -1903,12 +1629,7 @@ def build_shared_decode_native():
 # ---------------------------------------------------------------------------
 #
 # OFST is bytes 47:44 of a Property Get or Set (NVMe Base 2.3 Figures 585 and
-# 587), and the property map runs past FFh (Figures 33 and 35: PMRCAP at
-# E00h, Vendor Specific from 1300h on a message-based controller).  The
-# command context kept only OFST's low byte, so each CQE below was named, and
-# a Property Get's value decoded, as the register in brackets while its
-# command said Unknown Property.  The reserved offsets read as 0h (section
-# 3.1.4).
+# 587). In brackets: the register that OFST's low byte alone would name.
 #
 #   F1-F2    Property Get, OFST 108h,  PRS 000b   [VS]
 #   F3-F4    Property Get, OFST 1000h, PRS 001b   [CAP]
@@ -1953,12 +1674,8 @@ def build_prop_offset():
 # counts past 32 bits
 # ---------------------------------------------------------------------------
 #
-# IOCCSZ (bytes 1795:1792) and IORCSZ (1799:1796) of the Identify Controller
-# data structure are 32-bit counts of 16-byte units with no maximum (NVMe Base
-# 2.3 Figure 328), so a byte count takes up to 36 bits.  Their label
-# multiplied in 32 bits: FFFFFFFFh showed 4294967280 bytes and 10000000h
-# showed 0.  ICDOFF (1801:1800, at most FFFFh) shares the label and cannot
-# wrap.
+# IOCCSZ (bytes 1795:1792) and IORCSZ (1799:1796) are 32-bit counts of 16-byte
+# units (NVMe Base 2.3 Figure 328), so a byte count takes up to 36 bits.
 #
 #   F1-F2  Identify Controller, IOCCSZ FFFFFFFFh, IORCSZ 10000000h, ICDOFF FFFFh
 #   F3-F4  Identify Controller, IOCCSZ 10000000h, IORCSZ FFFFFFFFh, ICDOFF 2h
@@ -1991,16 +1708,11 @@ def build_capsule_size():
 # C2HData PDUs split a descriptor field
 # ---------------------------------------------------------------------------
 #
-# C2HData DATAO and DATAL are dword multiples (NVMe/TCP 1.3 Figure 33), so a
-# PDU boundary can fall at descriptor byte 12 (inside Change Count, 15:08) or
-# 20, 24 or 28 (inside Reserved, 31:17) of an ANA Group Descriptor (NVMe Base
-# 2.3 Figure 228).  The walk counted only the fields it rendered, so the next
-# PDU resumed 3 to 11 bytes early: CHGC, ANAS and the NSIDs were read from
-# the wrong bytes and Descriptor 1 was framed from Descriptor 0's NSIDs.
+# DATAO and DATAL are dword multiples (NVMe/TCP 1.3 Figure 33), so a PDU can
+# end inside a descriptor field (NVMe Base 2.3 Figure 228); the next one
+# resumes at that byte.
 #
-# The page is build_ana_redecode's: header CHGC 5, NAGD 2; Descriptor 0 =
-# AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (44 bytes); Descriptor 1 =
-# AGID 2, NNV 1, CHGC 8, ANAS 02h, NSID 9 (36 bytes); 96 bytes in all.
+# The page is build_ana_redecode's.
 #
 #   Frame 1      Identify (06h) CID 1          -> pins the queue as admin
 #   Frames 2-4   Get Log Page CID 2, LID 0Ch, 96 bytes; C2HData DATAO 0
@@ -2039,15 +1751,10 @@ def build_ana_split():
 # data span cannot be resolved leaves the ANA walk alone
 # ---------------------------------------------------------------------------
 #
-# A C2HData PDU with DATAL 0 describes no data span, so it is rendered at a
-# guessed offset of 0 and nothing may be retained from it, so it must not
-# restart the read's descriptor walk.  The next PDU's DATAO is the empty PDU's
-# DATAO plus its
-# DATAL (NVMe/TCP 1.3 3.3.2.1), so it continues the first PDU's walk.
+# A C2HData PDU with DATAL 0 has no data span, so it must not restart the
+# descriptor walk; the next PDU continues the first one's.
 #
-# The page is build_ana_redecode's: header CHGC 5, NAGD 2; Descriptor 0 =
-# AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (44 bytes); Descriptor 1 =
-# AGID 2, NNV 1, CHGC 8, ANAS 02h, NSID 9 (36 bytes); 96 bytes in all.
+# The page is build_ana_redecode's.
 #
 #   Frame 1  Identify (06h) CID 1               -> pins the queue as admin
 #   Frame 2  Get Log Page CID 2, LID 0Ch, 96 bytes
@@ -2079,16 +1786,11 @@ def build_ana_unplaced():
 # in an ANA log read is not decoded from the walk
 # ---------------------------------------------------------------------------
 #
-# ANA Group Descriptors are variable-length (NVMe Base 2.3 Figure 228), so a
-# later window is placed only by walking every byte before it.  When a PDU of
-# the read is lost from the capture, or cannot be placed (PDO 0: no data span,
-# decoded at a guessed offset of 0 and retaining nothing), the next PDU's DATAO
-# is not where the last walked window ended, so it is not decoded from that
-# window's walk state.
+# Descriptors are variable-length (NVMe Base 2.3 Figure 228), so a window after
+# a lost or unplaced PDU cannot be decoded from the walk.
 #
-# The page is build_ana_redecode's: header CHGC 5, NAGD 2; Descriptor 0 =
-# AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (page bytes 16-59);
-# Descriptor 1 = AGID 2, NNV 1, CHGC 8, ANAS 02h, NSID 9 (bytes 60-95).
+# The page is build_ana_redecode's: Descriptor 0 is bytes 16-59, Descriptor 1
+# bytes 60-95.
 #
 #   Frame 1      Identify (06h) CID 1          -> pins the queue as admin
 #   Frames 2-4   Get Log Page CID 2; C2HData DATAO 0 page[0:60] (ends on the
@@ -2205,15 +1907,12 @@ def build_discovery_extdlpe():
 # C2HData PDUs, for re-dissecting one PDU out of order
 # ---------------------------------------------------------------------------
 #
-# The GUI first-passes the whole file, then re-dissects whichever frame is
-# selected, so a later window of an ANA read must not be decoded from the
-# walk state its read's last window left (NVMe Base 2.3 Figures 227/228).
-# tshark -2 re-dissects in order and cannot show this; the test drives sharkd.
-# Every PDU is placed (PDO 24) and in wire order, so one-pass and -2 agree.
+# The GUI re-dissects whichever frame is selected, so a later window must not
+# be decoded from the state the read's last window left. tshark -2 cannot show
+# this; the test drives sharkd.
 #
-# The page is build_ana_redecode's: header CHGC 5, NAGD 2; Descriptor 0 =
-# AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (page bytes 16-59);
-# Descriptor 1 = AGID 2, NNV 1, CHGC 8, ANAS 02h, NSID 9 (bytes 60-95).
+# The page is build_ana_redecode's: Descriptor 0 is bytes 16-59, Descriptor 1
+# bytes 60-95.
 #
 #   Frame 1      Identify (06h) CID 1          -> pins the queue as admin
 #   then per read a Get Log Page and its three C2HData PDUs:
@@ -2267,11 +1966,9 @@ def build_ana_revisit():
 # by their Data Offset
 # ---------------------------------------------------------------------------
 #
-# Each H2CData PDU says where its data belongs in the Command Data Buffer
-# (DATAO, NVMe/TCP 1.3 Figure 32), and an R2T may split a transfer anywhere on
-# a dword: Figure 16's own example sends 1,000 bytes and then the rest.  The
-# 64-byte LBA Range Type entries (NVM Command Set 1.2 Figure 95) of a later
-# window are framed and numbered from its DATAO.
+# DATAO places each H2CData PDU in the data buffer (NVMe/TCP 1.3 Figure 32), so
+# the 64-byte LBA Range Type entries (NVM Command Set 1.2 Figure 95) of a later
+# window are framed and numbered from it.
 #
 # The buffer is the whole 4,096-byte LBA Range Type data structure, 64
 # entries: entry i is Type 0, Attributes 01h, SLBA 10000h + i * 100h, NLB FFh
@@ -2323,12 +2020,9 @@ def build_h2c_lbart():
 # CID of a command that has already completed
 # ---------------------------------------------------------------------------
 #
-# A command's CID names it only while it is outstanding (NVMe Base 2.3
-# Figure 91); once its CapsuleResp is seen the host may reuse the CID.  Data
-# that arrives for that CID after the completion belongs to a newer command
-# whose capsule the capture does not hold (a drop, or a mid-stream start), and
-# NVMe/TCP 1.3 sections 3.3.2.1 and 3.3.2.2 make such a PDU a fatal error at
-# the receiver, so it is not bound to the completed command.
+# A CID names a command only until its CapsuleResp (NVMe Base 2.3 Figure 91).
+# Data that arrives for it later belongs to a command the capture does not
+# hold.
 #
 #   Frame 1   Identify (06h) CID 10h, CNS 01h
 #   Frame 2   C2HData CID 10h, the 4,096-byte Identify Controller structure
@@ -2378,13 +2072,9 @@ def build_stale_cid():
 # a C2HData PDU's SUCCESS flag, with no CapsuleResp
 # ---------------------------------------------------------------------------
 #
-# A controller that supports disabling SQHD updates may set SUCCESS in the
-# last C2HData PDU of a command; the command is then complete and no Response
-# Capsule follows (NVMe/TCP 1.3 Figure 33 and section 3.3.2.1).  SUCCESS
-# without LAST_PDU is a fatal transport error and completes nothing.  The
-# dissector ignored the flag, so such a command never completed: a revisit of
-# its capsule found no completed command and decoded against an empty context,
-# and later PDUs carrying its CID were still bound to it.
+# SUCCESS in the last C2HData PDU completes the command, and no CapsuleResp
+# follows (NVMe/TCP 1.3 Figure 33 and section 3.3.2.1). SUCCESS without
+# LAST_PDU completes nothing.
 #
 #   Frame 1   Identify (06h) CID 30h, CNS 01h
 #   Frame 2   C2HData CID 30h, LAST_PDU|SUCCESS, Identify Controller
@@ -2429,13 +2119,8 @@ def build_c2h_success():
 # completion the capture does not hold
 # ---------------------------------------------------------------------------
 #
-# A capture that stops early, or drops a segment, leaves commands with data
-# but no CapsuleResp.  The first pass binds each data PDU to its command
-# (NVMe/TCP 1.3 Figures 32 and 33: CCCID is the command's CID), but a revisit
-# of such a command's capsule found no completed command and decoded against a
-# fresh, empty context, so the links to its data were lost on every later
-# pass, and each revisit allocated another context that lived until the file
-# was closed.
+# A capture that stops early, or drops a segment, leaves commands without a
+# CapsuleResp. They must keep the links to their data on every pass.
 #
 #   Frame 1   Identify (06h) CID 40h, CNS 01h
 #   Frame 2   C2HData CID 40h, LAST_PDU, Identify Controller; no CapsuleResp
@@ -2481,12 +2166,9 @@ def build_missing_cqe():
 # starts in the middle of two connections
 # ---------------------------------------------------------------------------
 #
-# The first segment the dissector sees on a connection may be the middle of a
-# PDU, or of a TLS record.  The PDU-start check accepted any type up to 0Bh
-# with HLEN and PLEN of at least 8, and the segment it accepts pins the
-# connection to NVMe/TCP, so such a segment was framed from its garbage PLEN
-# and the later PDUs in that direction were held in a reassembly that never
-# completed.  Every PDU type has a fixed HLEN (NVMe/TCP 1.3 Figures 26-37).
+# The first segment seen may be the middle of a PDU or of a TLS record. Each
+# PDU type has a fixed HLEN (NVMe/TCP 1.3 Figures 26-37), so neither is taken
+# for a PDU start.
 #
 #   Frame 1   controller to host, host port 55180: the tail of a C2HData
 #             PDU's data, reading 05 00 30 00 00 00 10 00 (CapsuleResp, HLEN
@@ -2533,15 +2215,9 @@ def build_midstream_start():
 # travels against its opcode's data direction
 # ---------------------------------------------------------------------------
 #
-# Each Admin opcode moves data one way only (NVMe Base 2.3 Figure 142, Data
-# Transfer bits 01:00): Identify, Get Log Page and Get Features controller to
-# host, Set Features host to controller.  Each NVMe/TCP PDU type moves data one
-# way only: in-capsule data and H2CData host to controller, C2HData controller
-# to host (NVMe/TCP 1.3 Figures 30, 32 and 33).  Bytes that go against the
-# opcode are not that command's data structure.  Only Security Send/Receive was
-# told the transport's direction, so the others were decoded as the
-# structure: the host's bytes as an Identify Controller, the controller's as
-# LBA Range Type entries.
+# Each Admin opcode moves data one way (NVMe Base 2.3 Figure 142), and so does
+# each PDU type (NVMe/TCP 1.3 Figures 30, 32 and 33). Data against the opcode's
+# direction is not its structure.
 #
 #   Frame 1   Identify (06h) CID 60h, CNS 01h, with the 4,096-byte Identify
 #             Controller structure as in-capsule data
@@ -2607,14 +2283,9 @@ def build_wrong_direction():
 # its value width from the command's PRS
 # ---------------------------------------------------------------------------
 #
-# A Property Get's ATTRIB.PRS (byte 40 bits 2:0) is 000b for a 4-byte and
-# 001b for an 8-byte property (NVMe Base 2.3 Figure 585); for a 4-byte one the
-# response VALUE is bytes 03:00 and bytes 07:04 are reserved (Figure 586).
-# The CQE decode always assumed 8 bytes for a property it does not decode
-# field by field, so each 4-byte read below showed one 64-bit value spanning
-# CQE Dwords 0 and 1.  CRTO and NSSD are 4-byte properties (Figure 33); a
-# Vendor Specific property (1300h and up, Figure 35) has only the host's PRS
-# to give its width.
+# PRS is 000b for a 4-byte and 001b for an 8-byte property (NVMe Base 2.3
+# Figure 585); a 4-byte VALUE is bytes 03:00, and bytes 07:04 are reserved
+# (Figure 586).
 #
 #   F1-F2  Property Get, OFST 68h (CRTO),   PRS 000b, VALUE 00280050h
 #   F3-F4  Property Get, OFST 64h (NSSD),   PRS 000b, VALUE 0h, Dword 1
@@ -2837,9 +2508,8 @@ def build_discovery_index_tsas():
 # a descriptor can hold one piece more than its length / 32, so the inferred
 # bound allows for the carried-over descriptor.
 #
-# Page A is build_ana_redecode's: header CHGC 5, NAGD 2; Descriptor 0 =
-# AGID 1, NNV 3, CHGC 7, ANAS 01h, NSIDs 1,2,3 (page bytes 16-59);
-# Descriptor 1 = AGID 2, NNV 1, CHGC 8, ANAS 02h, NSID 9 (bytes 60-95).
+# Page A is build_ana_redecode's: Descriptor 0 is bytes 16-59, Descriptor 1
+# bytes 60-95.
 # Page B: header CHGC 5, NAGD 4; Descriptor 0 = AGID 1, NNV 0 (16-47);
 # Descriptor 1 = AGID 2, NNV 1, NSID 9 (48-83); Descriptor 2 = AGID 3, NNV 0
 # (84-115); Descriptor 3 = AGID 4, NNV 1, NSID 0Bh (116-151).
@@ -2897,15 +2567,10 @@ def build_ana_inferred():
 # completion and a new command with the same CID
 # ---------------------------------------------------------------------------
 #
-# Once a command completes, its CID may be reused (NVMe Base 2.3 Figures 91
-# and 98).  A frame can then hold both the completion of one command and a new
-# command with that CID; NVMe/TCP 1.3 Figure 10 gives the two PDU types
-# opposite directions, so one segment carrying both is not conformant, but the
-# dissector reads PDUs by type.  The done list recorded command frames and
-# completion frames under one [CID, frame] key, so the second command's entry
-# for its own frame replaced the first command's completion there: a revisit
-# of that completion found the second command, decoded the CQE as its
-# completion and moved its completion to this frame.
+# A CID may be reused once its command completes (NVMe Base 2.3 Figures 91 and
+# 98). One segment with both directions is not conformant (NVMe/TCP 1.3 Figure
+# 10), but the dissector reads PDUs by type, and both commands must keep their
+# own links.
 #
 #   Frame 1   Get Features (0Ah) CID 70h, FID 07h Number of Queues
 #   Frame 2   one host-to-controller segment: CapsuleResp CID 70h (frame 1's
@@ -2936,12 +2601,9 @@ def build_shared_cid_frame():
 # pins a connection
 # ---------------------------------------------------------------------------
 #
-# A capture that starts mid-connection can catch one direction at a PDU start
-# and the other in the middle of a PDU.  The first PDU start the heuristic
-# took pinned the connection, both directions, to NVMe/TCP, so the other
-# direction was framed from whatever its first captured segment held.  Only
-# the ICReq/ICResp exchange that opens a connection (NVMe/TCP 1.3 section 3.1)
-# says the capture has every PDU boundary from there on.
+# Only the ICReq/ICResp exchange (NVMe/TCP 1.3 section 3.1) says that the
+# capture has every PDU boundary from there on. After any other PDU start, the
+# other direction may still be in the middle of a PDU.
 #
 #   Frame 1   host port 55260, mid-connection: Get Features (0Ah) CID 80h,
 #             FID 07h Number of Queues
@@ -3040,10 +2702,8 @@ def build_subnqn_ver_order():
 # 64 and up
 # ---------------------------------------------------------------------------
 #
-# RAB (byte 72) and MDTS (byte 77) of the Identify Controller data structure
-# are 8-bit exponents n of 2^n (NVMe Base 2.3 Figure 328), with no upper bound;
-# MDTS 0h means no limit.  Their labels shifted a 64-bit 1 left by n, which is
-# undefined for n >= 64.
+# RAB (byte 72) and MDTS (byte 77) are exponents n of 2^n with no upper bound
+# (NVMe Base 2.3 Figure 328); MDTS 0h means no limit.
 #
 #   Frames 1-2    ICReq, ICResp
 #   Frames 3-5    Identify CNS 01h CID A0h, RAB 00h, MDTS 00h: C2HData, CapsuleResp
@@ -3119,7 +2779,7 @@ def build_cap_labels():
 
 
 # ---------------------------------------------------------------------------
-# nvme-tcp-split-header.pcapng (build_split_header) - a PDU header split
+# nvme-tcp-data-ends.pcapng F63-F67 (build_split_header) - a PDU header split
 # where a reassembled PDU ends
 # ---------------------------------------------------------------------------
 #
@@ -3168,14 +2828,11 @@ def build_split_header():
 # that arrives before the completion carrying its count
 # ---------------------------------------------------------------------------
 #
-# The number of descriptors in the Get Features FDP Events data buffer is NOET,
-# which only Dword 0 of a successful completion carries (NVMe Base 2.3 Figure
-# 436; Figure 440 lists NOET two-byte descriptors, Figure 441 their layout).
-# CDW11 NOET is ignored on a Get Features command (Figure 437), so every
-# command sets it to 7 on purpose.  NVMe/TCP sends the completion after the
-# data, so a first pass has no count when it dissects the data.  The 8-byte
-# buffer holds three descriptors (01h enabled, 02h disabled, 03h enabled) and
-# two trailing bytes (7Fh, 01h) that only a length-based decode would read.
+# Only Dword 0 of a successful completion carries the descriptor count, NOET
+# (NVMe Base 2.3 Figures 436, 440 and 441), and it arrives after the data.
+# CDW11 NOET is ignored (Figure 437), so every command sets it to 7. The buffer
+# holds three descriptors (01h enabled, 02h disabled, 03h enabled) and two
+# trailing bytes (7Fh, 01h).
 #
 #   Frames 1-2    ICReq, ICResp
 #   Frames 3-5    CID B0h: C2HData DATAO 0, 8 bytes, LAST; CapsuleResp, DW0 3
@@ -3294,6 +2951,25 @@ def build_admin_capture():
       F360-F365 build_termreq_fes          host port 55330
       F366-F376 build_dnps_window_end      host port 55340
       F377-F383 build_scc_window           host port 55350
+      F384-F399 build_admin_labels         host port 55360
+      F400-F411 build_features_labels      host port 55370
+      F412-F437 build_fabric_cqe_status    host ports 55380/55381
+      F438-F467 build_fabric_cqe_dw0       host ports 55390/55391
+      F468-F481 build_fabrics_sqe_fields   host ports 55410/55411
+      F482-F507 build_prop_fields          host port 55420
+      F508-F521 build_fabrics_h2c_data     host port 55430
+      F522-F530 build_value_names          host port 55440
+      F531-F548 build_aer_dw1              host port 55450
+      F549-F567 build_admin_cqe_dw0        host port 55460
+      F568-F589 build_status_names         host ports 55470-55472
+      F590-F658 build_cut_commands         host ports 55480/55481
+      F659-F676 build_pdu_fields           host ports 55490/55491
+      F677-F763 build_list_ends            host port 55500
+      F764-F803 build_special_values       host ports 55700/55701
+      F804-F828 build_admin_dword_bits     host port 55590
+      F829-F865 build_identify_values      host port 55800
+      F866-F915 build_spec_names           host port 55900
+      F916-F928 build_connect_small_windows host port 55910
     """
     return b''.join((
         build(),
@@ -3334,6 +3010,33 @@ def build_admin_capture():
         with_host_ports(build_termreq_fes(), {HOST_PORT: 55330}),
         with_host_ports(build_dnps_window_end(), {HOST_PORT: 55340}),
         with_host_ports(build_scc_window(), {HOST_PORT: 55350}),
+        with_host_ports(build_admin_labels(), {HOST_PORT: 55360}),
+        with_host_ports(build_features_labels(), {HOST_PORT: 55370}),
+        with_host_ports(build_fabric_cqe_status(),
+                        {HOST_PORT: 55380, FABRIC_CQE_IOQ_PORT: 55381}),
+        with_host_ports(build_fabric_cqe_dw0(),
+                        {HOST_PORT: 55390, FABRIC_CQE_IOQ_PORT: 55391}),
+        with_host_ports(build_fabrics_sqe_fields(),
+                        {HOST_PORT: 55410, FABRICS_SQE_IOQ_PORT: 55411}),
+        with_host_ports(build_prop_fields(), {HOST_PORT: 55420}),
+        with_host_ports(build_fabrics_h2c_data(), {HOST_PORT: 55430}),
+        with_host_ports(build_value_names(), {HOST_PORT: 55440}),
+        with_host_ports(build_aer_dw1(), {HOST_PORT: 55450}),
+        with_host_ports(build_admin_cqe_dw0(), {HOST_PORT: 55460}),
+        with_host_ports(build_status_names(),
+                        {HOST_PORT: 55470, STATUS_NAMES_IOQ_PORT: 55471,
+                         STATUS_NAMES_UNKNOWN_PORT: 55472}),
+        with_host_ports(build_cut_commands(),
+                        {HOST_PORT: 55480, CUT_COMMANDS_PORT_B: 55481}),
+        with_host_ports(build_pdu_fields(),
+                        {HOST_PORT: 55490, PDU_FIELDS_PORT_B: 55491}),
+        with_host_ports(build_list_ends(), {HOST_PORT: 55500}),
+        with_host_ports(build_special_values(),
+                        {HOST_PORT: 55700, SPECIAL_VALUES_IOQ_PORT: 55701}),
+        with_host_ports(build_admin_dword_bits(), {HOST_PORT: 55590}),
+        with_host_ports(build_identify_values(), {HOST_PORT: 55800}),
+        with_host_ports(build_spec_names(), {HOST_PORT: 55900}),
+        with_host_ports(build_connect_small_windows(), {HOST_PORT: 55910}),
     ))
 
 
@@ -3384,12 +3087,9 @@ def build_ana_one_segment():
 # without a terminating NUL
 # ---------------------------------------------------------------------------
 #
-# An NQN is a null-terminated UTF-8 string of at most 223 bytes in a 256-byte
-# field (NVMe Base 2.4 section 4.7; Figure 636 SUBNQN/HOSTNQN, Figure 338
-# SUBNQN).  Base 2.4 section 1.4.2 says such a field "should be padded with
-# nulls", so the bytes after the NUL are not guaranteed to be 00h.  A field with
-# no NUL at all breaks the 4.7 rule, but must still show all 256 bytes and
-# nothing past them.
+# An NQN is null-terminated, at most 223 bytes in a 256-byte field (NVMe Base
+# 2.4 section 4.7); the bytes after the NUL need not be 00h. A field without a
+# NUL still shows all 256 bytes.
 #
 #   Frames 1-2  ICReq, ICResp
 #   Frame 3     Connect CID 1, QID 0, 1024 bytes of in-capsule data: SUBNQN
@@ -3429,15 +3129,9 @@ def build_connect_nqn():
 # of a capsule with a header digest, padding and a data digest
 # ---------------------------------------------------------------------------
 #
-# build_connect_nqn's Connect has PDO 72, so its data starts right after the
-# header.  Here PDO is 128, so the data follows the 4-byte header digest and 52
-# bytes of padding (NVMe/TCP 1.3 Figure 30), and a data digest ends the PDU.
-# The nvme-tcp.cmd.data item must start at PDO and be the capsule's data, no
-# more and no less.
-#
-# The capture starts mid-connection, as build_h2c_digest's does: an ICReq and
-# ICResp would negotiate the digests (Figures 26 and 27) and these would be
-# either off or claimed, so none is sent.
+# PDO is 128, so the data follows the 4-byte header digest and 52 bytes of
+# padding (NVMe/TCP 1.3 Figure 30), and a data digest ends the PDU. There is no
+# ICReq or ICResp, which would negotiate the digests off.
 #
 #   Frame 1     Connect CID 1, QID 0, HDGST, DDGST, PDO 128, 1024 bytes of data
 #   Frame 2     CapsuleResp CID 1
@@ -3515,12 +3209,9 @@ def get_log_page_sqe(cid, lid, nbytes, lpo=0, nsid=0):
 # Namespace Participating NVM Subsystems window that ends at 2^32
 # ---------------------------------------------------------------------------
 #
-# Entry i of the list is at byte 256 + 256 * i of the page (NVMe Base 2.3 Figure
-# 275) and each is named after its i.  The dissector models 16,777,214 entries,
-# so the last one it decodes ends at 2^32 - 256.  Each window is a single
-# transfer at LPO and no more than a few KiB: no 4 GiB page is needed to read
-# an entry at so high an offset.  A window whose end is at 2^32 once lost every
-# entry, where the same window cut short of it kept them.
+# Entry i is at byte 256 + 256 * i (NVMe Base 2.3 Figure 275). The dissector
+# models 16,777,214 entries, so the last one ends at 2^32 - 256. A window that
+# ends at 2^32 must keep its entries.
 #
 #   Frame 1      Identify CNS 01h, CID 1 -> an Admin queue
 #   Frames 2-3   CID 2, LPO FFFFFC00h, 768 bytes (ends at 2^32 - 256): entries
@@ -3634,6 +3325,376 @@ def build_scc_scan(length=SCC_SCAN_LEN):
 
 
 # ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F384-F399 (build_admin_labels) - AER, Get LBA Status
+# and SGL Sub Type labels
+# ---------------------------------------------------------------------------
+#
+#   F1/F2   AER; AET 100b AEI 03h: Voltage Threshold Event (NVMe Base 2.4
+#           Figure 158)
+#   F3/F4   AER; AET 011b AEI 01h LID 02h: an Immediate event has no log page
+#           (Figure 151, section 5.2.2), so the LID is not named
+#   F5/F6   AER; AET 001b AEI 00h LID 02h: SMART / Health Information, named
+#   F7      Get LBA Status, ATYPE 02h, RL 0h: SLBA through NSZE - 1 (NVM
+#           Command Set 1.3 Figure 138)
+#   F8      Get LBA Status, ATYPE 02h, RL 10h
+#   F9-F16  Identify with SGL Identifier 41h, 10h, 11h, 60h, 50h, F0h, FFh,
+#           01h: what a Sub Type means depends on the Type (Base 2.4
+#           Figure 118)
+
+AQ_GET_LBA_STATUS = 0x86
+ADMIN_LABELS_SGL_IDS = (0x41, 0x10, 0x11, 0x60, 0x50, 0xF0, 0xFF, 0x01)
+
+
+def build_admin_labels():
+    conn = Conn(0x8500, 1_701_440_000_000_000)
+    emit = conn.emit
+    for cid, dw0 in ((1, aev_dw0(AET_ONE_SHOT, 0x03)),
+                     (2, aev_dw0(AET_IMMEDIATE, 0x01, lid=0x02)),
+                     (3, aev_dw0(0x1, 0x00, lid=0x02))):
+        emit(True, capsule_cmd_pdu(sqe(AQ_ASYNC_EVE_REQ, cid=cid)))
+        emit(False, capsule_resp_pdu(cid=cid, dw0=dw0))
+    for cid, rl in ((4, 0x0000), (5, 0x0010)):
+        emit(True, capsule_cmd_pdu(sqe(AQ_GET_LBA_STATUS, cid=cid, nsid=1,
+                                       cdw13=(0x02 << 24) | rl)))
+    for cid, sgl_id in enumerate(ADMIN_LABELS_SGL_IDS, 6):
+        emit(True, capsule_cmd_pdu(sqe_with_sgl(
+            sqe(AQ_IDENTIFY, cid=cid, cdw10=IDENTIFY_CNS_CTRL),
+            sgl_descriptor(sgl_id >> 4, sgl_id & 0xF, bytes(8), 0x1000, bytes(3)))))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F400-F411 (build_features_labels) - LBA Range Type
+# Types and the entries past a Set Features NUM, and the Boot Partition Write
+# Protection State of a Set Features command
+# ---------------------------------------------------------------------------
+#
+# A Set Features LBA Range Type command describes NUM + 1 entries (0's based,
+# NVM Command Set 1.3 Figure 94) and the controller ignores the rest of the
+# 4,096-byte structure (section 4.1.3.2); Types 05h-7Fh are Reserved (Figure
+# 96).  BP0WPS/BP1WPS 100b is Reserved for Set Features but is RPMB control in
+# a Get Features completion (NVMe Base 2.4 Figure 542, note 2).
+#
+#   F1       Identify (06h) CID 1          -> pins the queue as admin
+#   F2-F4    Set Features CID 2, FID 03h, NUM 1; R2T 0/4096, H2CData DATAO 0:
+#            entries 0 (Type 05h) and 1 (Type 7Fh), then 62 unused entries
+#   F5-F9    CID 3, the same buffer in two windows: R2T 0/100, H2CData DATAO 0
+#            [0:100]; R2T 100/3996, H2CData DATAO 100 [100:4096] (starts at
+#            entry 1's byte 36)
+#   F10      Set Features CID 4, FID 85h, CDW11 24h: BP0WPS and BP1WPS 100b
+#   F11/F12  Get Features CID 5, FID 85h; CapsuleResp DW0 24h
+
+FEATURES_LABELS_NUM = 1
+FEATURES_LABELS_SPLIT = 100
+BPWPC_FID = 0x85
+BPWPC_RPMB_BOTH = (0x4 << 3) | 0x4
+
+
+def features_labels_entry(i):
+    """lbart_entry(i) with Type 05h, 7Fh, then 00h (NVM CS 1.3 Figure 96)."""
+    return bytes([(0x05, 0x7F)[i] if i < 2 else 0x00]) + lbart_entry(i)[1:]
+
+
+def build_features_labels():
+    conn = Conn(0x8600, 1_701_450_000_000_000)
+    emit = conn.emit
+    data = b''.join(features_labels_entry(i) for i in range(LBART_LEN // 64))
+
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=1, cdw10=IDENTIFY_CNS_CTRL)))
+    ttag = 1
+    for cid, windows in ((2, ((0, LBART_LEN),)),
+                         (3, ((0, FEATURES_LABELS_SPLIT),
+                              (FEATURES_LABELS_SPLIT, LBART_LEN)))):
+        emit(True, capsule_cmd_pdu(sqe_with_sgl(
+            sqe(AQ_SET_FEATURES, cid=cid, cdw10=LBART_FID, cdw11=FEATURES_LABELS_NUM),
+            sgl_descriptor(0x5, SGL_SUB_CMD_DATA_BUFFER, struct.pack('<Q', 0),
+                           LBART_LEN, bytes(3)))))
+        for start, end in windows:
+            emit(False, r2t_pdu(cid=cid, ttag=ttag, r2to=start, r2tl=end - start))
+            emit(True, h2c_data_pdu(cid=cid, payload=data[start:end], datao=start,
+                                    pdo=NVME_TCP_DATA_PDU_SIZE, ttag=ttag, last=True))
+            ttag += 1
+    emit(True, capsule_cmd_pdu(sqe(AQ_SET_FEATURES, cid=4, cdw10=BPWPC_FID,
+                                   cdw11=BPWPC_RPMB_BOTH)))
+    emit(True, capsule_cmd_pdu(sqe(AQ_GET_FEATURES, cid=5, cdw10=BPWPC_FID)))
+    emit(False, capsule_resp_pdu(cid=5, dw0=BPWPC_RPMB_BOTH))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F412-F437 (build_fabric_cqe_status) - the
+# completion of an Admin, I/O and Fabrics command over a fabric
+# ---------------------------------------------------------------------------
+#
+# Over a fabric, CQE bytes 11:10 (SQID) and Status bit 0 (Phase Tag) are
+# reserved (NVMe Base 2.4 Figures 98-100); every CQE here sets them.  A Fabrics
+# command's Command Specific Status is Figure 106 for 80h-BFh and Figure 104
+# otherwise (section 4.2.3.2).  An Admin or I/O command keeps Figures 104/105,
+# but takes Figure 106 90h on Get Log Page and 91h on any command (NOTE 1);
+# on an I/O queue 91h keeps its Figure 105 reading too (Maximum Memory Ranges
+# Exceeded, by its name a Computational Programs value).
+#
+#   Admin queue, host port A
+#   F1/F2    Connect QID 0; SC 01h            -> Invalid Queue Identifier
+#   F3/F4    Property Get; SC B0h             -> Transport Specific
+#   F5/F6    Property Get; SC C5h             -> Vendor Specific
+#   F7/F8    Property Get; SC 8Ah             -> Reserved
+#   F9/F10   Get Log Page LID 70h; SC 90h, Status bit 0 set
+#                                             -> Discover Restart
+#   F11/F12  Identify; SC 91h                 -> Authentication Required
+#   F13/F14  Format NVM; SC 82h               -> Attempted Write to Read Only
+#                                                Range (NVM CS 1.3 Figure 19)
+#   F15/F16  Get Features; SC 90h             -> Invalid Program Type
+#   I/O queue, host port B
+#   F17/F18  Connect QID 1; success
+#   F19/F20  Write; SC B9h                    -> Zone Is Full
+#   F21/F22  Write; SC 80h                    -> Conflicting Attributes
+#   F23/F24  Read; SC 91h                     -> both readings
+#   F25/F26  Read; SC 90h                     -> Invalid Program Type
+
+FABRIC_CQE_SQID = 0x1234
+FABRIC_CQE_IOQ_PORT = HOST_PORT + 1
+
+
+def sct1(sc, p=0):
+    """A CQE Status Field word with SCT 1h (Command Specific) and SC `sc`."""
+    return (0x1 << 9) | (sc << 1) | p
+
+
+def build_fabric_cqe_status():
+    conn = Conn(0x8700, 1_701_460_000_000_000)
+    admin = (
+        (connect_sqe(cid=1, qid=0), sct1(0x01)),
+        (sqe(FABRICS_OPC, cid=2, nsid=FCTYPE_PROP_GET, cdw10=0x01), sct1(0xB0)),
+        (sqe(FABRICS_OPC, cid=3, nsid=FCTYPE_PROP_GET, cdw10=0x01), sct1(0xC5)),
+        (sqe(FABRICS_OPC, cid=4, nsid=FCTYPE_PROP_GET, cdw10=0x01), sct1(0x8A)),
+        (get_log_page_sqe(5, NVME_LID_DISCOVERY, DISCOVERY_HDR_LEN), sct1(0x90, p=1)),
+        (sqe(AQ_IDENTIFY, cid=6, cdw10=IDENTIFY_CNS_CTRL), sct1(0x91)),
+        (sqe(AQ_FORMAT_NVM, cid=7, nsid=1), sct1(0x82)),
+        (sqe(AQ_GET_FEATURES, cid=8, cdw10=0x04), sct1(0x90)),
+    )
+    io = (
+        (connect_sqe(cid=1, qid=1), 0),
+        (sqe(IOQ_WRITE, cid=2, nsid=1), sct1(0xB9)),
+        (sqe(IOQ_WRITE, cid=3, nsid=1), sct1(0x80)),
+        (sqe(IOQ_READ, cid=4, nsid=1), sct1(0x91)),
+        (sqe(IOQ_READ, cid=5, nsid=1), sct1(0x90)),
+    )
+    for port, cases in ((HOST_PORT, admin), (FABRIC_CQE_IOQ_PORT, io)):
+        for command, status in cases:
+            cid = struct.unpack_from('<H', command, 2)[0]
+            conn.emit(True, capsule_cmd_pdu(command), port)
+            conn.emit(False, capsule_resp_pdu(cid=cid, sqid=FABRIC_CQE_SQID,
+                                              status=status), port)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F438-F467 (build_fabric_cqe_dw0) - Fabrics response
+# bytes 07:00 by command and status
+# ---------------------------------------------------------------------------
+#
+# A Fabrics response's bytes 07:00 depend on the command and on the status of
+# the same CQE (NVMe Base 2.4 Figures 100 and 632-644).  Connect Dword 0 is
+# CNTLID and AUTHREQ on Successful Completion, IPO and IATTR on Connect Invalid
+# Parameters (SCT 1h SC 82h) and Reserved otherwise (Figure 638); bytes 07:04
+# are Reserved (Figure 637).  A Property Get VALUE exists only on success
+# (Figure 642).  Authentication Send/Receive and Disconnect bytes 07:00 are
+# Reserved (Figures 632, 634, 640); other FCTYPEs are Fabrics Response Type
+# Specific (Figure 100).
+#
+#   Admin queue, host port A
+#   F1/F2    Connect; success, DW0 000D0010h, DW1 A5A5A5A5h
+#                       -> CNTLID 0010h, AUTHREQ 000Dh: ASCR, Obsolete, Reserved 1
+#   F3/F4    Connect; SCT 1h SC 82h, DW0 00010010h  -> IPO 16, IATTR 01h (IPS)
+#   F5/F6    Connect; SCT 1h SC 80h, DW0 00010010h  -> Reserved
+#   F7/F8    Connect; SCT 0h SC 82h, DW0 00010010h  -> Reserved
+#   F9/F10   Connect; SC 00h with DNR set, DW0 10h  -> CNTLID 0010h
+#   F11/F12  Property Get CSTS; SC 02h, DW0 49h     -> Reserved
+#   F13/F14  Property Get CSTS; success, DW0 49h    -> CSTS 00000049h
+#   F15/F16  Authentication Send                    -> Reserved
+#   F17/F18  Authentication Receive                 -> Reserved
+#   F19/F20  FCTYPE C1h (vendor specific)           -> FRTS
+#   F21/F22  FCTYPE 02h (reserved)                  -> FRTS
+#   F23/F24  Property Get CSTS; SCT 1h SC 00h, DW0 49h -> Reserved
+#   F25/F26  Connect; SCT 1h SC 00h, DW0 00010010h  -> Reserved
+#   I/O queue, host port B
+#   F27/F28  Connect QID 1; success
+#   F29/F30  Disconnect                             -> Reserved
+# F15-F22 and F29/F30 return DW0 76543210h, DW1 FEDCBA98h.
+
+FCTYPE_AUTH_RECV = 0x06
+FCTYPE_DISCONNECT = 0x08
+PROP_OFFSET_CSTS = 0x1C
+FABRIC_DW0_FILL = (0x76543210, 0xFEDCBA98)
+
+
+def build_fabric_cqe_dw0():
+    conn = Conn(0x8800, 1_701_470_000_000_000)
+    fill = FABRIC_DW0_FILL
+    prop_get_csts = {'nsid': FCTYPE_PROP_GET, 'cdw11': PROP_OFFSET_CSTS}
+    admin = (
+        (connect_sqe(cid=1, qid=0), 0, (0x000D0010, 0xA5A5A5A5)),
+        (connect_sqe(cid=2, qid=0), sct1(0x82), (0x00010010, 0)),
+        (connect_sqe(cid=3, qid=0), sct1(0x80), (0x00010010, 0)),
+        (connect_sqe(cid=4, qid=0), 0x82 << 1, (0x00010010, 0)),
+        (connect_sqe(cid=5, qid=0), 1 << 15, (0x00000010, 0)),
+        (sqe(FABRICS_OPC, cid=6, **prop_get_csts), 0x02 << 1, (0x49, 0)),
+        (sqe(FABRICS_OPC, cid=7, **prop_get_csts), 0, (0x49, 0)),
+        (sqe(FABRICS_OPC, cid=8, nsid=FCTYPE_AUTH_SEND), 0, fill),
+        (sqe(FABRICS_OPC, cid=9, nsid=FCTYPE_AUTH_RECV), 0, fill),
+        (sqe(FABRICS_OPC, cid=10, nsid=0xC1), 0, fill),
+        (sqe(FABRICS_OPC, cid=11, nsid=0x02), 0, fill),
+        (sqe(FABRICS_OPC, cid=12, **prop_get_csts), sct1(0), (0x49, 0)),
+        (connect_sqe(cid=13, qid=0), sct1(0), (0x00010010, 0)),
+    )
+    io = (
+        (connect_sqe(cid=1, qid=1), 0, (0, 0)),
+        (sqe(FABRICS_OPC, cid=2, nsid=FCTYPE_DISCONNECT), 0, fill),
+    )
+    for port, cases in ((HOST_PORT, admin), (FABRIC_CQE_IOQ_PORT, io)):
+        for command, status, (dw0, dw1) in cases:
+            cid = struct.unpack_from('<H', command, 2)[0]
+            conn.emit(True, capsule_cmd_pdu(command), port)
+            conn.emit(False, capsule_resp_pdu(cid=cid, dw0=dw0, dw1=dw1,
+                                              status=status), port)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F468-F481 (build_fabrics_sqe_fields) - the
+# Fabrics command SQE fields
+# ---------------------------------------------------------------------------
+#
+# SQE byte 1 of a Fabrics command is PSDT 15:14, Reserved 13:10 and FUSE
+# 09:08 (NVMe Base 2.4 Figure 96); PSDT 10b is what a host sends for a
+# command that transfers data, and 00b is legal too.  Connect CATTR bit 4 is
+# CONNENT and bytes 53:52 NVMSETID, ignored on the Admin Queue (Figure 635).
+# Authentication Send bytes 47:44 are the Transfer Length (Figure 633),
+# Authentication Receive's the Allocation Length (Figure 631).  A vendor
+# specific FCTYPE (C0h-FFh) that transfers data, DTD 01b or 10b, has SGL1 at
+# bytes 39:24 (Figure 95); a reserved FCTYPE is aborted, so its bytes stay
+# raw.
+#
+#   Admin queue, host port A
+#   F1/F2    Connect QID 0, byte 1 80h, CATTR 1Ch, NVMSETID 7
+#                                   -> PSDT 10b, CONNENT, NVMSETID ignored
+#   F3/F4    Authentication Send, TL 64          -> Transfer Length
+#   F5/F6    Authentication Receive, AL 128      -> Allocation Length
+#   F7/F8    FCTYPE C1h (DTD 01b), Transport SGL -> SGL1
+#   F9/F10   FCTYPE C0h (DTD 00b), SGL bytes set -> Reserved 39:05
+#   F11/F12  FCTYPE 21h (reserved), SGL bytes set, byte 1 86h; aborted
+#                                   -> Reserved 39:05; PSDT 2, Reserved 1,
+#                                      FUSE 2
+#   I/O queue, host port B
+#   F13/F14  Connect QID 1, byte 1 00h, CATTR 10h, NVMSETID 5
+#                                   -> PSDT 00b, NVMSETID 5
+
+FCTYPE_AUTH_RECV = 0x06
+FABRICS_SQE_IOQ_PORT = HOST_PORT + 1
+FABRICS_SQE_SECP = 0xE9
+
+
+def with_byte1(command, byte1):
+    """`command` with SQE byte 1 (PSDT, Reserved, FUSE) set to `byte1`."""
+    b = bytearray(command)
+    b[1] = byte1
+    return bytes(b)
+
+
+def connect_attrs_sqe(cid, qid, cattr, nvmsetid):
+    """Fabrics Connect (NVMe Base 2.4 Figure 635) with CATTR at SQE byte 46,
+    the third byte of Dword 11, and NVMSETID at bytes 53:52, the low half of
+    Dword 13."""
+    return sqe(FABRICS_OPC, cid=cid, nsid=FCTYPE_CONNECT, cdw10=(qid & 0xFFFF) << 16,
+               cdw11=(cattr << 16) | 127, cdw13=nvmsetid)
+
+
+def auth_sqe(cid, fctype, length):
+    """Authentication Send or Receive (Figures 631/633): SPSP0, SPSP1 and SECP
+    at SQE bytes 43:41 and TL or AL at 47:44, behind a Transport SGL."""
+    return sqe_with_sgl(
+        sqe(FABRICS_OPC, cid=cid, nsid=fctype,
+            cdw10=(FABRICS_SQE_SECP << 24) | (0x01 << 16) | (0x01 << 8), cdw11=length),
+        sgl_descriptor(0x5, 0xA, bytes(8), length, bytes(3)))
+
+
+def build_fabrics_sqe_fields():
+    conn = Conn(0x8A00, 1_701_490_000_000_000)
+    marker = sgl_descriptor(0x5, 0xA, bytes(8), 0x200, bytes(3))
+    admin = (
+        (with_byte1(connect_attrs_sqe(1, 0, 0x1C, 7), 0x80), 0),
+        (with_byte1(auth_sqe(2, FCTYPE_AUTH_SEND, 64), 0x80), 0),
+        (with_byte1(auth_sqe(3, FCTYPE_AUTH_RECV, 128), 0x80), 0),
+        (with_byte1(sqe_with_sgl(sqe(FABRICS_OPC, cid=4, nsid=0xC1), marker), 0x80), 0),
+        (sqe_with_sgl(sqe(FABRICS_OPC, cid=5, nsid=0xC0), marker), 0),
+        (with_byte1(sqe_with_sgl(sqe(FABRICS_OPC, cid=6, nsid=0x21), marker), 0x86),
+         0x02 << 1),                              # Invalid Field in Command
+    )
+    io = (
+        (connect_attrs_sqe(1, 1, 0x10, 5), 0),
+    )
+    for port, cases in ((HOST_PORT, admin), (FABRICS_SQE_IOQ_PORT, io)):
+        for command, status in cases:
+            cid = struct.unpack_from('<H', command, 2)[0]
+            conn.emit(True, capsule_cmd_pdu(command), port)
+            conn.emit(False, capsule_resp_pdu(cid=cid, status=status), port)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F482-F507 (build_prop_fields) - the CAP, CC and CSTS
+# fields NVMe 2.x added, and the property map past the named offsets
+# ---------------------------------------------------------------------------
+#
+# CAP 47:46 is CPS, bit 58 NSSS, 60:59 CRMS and 61 NSSES (NVMe Base 2.4 Figure
+# 36); CC bit 24 is CRIME (Figure 41) and CSTS bit 6 Shutdown Type (Figure 42).
+# 6Ch-FFFh is reserved on a message-based controller (Figure 33 note 3),
+# 1000h-12FFh Reserved for Fabrics and 1300h on Vendor Specific (Figure 35).
+#
+#   F1-F2    Property Set CC 01460061h: CRIME, IOCQES 4, IOSQES 6, CSS 110b, EN
+#   F3-F4    Property Get CC, VALUE FFFFFFFFh   -> CRIME 1, Reserved 7Fh
+#   F5-F6    Property Get CSTS, VALUE 00000049h -> ST 1, SHST 10b, RDY
+#   F7-F8    Property Get CSTS, VALUE FFFFFFFFh -> ST 1, Reserved 1FFFFFFh
+#   F9-F10   Property Get CAP, VALUE 3C00C0000F00007Fh: NSSES, CRIMS, CRWMS,
+#            NSSS, CPS 11b, TO 0Fh, MQES 7Fh
+#   F11-F12  Property Get CAP, VALUE 8800400000000000h: bit 63, CRWMS, CPS 01b
+#   F13-F24  Property Get, PRS 000b, OFST 44h, 6Ch, E00h, FFCh, 12FCh and
+#            FFFFFFFCh: Reserved four times, Reserved for Fabrics, Vendor
+#            Specific
+#   F25-F26  Property Get, OFST 4h, inside CAP -> control: Unknown Property
+
+PROP_FIELDS_CC = 0x01460061
+PROP_FIELDS_CSTS = 0x00000049
+PROP_FIELDS_CAP_ALL = 1 << 61 | 3 << 59 | 1 << 58 | 3 << 46 | 0x0F << 24 | 0x7F
+PROP_FIELDS_CAP_ONE = 1 << 63 | 1 << 59 | 1 << 46
+PROP_FIELDS_OFFSETS = (0x44, 0x6C, 0xE00, 0xFFC, 0x12FC, 0xFFFFFFFC, 0x4)
+
+
+def build_prop_fields():
+    conn = Conn(0x8C00, 1_701_520_000_000_000)
+    emit = conn.emit
+
+    def prop_get(cid, ofst, prs, value):
+        emit(True, capsule_cmd_pdu(sqe(FABRICS_OPC, cid=cid, nsid=FCTYPE_PROP_GET,
+                                       cdw10=prs, cdw11=ofst)))
+        emit(False, capsule_resp_pdu(cid=cid, dw0=value & 0xFFFFFFFF,
+                                     dw1=value >> 32))
+
+    emit(True, capsule_cmd_pdu(sqe(FABRICS_OPC, cid=1, nsid=FCTYPE_PROP_SET,
+                                   cdw11=PROP_OFFSET_CC, cdw12=PROP_FIELDS_CC)))
+    emit(False, capsule_resp_pdu(cid=1))                        # F1-F2
+    prop_get(2, PROP_OFFSET_CC, 0, 0xFFFFFFFF)                  # F3-F4
+    prop_get(3, PROP_OFFSET_CSTS, 0, PROP_FIELDS_CSTS)          # F5-F6
+    prop_get(4, PROP_OFFSET_CSTS, 0, 0xFFFFFFFF)                # F7-F8
+    prop_get(5, 0, 1, PROP_FIELDS_CAP_ALL)                      # F9-F10
+    prop_get(6, 0, 1, PROP_FIELDS_CAP_ONE)                      # F11-F12
+    for cid, ofst in enumerate(PROP_FIELDS_OFFSETS, start=7):
+        prop_get(cid, ofst, 0, 0)                               # F13-F26
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
 # nvme-tcp-io.pcapng F85-F93 (build_rw_cdw13) - Read and Write Command Dword 13
 # ---------------------------------------------------------------------------
 #
@@ -3668,11 +3729,9 @@ def build_rw_cdw13():
 # command is not known, with digests
 # ---------------------------------------------------------------------------
 #
-# The data of such a PDU is shown raw where the PDU header puts it: PDO, after
-# the header, its digest and the padding (NVMe/TCP 1.3 Figures 32 and 33).  Here
-# PDO is 32 with a 4-byte header digest, so 4 bytes of padding precede 64 bytes
-# of data and a data digest follows it.  The capture starts mid-connection, as
-# build_h2c_digest's does, so that no ICReq/ICResp negotiates the digests off.
+# The data is shown raw at PDO (NVMe/TCP 1.3 Figures 32 and 33): here after the
+# header, a 4-byte header digest and 4 bytes of padding. There is no ICReq or
+# ICResp, which would negotiate the digests off.
 #
 #   Connection 55080
 #     F1  Fabrics Connect, QID 1, CID 1
@@ -3695,6 +3754,1449 @@ def build_unknown_data():
                              hdgst=True, ddgst=True, last=True))
     emit(True, h2c_data_pdu(cid=0x32, payload=payload, pdo=UNKNOWN_DATA_PDO,
                             hdgst=True, ddgst=True, last=True))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-io.pcapng F98-F106 (build_rw_cdw12_cdw13) - Read/Write CDW12 bits
+# 25:16, the CDW13 layout CETYPE selects, and an unlisted I/O opcode
+# ---------------------------------------------------------------------------
+#
+# NVM Command Set 1.3 Figures 54 and 71: CDW12 bit 25 is Reserved, 24 is STC,
+# 23:20 is DTYPE on a Write and Reserved on a Read, and 19:16 is CETYPE.  A
+# non-zero CETYPE makes CDW13 15:00 the Command Extension Value instead of the
+# Dataset Management byte (Figures 56 and 73), and a Write's CDW13 31:16 is
+# DSPEC in both layouts (Figures 72 and 73).  A Write's Access Frequency 6h is
+# One time write and 7h-Fh are Reserved (Figure 72).  79h is not in NVMe Base
+# 2.4 Figure 645, so it is I/O Command Set specific or reserved (note 1).
+#
+#   Connection 55100
+#     F1  Fabrics Connect, QID 1
+#     F2  Read,  CDW12 E5010007h (STC, CETYPE 1), CDW13 000700C5h
+#     F3  Write, CDW12 00010000h (CETYPE 1),      CDW13 000700C5h
+#     F4  Write, CDW12 00200000h (DTYPE 2),       CDW13 00050006h
+#     F5  Write, CDW12 02000000h (bit 25),        CDW13 00000007h
+#     F6  Write, CDW12 00000000h,                 CDW13 00000008h
+#     F7  Read,  CDW12 02F00000h (25 and 23:20),  CDW13 00000008h
+#     F8  Read,  CDW12 00000000h,                 CDW13 00050006h
+#     F9  Opcode 79h, CID 9
+
+RW_CDW12_PORT = 55100
+IOQ_CS_SPECIFIC = 0x79
+RW_CDW12_CASES = (
+    # (opcode, cdw12, cdw13)
+    (IOQ_READ,  0xE5010007, 0x000700C5),
+    (IOQ_WRITE, 0x00010000, 0x000700C5),
+    (IOQ_WRITE, 0x00200000, 0x00050006),
+    (IOQ_WRITE, 0x02000000, 0x00000007),
+    (IOQ_WRITE, 0x00000000, 0x00000008),
+    (IOQ_READ,  0x02F00000, 0x00000008),
+    (IOQ_READ,  0x00000000, 0x00050006),
+)
+
+
+def build_rw_cdw12_cdw13():
+    conn = Conn(0x8900, 1_701_470_000_000_000, RW_CDW12_PORT)
+    emit = conn.emit
+    emit(True, capsule_cmd_pdu(connect_sqe(cid=1, qid=1)))
+    for cid, (opcode, cdw12, cdw13) in enumerate(RW_CDW12_CASES, 2):
+        emit(True, capsule_cmd_pdu(sqe(opcode, cid=cid, nsid=1,
+                                       cdw12=cdw12, cdw13=cdw13)))
+    emit(True, capsule_cmd_pdu(sqe(IOQ_CS_SPECIFIC, cid=9, nsid=1)))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-io.pcapng F107-F136 (build_ioq_status) - Command Specific Status on
+# I/O completions
+# ---------------------------------------------------------------------------
+#
+# A Read on an I/O queue completes with SCT 1h SC 9Ch, Successful Media
+# Verification Read (NVM CS 1.3 section 5.12), which is not an error; on any
+# other command, or on the Admin queue (02h is Get Log Page there), 9Ch keeps
+# the error note.  Command Specific codes 00h-7Fh are for Admin commands (NVMe
+# Base 2.4 section 4.2.3.2): Figure 104 gives an I/O command only 2Eh, on the
+# four Reservation commands.  A defined code on another I/O command is flagged
+# when the queue is known; Reserved (17h, 45h) and Directive Specific (70h)
+# codes, the Admin queue and an unknown queue are not.
+#
+#   Connection 55090 (Admin queue)
+#     F1/F2    Fabrics Connect, QID 0
+#     F3/F4    Get Log Page, SC 9Ch    -> error note
+#     F5/F6    Identify, SC 09h        -> error note only
+#   Connection 55091 (QID 1)
+#     F7/F8    Fabrics Connect, QID 1
+#     F9/F10   Read, SC 9Ch            -> no expert
+#     F11/F12  Verify, SC 9Ch          -> error note
+#     F13/F14  Compare, SC 09h         -> error note, undefined for Compare
+#     F15/F16  Reservation Report, 2Eh -> error note only
+#     F17/F18  Write, SC 2Eh           -> error note, undefined for Write
+#     F19/F20  Write, SC 70h           -> error note only
+#     F21/F22  Read, SC 17h            -> error note only
+#     F23/F24  Read, SC 45h            -> error note only
+#     F25/F26  Write, SC 44h           -> error note, undefined for Write
+#   Connection 55092 (no Connect: queue unknown)
+#     F27/F28  Read, SC 9Ch            -> no expert
+#     F29/F30  Compare, SC 09h         -> error note only
+
+IOQ_STATUS_PORT = 55090
+IOQ_COMPARE = 0x05
+IOQ_RESV_REPORT = 0x0E
+
+
+def build_ioq_status():
+    conn = Conn(0x8800, 1_701_480_000_000_000)
+    admin = (
+        (connect_sqe(cid=1, qid=0), 0),
+        (get_log_page_sqe(2, NVME_LID_SMART, 512), sct1(0x9C)),
+        (sqe(AQ_IDENTIFY, cid=3, cdw10=IDENTIFY_CNS_CTRL), sct1(0x09)),
+    )
+    io = (
+        (connect_sqe(cid=1, qid=1), 0),
+        (sqe(IOQ_READ, cid=2, nsid=1), sct1(0x9C)),
+        (sqe(IOQ_VERIFY, cid=3, nsid=1), sct1(0x9C)),
+        (sqe(IOQ_COMPARE, cid=4, nsid=1), sct1(0x09)),
+        (sqe(IOQ_RESV_REPORT, cid=5, nsid=1), sct1(0x2E)),
+        (sqe(IOQ_WRITE, cid=6, nsid=1), sct1(0x2E)),
+        (sqe(IOQ_WRITE, cid=7, nsid=1), sct1(0x70)),
+        (sqe(IOQ_READ, cid=8, nsid=1), sct1(0x17)),
+        (sqe(IOQ_READ, cid=9, nsid=1), sct1(0x45)),
+        (sqe(IOQ_WRITE, cid=10, nsid=1), sct1(0x44)),
+    )
+    unknown = (
+        (sqe(IOQ_READ, cid=1, nsid=1), sct1(0x9C)),
+        (sqe(IOQ_COMPARE, cid=2, nsid=1), sct1(0x09)),
+    )
+    for port, cases in ((IOQ_STATUS_PORT, admin), (IOQ_STATUS_PORT + 1, io),
+                        (IOQ_STATUS_PORT + 2, unknown)):
+        for command, status in cases:
+            cid = struct.unpack_from('<H', command, 2)[0]
+            conn.emit(True, capsule_cmd_pdu(command), port)
+            conn.emit(False, capsule_resp_pdu(cid=cid, status=status), port)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F508-F521 (build_fabrics_h2c_data) - Fabrics command
+# data sent by R2T/H2CData
+# ---------------------------------------------------------------------------
+#
+# A Fabrics command whose data is not in the capsule names a Command Data
+# Buffer (Transport SGL Data Block, sub type Ah), and the data follows in
+# H2CData PDUs, each placed in the command's data by DATAO (NVMe/TCP 1.3
+# sections 3.3.1 and 3.3.2.2, Figure 32).  Connect and Authentication Send send
+# data host to controller (FCTYPE bits 1:0 = 01b, NVMe Base 2.4 Figures 95 and
+# 630).  The Connect data is Figure 636: HOSTID 15:00, CNTLID 17:16, SUBNQN
+# 511:256, HOSTNQN 767:512; a window under 768 bytes is shown raw.
+#
+#   F1       Connect CID 1, QID 0, Transport SGL, 1024 bytes
+#   F2/F3    R2T 0/1024; H2CData DATAO 0, 1024 bytes  -> the whole Connect data
+#   F4       CapsuleResp CID 1
+#   F5       Connect CID 2, QID 0, Transport SGL, 1024 bytes
+#   F6/F7    R2T 0/256; H2CData DATAO 0, 256 bytes    -> raw (under 768 bytes)
+#   F8/F9    R2T 256/768; H2CData DATAO 256, 768 bytes
+#                                    -> SUBNQN at its start, then HOSTNQN
+#   F10      CapsuleResp CID 2
+#   F11      Authentication Send CID 3, SECP E9h, TL 64, Transport SGL
+#   F12/F13  R2T 0/64; H2CData DATAO 0, 64 bytes       -> raw, in the Data item
+#   F14      CapsuleResp CID 3
+
+FABRICS_H2C_SUBNQN = b'nqn.2026-12.com.example:h2c-subsystem'
+FABRICS_H2C_HOSTNQN = b'nqn.2014-08.org.nvmexpress:uuid:h2c-host'
+FABRICS_H2C_CONNECT_LEN = 1024
+FABRICS_H2C_SPLIT = 256
+FABRICS_H2C_AUTH_LEN = 64
+
+
+def fabrics_h2c_connect_data():
+    """Connect data (NVMe Base 2.4 Figure 636): HOSTID 10h-1Fh, CNTLID FFFFh,
+    SUBNQN at 256 and HOSTNQN at 512."""
+    data = bytearray(FABRICS_H2C_CONNECT_LEN)
+    data[0:16] = bytes(range(0x10, 0x20))
+    data[16:18] = b'\xff\xff'
+    data[256:256 + len(FABRICS_H2C_SUBNQN)] = FABRICS_H2C_SUBNQN
+    data[512:512 + len(FABRICS_H2C_HOSTNQN)] = FABRICS_H2C_HOSTNQN
+    return bytes(data)
+
+
+def build_fabrics_h2c_data():
+    conn = Conn(0x8D00, 1_701_510_000_000_000)
+    emit = conn.emit
+    connect = fabrics_h2c_connect_data()
+    auth = bytes(((i * 7 + 3) & 0xFF) for i in range(FABRICS_H2C_AUTH_LEN))
+    cases = (
+        (connect_sqe(cid=1, qid=0), connect, ((0, len(connect)),)),
+        (connect_sqe(cid=2, qid=0), connect,
+         ((0, FABRICS_H2C_SPLIT), (FABRICS_H2C_SPLIT, len(connect)))),
+        (sqe(FABRICS_OPC, cid=3, nsid=FCTYPE_AUTH_SEND, cdw10=0xE9 << 24,
+             cdw11=len(auth)), auth, ((0, len(auth)),)),
+    )
+    ttag = 1
+    for command, data, windows in cases:
+        cid = struct.unpack_from('<H', command, 2)[0]
+        emit(True, capsule_cmd_pdu(sqe_with_sgl(command, sgl_descriptor(
+            0x5, SGL_SUB_CMD_DATA_BUFFER, struct.pack('<Q', 0), len(data),
+            bytes(3)))))
+        for start, end in windows:
+            emit(False, r2t_pdu(cid=cid, ttag=ttag, r2to=start, r2tl=end - start))
+            emit(True, h2c_data_pdu(cid=cid, payload=data[start:end], datao=start,
+                                    pdo=NVME_TCP_DATA_PDU_SIZE, ttag=ttag,
+                                    last=True))
+            ttag += 1
+        emit(False, capsule_resp_pdu(cid=cid))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F522-F530 (build_value_names) - Read Recovery Level
+# and Sanitize Config NODRM in a Set Features command and a Get Features
+# completion
+# ---------------------------------------------------------------------------
+#
+# Read Recovery Level 4 is the Default level and 15 the Fast Fail level (NVMe
+# Base 2.4 Figure 755).  NODRM set to '1' is No-Deallocate Warning Response
+# Mode, cleared to '0' No-Deallocate Error Response Mode (Figure 492).  The
+# command is in-band because NVMe-MI prohibits Set Features Read Recovery
+# Level Config on a Management Endpoint.
+#
+#   F1       Identify (06h) CID 1              -> pins the queue as admin
+#   F2/F3    Set Features CID 2, FID 12h, NVMSETID 3, CDW12 RRL 4; CapsuleResp
+#   F4/F5    Get Features CID 3, FID 12h, NVMSETID 3; CapsuleResp DW0 RRL Fh
+#   F6/F7    Set Features CID 4, FID 17h, CDW11 NODRM 1; CapsuleResp
+#   F8/F9    Get Features CID 5, FID 17h; CapsuleResp DW0 NODRM 0
+
+RRL_FID = 0x12
+SANITIZE_CONFIG_FID = 0x17
+
+
+def build_value_names():
+    conn = Conn(0x8E00, 1_701_530_000_000_000)
+    emit = conn.emit
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=1, cdw10=IDENTIFY_CNS_CTRL)))
+    for cid, opcode, fid, cdw11, cdw12, dw0 in (
+            (2, AQ_SET_FEATURES, RRL_FID, 3, 4, 0),
+            (3, AQ_GET_FEATURES, RRL_FID, 3, 0, 0xF),
+            (4, AQ_SET_FEATURES, SANITIZE_CONFIG_FID, 1, 0, 0),
+            (5, AQ_GET_FEATURES, SANITIZE_CONFIG_FID, 0, 0, 0)):
+        emit(True, capsule_cmd_pdu(sqe(opcode, cid=cid, cdw10=fid, cdw11=cdw11,
+                                       cdw12=cdw12)))
+        emit(False, capsule_resp_pdu(cid=cid, dw0=dw0))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F531-F548 (build_aer_dw1) - the Event Specific
+# Parameter in an Asynchronous Event Request completion's Dword 1
+# ---------------------------------------------------------------------------
+#
+# Dword 1 is the Event Specific Parameter (NVMe Base 2.4 Figure 152), reserved
+# unless the event defines it.  The One-Shot Controller Data Queue events carry
+# the CDQID (Figure 161), Power Threshold Exceeded the power measurement
+# (Figure 160) and Voltage Threshold Event the voltage measurement (Figure
+# 159); Sanitize Operation Completed and Entered Media Verification State
+# carry the sanitization target's NSID, 0h for the NVM subsystem (Figure 156).
+# CDQ Full Error sets reserved bits 31:16, which are shown but not flagged.
+#
+#   F1/F2    One-Shot 00h CDQ Tail Pointer, DW1 00001234h: CDQID 1234h
+#   F3/F4    One-Shot 01h CDQ Full Error, DW1 ABCD0007h: CDQID 7, Reserved ABCDh
+#   F5/F6    One-Shot 02h Power Threshold Exceeded, DW1 00C205DCh: IPV 1500,
+#            IPS 10b (0.01 W), PMT Ch (Vendor Specific)
+#   F7/F8    One-Shot 03h Voltage Threshold Event, DW1 00014BB8h: IVM 3000,
+#            VTHT 01b (Undervoltage), VSENT 01b (VSEN2)
+#   F9/F10   AET 110b 01h Sanitize Operation Completed, DW1 3: NSID 3
+#   F11/F12  AET 110b 03h Sanitize Entered Media Verification, DW1 0: the NVM
+#            subsystem
+#   F13/F14  AET 110b 02h Sanitize Completed With Unexpected Deallocation, DW1
+#            9: no Event Specific Parameter, raw only
+#   F15/F16  One-Shot 00h, DW1 00001234h, status SCT 1h SC 05h (Asynchronous
+#            Event Request Limit Exceeded): failed, raw only
+#   F17/F18  SMART / Health 01h Temperature Threshold, DW1 42h: raw only
+
+AER_DW1_LIMIT_EXCEEDED = (0x05 << 1) | (0x1 << 9)
+AET_SMART = 0x1
+AET_IO_CMD_SPECIFIC = 0x6
+AER_DW1_EVENTS = (
+    (AET_ONE_SHOT, 0x00, 0x00001234, 0),
+    (AET_ONE_SHOT, 0x01, 0xABCD0007, 0),
+    (AET_ONE_SHOT, 0x02, 0x00C205DC, 0),
+    (AET_ONE_SHOT, 0x03, 0x00014BB8, 0),
+    (AET_IO_CMD_SPECIFIC, 0x01, 0x00000003, 0),
+    (AET_IO_CMD_SPECIFIC, 0x03, 0x00000000, 0),
+    (AET_IO_CMD_SPECIFIC, 0x02, 0x00000009, 0),
+    (AET_ONE_SHOT, 0x00, 0x00001234, AER_DW1_LIMIT_EXCEEDED),
+    (AET_SMART, 0x01, 0x00000042, 0),
+)
+
+
+def build_aer_dw1():
+    conn = Conn(0x9600, 1_701_560_000_000_000)
+    for cid, (aet, aei, dw1, status) in enumerate(AER_DW1_EVENTS, 1):
+        conn.emit(True, capsule_cmd_pdu(sqe(AQ_ASYNC_EVE_REQ, cid=cid)))
+        conn.emit(False, capsule_resp_pdu(cid=cid, dw0=aev_dw0(aet, aei), dw1=dw1,
+                                          status=status))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F549-F567 (build_admin_cqe_dw0) - Completion Queue
+# Entry Dword 0 of Abort, Migration Receive and Controller Data Queue
+# ---------------------------------------------------------------------------
+#
+# Abort Dword 0 bit 0 is IANP (NVMe Base 2.4 Figure 148).  Get Controller State
+# (Migration Receive SEL 0h, Figure 409) Dword 0 bit 0 is CSUP (Figure 416).
+# Create Controller Data Queue (SEL 0h, Figure 167) Dword 0 bits 15:00 are the
+# CDQID created (Figure 174).  Each is decoded on a successful completion only;
+# other operations and failed completions keep Dword 0 raw.  The commands are
+# in-band because NVMe-MI 2.2 Figure 137 prohibits all three.
+#
+#   F1       Identify (06h) CID 1                     -> pins the queue as admin
+#   F2/F3    Abort CID 2 (SQID 1, CID 42h); DW0 1      -> IANP 1
+#   F4/F5    Abort CID 3; DW0 0                        -> IANP 0
+#   F6/F7    Abort CID 4; Abort Command Limit Exceeded, DW0 1    -> raw
+#   F8/F9    Migration Receive CID 5, SEL 0h, CNTLID 5; DW0 1    -> CSUP 1
+#   F10/F11  Migration Receive CID 6, SEL 1h; DW0 1              -> raw
+#   F12/F13  Migration Receive CID 7, SEL 0h; Invalid Field in Command,
+#            DW0 1                                                -> raw
+#   F14/F15  Controller Data Queue CID 8, Create, PC 1, CNTLID 5,
+#            CDQSIZE 400h; DW0 7                                  -> CDQID 7
+#   F16/F17  Controller Data Queue CID 9, Delete CDQID 7; DW0 7   -> raw
+#   F18/F19  Controller Data Queue CID 10, Create; Invalid Controller Data
+#            Queue, DW0 7                                         -> raw
+
+AQ_ABORT = 0x08
+AQ_MIGRATION_RECV = 0x42
+AQ_CTRL_DATA_QUEUE = 0x45
+
+
+def build_admin_cqe_dw0():
+    conn = Conn(0x8F00, 1_701_540_000_000_000)
+    emit = conn.emit
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=1, cdw10=IDENTIFY_CNS_CTRL)))
+    for cid, opcode, cdw10, cdw11, cdw12, dw0, status in (
+            (2, AQ_ABORT, (0x42 << 16) | 1, 0, 0, 1, 0),
+            (3, AQ_ABORT, (0x43 << 16) | 1, 0, 0, 0, 0),
+            (4, AQ_ABORT, (0x44 << 16) | 1, 0, 0, 1, sct1(0x03)),
+            (5, AQ_MIGRATION_RECV, 0x00, 5, 0, 1, 0),
+            (6, AQ_MIGRATION_RECV, 0x01, 0, 0, 1, 0),
+            (7, AQ_MIGRATION_RECV, 0x00, 5, 0, 1, 0x02 << 1),
+            (8, AQ_CTRL_DATA_QUEUE, 0x00, (5 << 16) | 1, 0x400, 7, 0),
+            (9, AQ_CTRL_DATA_QUEUE, 0x01, 7, 0, 7, 0),
+            (10, AQ_CTRL_DATA_QUEUE, 0x00, (5 << 16) | 1, 0x400, 7, sct1(0x37))):
+        emit(True, capsule_cmd_pdu(sqe(opcode, cid=cid, cdw10=cdw10, cdw11=cdw11,
+                                       cdw12=cdw12)))
+        emit(False, capsule_resp_pdu(cid=cid, dw0=dw0, status=status))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F568-F589 (build_status_names) - Command Specific
+# Status names on a fabric's Admin queue
+# ---------------------------------------------------------------------------
+#
+# Some commands name a Command Specific Status value themselves: Set Features
+# 15h (NVMe Base 2.4 Figure 554) and Sanitize Namespace 12h (Figure 455).
+# Memory Range Set Management keeps both readings of 91h (Figure 105).
+#
+#   Admin queue, host port A
+#   F1/F2    Connect QID 0; success
+#   F3/F4    Set Features FID 19h; SC 15h      -> Figure 554 name + note
+#   F5/F6    Set Features FID 19h; SC 2Bh      -> Figure 104 name
+#   F7/F8    Sanitize Namespace; SC 12h        -> Figure 455 name + note
+#   F9/F10   Sanitize Namespace; SC 3Ch        -> Figure 104 name
+#   F11/F12  Namespace Management Delete; SC 15h
+#                                              -> Namespace Insufficient Capacity
+#   F13/F14  Memory Range Set Management; SC 91h -> both readings
+#   F15/F16  Identify; SC 91h                  -> Authentication Required
+#   I/O queue, host port B
+#   F17/F18  Connect QID 1; success
+#   F19/F20  Dataset Management (09h); SC 15h  -> undefined for the I/O command
+#   No Connect (queue unknown), host port C
+#   F21/F22  opcode 8Ch; SC 12h                -> Figure 104 name
+
+STATUS_NAMES_IOQ_PORT = HOST_PORT + 1
+STATUS_NAMES_UNKNOWN_PORT = HOST_PORT + 2
+AQ_NS_MGMT = 0x0D
+AQ_MEM_RANGE_SET_MGMT = 0x89
+AQ_SANITIZE_NS = 0x8C
+
+
+def build_status_names():
+    conn = Conn(0x9700, 1_701_570_000_000_000)
+    admin = (
+        (connect_sqe(cid=1, qid=0), 0),
+        (sqe(AQ_SET_FEATURES, cid=2, cdw10=0x19), sct1(0x15)),
+        (sqe(AQ_SET_FEATURES, cid=3, cdw10=0x19), sct1(0x2B)),
+        (sqe(AQ_SANITIZE_NS, cid=4, nsid=1, cdw10=0x4), sct1(0x12)),
+        (sqe(AQ_SANITIZE_NS, cid=5, nsid=1, cdw10=0x4), sct1(0x3C)),
+        (sqe(AQ_NS_MGMT, cid=6, nsid=1, cdw10=0x1), sct1(0x15)),
+        (sqe(AQ_MEM_RANGE_SET_MGMT, cid=7), sct1(0x91)),
+        (sqe(AQ_IDENTIFY, cid=8, cdw10=IDENTIFY_CNS_CTRL), sct1(0x91)),
+    )
+    io = (
+        (connect_sqe(cid=1, qid=1), 0),
+        (sqe(IOQ_DATASET_MGMT, cid=2, nsid=1), sct1(0x15)),
+    )
+    unknown = ((sqe(AQ_SANITIZE_NS, cid=1, nsid=1, cdw10=0x4), sct1(0x12)),)
+    for port, cases in ((HOST_PORT, admin), (STATUS_NAMES_IOQ_PORT, io),
+                        (STATUS_NAMES_UNKNOWN_PORT, unknown)):
+        for command, status in cases:
+            cid = struct.unpack_from('<H', command, 2)[0]
+            conn.emit(True, capsule_cmd_pdu(command), port)
+            conn.emit(False, capsule_resp_pdu(cid=cid, status=status), port)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F590-F658 (build_cut_commands) - commands cut short in
+# the capture, replies whole
+# ---------------------------------------------------------------------------
+#
+# A snap length can cut the SQE before a field that selects how the reply is
+# read, such as OFST, CNS, LID, SEL or FCTYPE. The reply then stays raw with
+# one note, and Info does not name its structure. "cut N": the capture holds
+# the first N bytes of the 64-byte SQE.
+#
+#   Admin queue, host port A
+#   F1/F2    Connect QID 0; success
+#   F3/F4    Property Get CC, cut 22        -> CID, FCTYPE; value raw + note
+#   F5/F6    Property Set CC, cut 22        -> CQE Info names no property
+#   F7/F8    Property Get CC, cut 42        -> ATTRIB; value raw + note
+#   F9/F10   Property Get CC, cut 54        -> OFST captured: CC as before
+#   F11-F13  Identify CNS 02h, cut 22       -> data raw + note
+#   F14-F16  Get Log Page LID 02h, cut 22   -> data raw + note
+#   F17-F19  Get Log Page LID 02h, LPOL 4, cut 54 (no CSI)  -> raw + note
+#   F20-F22  Identify CNS 06h CSI 02h, cut 44 (no CSI)      -> raw + note
+#   F23-F25  Identify CNS 01h, cut 54       -> Identify Controller as before
+#   F26-F28  Security Receive SECP 01h, AL 512, cut 22      -> raw + note
+#   F29-F32  Security Send SECP 01h, TL 64, cut 22; R2T; H2CData -> raw + note
+#   F33/F34  Namespace Management SEL 1h, cut 22   -> Dword 0 raw + note
+#   F35/F36  Controller Data Queue SEL 1h, cut 22  -> Dword 0 raw + note
+#   F37/F38  Migration Receive SEL 1h, cut 22      -> Dword 0 raw + note
+#   F39/F40  Namespace Management SEL 0h, cut 44   -> NSID 7 as before
+#   F41/F42  Namespace Management SEL 1h, cut 22; SC 15h -> raw, no note
+#   F43/F44  Asynchronous Event Request, cut 22    -> Dword 0 as before
+#   Host port B
+#   F45/F46  Connect QID 1, cut 46          -> CID, FCTYPE and QID
+#   Host port A
+#   F47/F48  Get Features FID 01h SEL 3h, cut 54   -> capabilities as before
+#   F49/F50  Get Features FID 01h SEL 3h, cut 41   -> Dword 0 raw + note
+#   F51/F52  Connect, cut 4 (no FCTYPE)     -> CQE names no command; raw + note
+#   F53-F55  Get Features Host Identifier, EXHID 1, cut 46  -> data raw + note
+#   F56-F58  Get Features Host Identifier, EXHID 1, cut 54  -> 128-bit HOSTID
+#   F59-F62  Set Features LBA Range Type, NUM 3, cut 46; R2T; H2CData
+#                                           -> data raw + note
+#   F63-F65  Authentication Receive, cut 4  -> data and CQE name no command
+#   F66-F69  Authentication Send, cut 4; R2T; H2CData -> the same
+
+CUT_COMMANDS_PORT_B = HOST_PORT + 1
+CUT_HEADERS = 14 + 20 + 20 + 8   # Ethernet, IPv4, TCP, NVMe/TCP common header
+
+
+def build_cut_commands():
+    conn = Conn(0x9800, 1_701_580_000_000_000)
+
+    def cut(command, sqe_bytes, port=HOST_PORT):
+        conn.emit(True, capsule_cmd_pdu(command), port,
+                  caplen=CUT_HEADERS + sqe_bytes)
+
+    def respond(cid, dw0=0, status=0, data=None):
+        if data is not None:
+            conn.emit(False, c2h_data_pdu(cid=cid, payload=data, pdo=24, last=True))
+        conn.emit(False, capsule_resp_pdu(cid=cid, dw0=dw0, status=status))
+
+    def buffered(command, length):
+        return sqe_with_sgl(command, sgl_descriptor(0x5, SGL_SUB_CMD_DATA_BUFFER,
+                                                    bytes(8), length, bytes(3)))
+
+    def prop(cid, fctype, value=0):
+        return sqe(FABRICS_OPC, cid=cid, nsid=fctype, cdw11=PROP_OFFSET_CC,
+                   cdw12=value)
+
+    def data(length):
+        # NSIDs 1 and 2 to an NS list; Critical Warning 01h to a SMART page.
+        return struct.pack('<II', 1, 2) + bytes(length - 8)
+
+    conn.emit(True, capsule_cmd_pdu(connect_sqe(cid=1, qid=0)))
+    conn.emit(False, capsule_resp_pdu(cid=1))                              # F1-F2
+    cut(prop(2, FCTYPE_PROP_GET), 22)
+    respond(2, dw0=0x00460001)                                             # F3-F4
+    cut(prop(3, FCTYPE_PROP_SET, 0x00460001), 22)
+    respond(3)                                                             # F5-F6
+    cut(prop(4, FCTYPE_PROP_GET), 42)
+    respond(4, dw0=0x00460001)                                             # F7-F8
+    cut(prop(5, FCTYPE_PROP_GET), 54)
+    respond(5, dw0=0x00460001)                                             # F9-F10
+    cut(buffered(sqe(AQ_IDENTIFY, cid=6, cdw10=0x02), 4096), 22)
+    respond(6, data=data(4096))                                            # F11-F13
+    cut(buffered(sqe(AQ_GET_LOG_PAGE, cid=7, cdw10=(127 << 16) | 0x02), 512), 22)
+    respond(7, data=data(512))                                             # F14-F16
+    cut(buffered(sqe(AQ_GET_LOG_PAGE, cid=8, cdw10=(126 << 16) | 0x02,
+                     cdw12=4), 508), 54)
+    respond(8, data=data(508))                                             # F17-F19
+    cut(buffered(sqe(AQ_IDENTIFY, cid=9, cdw10=0x06, cdw11=0x02 << 24), 4096), 44)
+    respond(9, data=data(4096))                                            # F20-F22
+    cut(buffered(sqe(AQ_IDENTIFY, cid=10, cdw10=IDENTIFY_CNS_CTRL), 4096), 54)
+    respond(10, data=data(4096))                                           # F23-F25
+    cut(buffered(sqe(AQ_SECURITY_RECV, cid=11, cdw10=0x01000100, cdw11=512), 512), 22)
+    respond(11, data=data(512))                                            # F26-F28
+    cut(buffered(sqe(AQ_SECURITY_SEND, cid=12, cdw10=0x01000100, cdw11=64), 64), 22)
+    conn.emit(False, r2t_pdu(cid=12, ttag=12, r2to=0, r2tl=64))
+    conn.emit(True, h2c_data_pdu(cid=12, payload=bytes([0x10]) * 64, pdo=24,
+                                 ttag=12, last=True))
+    respond(12)                                                            # F29-F32
+    for cid, opcode in ((13, AQ_NS_MGMT), (14, AQ_CTRL_DATA_QUEUE),
+                        (15, AQ_MIGRATION_RECV)):
+        cut(sqe(opcode, cid=cid, cdw10=0x1), 22)
+        respond(cid)                                                       # F33-F38
+    cut(sqe(AQ_NS_MGMT, cid=16, cdw10=0x0), 44)
+    respond(16, dw0=7)                                                     # F39-F40
+    cut(sqe(AQ_NS_MGMT, cid=17, cdw10=0x1), 22)
+    respond(17, dw0=7, status=sct1(0x15))                                  # F41-F42
+    cut(sqe(AQ_ASYNC_EVE_REQ, cid=18), 22)
+    respond(18, dw0=0x00020102)                                            # F43-F44
+    cut(connect_sqe(cid=1, qid=1), 46, CUT_COMMANDS_PORT_B)
+    conn.emit(False, capsule_resp_pdu(cid=1), CUT_COMMANDS_PORT_B)         # F45-F46
+    for cid, sqe_bytes in ((19, 54), (20, 41)):
+        cut(sqe(AQ_GET_FEATURES, cid=cid, cdw10=(3 << 8) | 0x01), sqe_bytes)
+        respond(cid, dw0=0x7)                                              # F47-F50
+    cut(sqe(FABRICS_OPC, cid=21, nsid=FCTYPE_CONNECT), 4)
+    respond(21, dw0=0x00010002)                                            # F51-F52
+    for cid, sqe_bytes in ((22, 46), (23, 54)):
+        cut(buffered(sqe(AQ_GET_FEATURES, cid=cid, cdw10=0x81, cdw11=1), 16),
+            sqe_bytes)
+        respond(cid, data=bytes(range(16)))                                # F53-F58
+    cut(buffered(sqe(AQ_SET_FEATURES, cid=24, cdw10=0x03, cdw11=3), 256), 46)
+    conn.emit(False, r2t_pdu(cid=24, ttag=24, r2to=0, r2tl=256))
+    conn.emit(True, h2c_data_pdu(cid=24, payload=bytes(256), pdo=24, ttag=24,
+                                 last=True))
+    respond(24)                                                            # F59-F62
+    cut(sqe(FABRICS_OPC, cid=25, nsid=FCTYPE_AUTH_RECV, cdw11=64), 4)
+    respond(25, data=bytes(64))                                            # F63-F65
+    cut(sqe(FABRICS_OPC, cid=26, nsid=FCTYPE_AUTH_SEND, cdw11=64), 4)
+    conn.emit(False, r2t_pdu(cid=26, ttag=26, r2to=0, r2tl=64))
+    conn.emit(True, h2c_data_pdu(cid=26, payload=bytes(64), pdo=24, ttag=26,
+                                 last=True))
+    respond(26)                                                            # F66-F69
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F659-F676 (build_pdu_fields) - common header FLAGS,
+# digests, ICReq/ICResp alignment and Termination Requests
+# ---------------------------------------------------------------------------
+#
+# Each PDU type defines its own FLAGS bits, HPDA, CPDA and MAXR2T are 0's based
+# (NVMe/TCP 1.3 Figures 26 to 37), and digests are little endian CRC32C values
+# (sections 2 and 3.3.1.1).  A KDReq or KDResp has no padding and an Obsolete
+# PDO, 0 here: its data follows the header and its digest.
+#
+#   Kickstart discovery connection, host port A
+#   F1   ICReq, KDCONN, HPDA 3, DGST 3, MAXR2T 0
+#   F2   ICResp, CPDA 0Fh, DGST 3
+#   F3   KDReq, HDGST, DDGST
+#   F4   KDReq, DDGST
+#   F5   KDReq, HDGST, DDGST inverted       -> a bad data digest
+#   F6   KDResp, HDGST, DDGST
+#   Host port B
+#   F7   ICReq, HPDA 32 (out of range), MAXR2T FFFFFFFFh
+#   F8   ICResp, CPDA 32 (out of range)
+#   F9   Identify CID 2
+#   F10  C2HData CID 2, LAST_PDU, Reserved bytes 11:10 = 1234h
+#   F11  CapsuleResp CID 2, HDGST, Reserved FLAGS bit 2 set
+#   F12  R2T CID 3, TTAG 7
+#   F13  H2CData CID 3 (no command), TTAG 7, LAST_PDU, Reserved FLAGS bit 3 set
+#   F14  H2CTermReq, FES 03h, FEI = F11's HDGST
+#   F15  C2HTermReq, FES 07h
+#   F16  H2CTermReq, FES FFFFh
+#   F17  H2CTermReq, HLEN and PLEN 8        -> no PDU specific header
+#   F18  H2CTermReq, FES 01h, FEI 8, capture cut after FEI
+
+NVME_TCP_KDREQ = 0x0A
+NVME_TCP_KDRESP = 0x0B
+NVME_TCP_F_KDCONN = 0x80
+NVME_TCP_FES_HDR_DIGEST_ERR = 0x03
+PDU_FIELDS_PORT_B = HOST_PORT + 1
+KICKSTART_RECORD = (bytes([3, 1]) + b'8009'.ljust(32) + b'10.0.0.9'.ljust(256))
+KDRESP_CDCNQN = b'nqn.2014-08.org.nvmexpress.discovery'.ljust(256, b'\0')
+
+
+def ic_pdu_with(pdu, flags, pda, last_dword):
+    """`pdu` (icreq_pdu() or icresp_pdu()) with FLAGS, HPDA or CPDA, both
+    digests enabled, and MAXR2T or MAXH2CDATA."""
+    return (pdu[:1] + bytes([flags]) + pdu[2:10]
+            + struct.pack('<BBI', pda, 3, last_dword) + pdu[16:])
+
+
+def kd_pdu(pdu_type, psh, data, hdgst=True, corrupt_ddgst=False):
+    """KDReq (NVMe/TCP 1.3 Figure 35) or KDResp (Figure 37) with a DDGST."""
+    hlen = 8 + len(psh)
+    flags = NVME_TCP_F_DDGST | (NVME_TCP_F_HDGST if hdgst else 0)
+    hdgst_len = NVME_TCP_DIGEST_LENGTH if hdgst else 0
+    unit = struct.pack('<BBBBI', pdu_type, flags, hlen, 0,
+                       hlen + hdgst_len + len(data) + NVME_TCP_DIGEST_LENGTH) + psh
+    if hdgst:
+        unit += struct.pack('<I', crc32c(unit))
+    return unit + data + struct.pack('<I', crc32c(data) ^ (0xFFFFFFFF * corrupt_ddgst))
+
+
+def build_pdu_fields():
+    conn = Conn(0x9900, 1_701_590_000_000_000)
+    emit = conn.emit
+    emit(True, ic_pdu_with(icreq_pdu(), NVME_TCP_F_KDCONN, 3, 0))
+    emit(False, ic_pdu_with(icresp_pdu(), 0, 0x0F, IC_MAXH2CDATA))
+    psh = struct.pack('<HH', 1, 16)                 # NUMKR, NUMDIE
+    emit(True, kd_pdu(NVME_TCP_KDREQ, psh, KICKSTART_RECORD))
+    emit(True, kd_pdu(NVME_TCP_KDREQ, psh, KICKSTART_RECORD, hdgst=False))
+    emit(True, kd_pdu(NVME_TCP_KDREQ, psh, KICKSTART_RECORD, corrupt_ddgst=True))
+    emit(False, kd_pdu(NVME_TCP_KDRESP, bytes([1, 0]), KDRESP_CDCNQN))     # F1-F6
+
+    port = PDU_FIELDS_PORT_B
+    emit(True, ic_pdu_with(icreq_pdu(), 0, 32, 0xFFFFFFFF), port)
+    emit(False, ic_pdu_with(icresp_pdu(), 0, 32, IC_MAXH2CDATA), port)
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=2, cdw10=IDENTIFY_CNS_CTRL)), port)
+    data = c2h_data_pdu(cid=2, payload=bytes(range(64)), pdo=24, last=True)
+    emit(False, data[:10] + b'\x34\x12' + data[12:], port)
+    resp = capsule_resp_pdu(cid=2)
+    resp = struct.pack('<BBBBI', NVME_TCP_RSP, NVME_TCP_F_HDGST | 0x04, 24, 0,
+                       24 + NVME_TCP_DIGEST_LENGTH) + resp[8:]
+    hdgst = crc32c(resp)
+    emit(False, resp + struct.pack('<I', hdgst), port)
+    emit(False, r2t_pdu(cid=3, ttag=7, r2to=0, r2tl=64), port)
+    data = h2c_data_pdu(cid=3, payload=bytes(64), pdo=24, ttag=7, last=True)
+    emit(True, data[:1] + bytes([data[1] | 0x08]) + data[2:], port)        # F7-F13
+    emit(True, termreq_pdu(NVME_TCP_H2C_TERM, NVME_TCP_FES_HDR_DIGEST_ERR, hdgst), port)
+    emit(False, termreq_pdu(NVME_TCP_C2H_TERM, 0x07), port)
+    emit(True, termreq_pdu(NVME_TCP_H2C_TERM, 0xFFFF), port)
+    emit(True, struct.pack('<BBBBI', NVME_TCP_H2C_TERM, 0, 8, 0, 8), port)
+    emit(True, termreq_pdu(NVME_TCP_H2C_TERM, NVME_TCP_FES_INVALID_PDU_HDR, 8),
+         port, caplen=14 + 20 + 20 + 14)                                   # F14-F18
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng (build_list_ends) - where a log page or list ends when
+# the host reads past it, or a window does not hold its count
+# ---------------------------------------------------------------------------
+#
+# A controller returns undefined bytes past the end of a log page (NVMe Base 2.4
+# Figure 204).  The end is NUMREC (Figure 322), NLSLNE (NVM Command Set 1.3
+# Figure 113), NRGD or NRAD (Base 2.4 Figures 286 and 289) or BPSZ (Figure 280),
+# in the page's header and so perhaps in another C2HData PDU of the command, or
+# in none.  "[a:b]" is a PDU holding page bytes a to b - 1.  The fill past the
+# end is A5h where the count is known, else 0.
+#
+#   F1       Identify CNS 01h, CID 1               -> an Admin queue
+#   Discovery (LID 70h)
+#   F2/F3    NUMREC 0, [0:2048]
+#   F4-F6    NUMREC 0, [0:1024] [1024:2048]
+#   F7-F9    NUMREC 1, [0:16] [16:3072]            -> cut before RECFMT
+#   F10/F11  LPO 16, TDLPL 1024, [16:2048]         -> NUMREC not read
+#   F12-F14  OT, index 0, NUMREC 0, [0:1024] [1024:2048]
+#   F15/F16  LPO 1024, two entries                 -> NUMREC not read
+#   LBA Status Information (LID 0Eh); elements NSID 1 (one range) and NSID 2
+#   F17-F19  NLSLNE 0, [0:16] [16:64]
+#   F20-F22  NLSLNE 2, [0:8] [8:112]
+#   F23/F24  LPO 16, the two elements and 48 zero bytes
+#   F25/F26  LPO 16, 48 zero bytes
+#   Predictable Latency Per NVM Set (LID 0Ah)
+#   F27/F28  152 bytes                             -> ends before 511:152
+#   F29/F30  156 bytes
+#   Reachability Groups (LID 1Ah) and Associations (LID 1Bh); descriptors 1
+#   (one NSID) and 2 (none)
+#   F31/F32  1Ah, LPO 16, 64 zero bytes after them
+#   F33-F35  1Ah, NRGD 2, [0:16] [16:148]
+#   F36/F37  1Bh, OT, index 1, 64 zero bytes after them
+#   F38-F40  1Ah, NRGD 0, [0:16] [16:80]
+#   F41-F43  1Ah, OT, index 0, NRGD 2, [0:16] [16:148]
+#   Host Discovery (LID 71h), OT, index 1: one entry of TEL 1052
+#   F44/F45  512 zero bytes after it
+#   F46-F49  [0:8] [8:256] [256:1052]              -> [8:256] is zero, inside
+#                                                     the entry
+#   Boot Partition (LID 15h)
+#   F50/F51  BPSZ 0, 256 bytes
+#   F52-F54  BPSZ 1, [0:64] [131056:131152]        -> 32 bytes of the partition
+#                                                     (the PDUs between are not
+#                                                     in the capture)
+#   Identify CNS 03h: descriptors NIDT 1h, 2h and 4h (37 bytes)
+#   F55-F57  [0:28] [28:4096]                      -> ends in descriptor 1
+#   F58/F59  [0:14]                                -> ends 2 bytes into it
+#   F60/F61  [0:4096]
+#   Security Receive SECP 00h, a length above what AL returns
+#   F62/F63  SPSP 0000h, AL 8, length 5            -> no list entry returned
+#   F64/F65  SPSP 0002h, AL 12, length 100
+#   Discovery again, NUMREC not read; one entry, then zero bytes
+#   F66/F67  LPO 1024, 2048 zero bytes
+#   F68/F69  LPO 2048                              -> zero bytes only
+#   F70/F71  LPO 1024, EXTDLPE, TEL 1052, 1024 zero bytes
+#   F72/F73  LPO 16, TDLPL 2048, 1024 zero bytes   -> TDLPL ends the list
+#   F74/F75  OT, index 0, [1024:3072]              -> no entry length known
+#   Get Features data, all of 512 bytes, at the edges of its last Reserved field
+#   F76-F78  FID 13h, [0:56] [56:512]
+#   F79-F81  FID 13h, [0:512] [512:768]            -> past the structure
+#   F82-F84  FID 16h, [0:6] [6:512]
+#   F85-F87  FID 16h, [0:512] [512:768]
+
+NVME_LID_PRED_LAT = 0x0A
+NVME_LID_LBA_STATUS = 0x0E
+NVME_LID_BOOT_PARTITION = 0x15
+NVME_LID_REACH_GROUPS = 0x1A
+NVME_LID_REACH_ASSOC = 0x1B
+NVME_LID_HOST_DISCOVERY = 0x71
+GLP_OT = 1 << 23                                  # CDW14: LPO is an index
+GLP_EXTDLPE = 1 << 8                              # CDW10, for LID 70h
+
+
+def host_discovery_entry():
+    """A Host Extended Discovery Log Page Entry (NVMe Base 2.4 Figure 325):
+    TRTYPE TCP, ADRFAM IPv4, HOSTNQN, TEL 1052 and a Host Identifier."""
+    r = bytearray(1052)
+    r[0:2] = b'\x03\x01'
+    nqn = b'nqn.2026-12.com.example:host'
+    r[256:256 + len(nqn)] = nqn
+    struct.pack_into('<IH', r, 1024, len(r), 1)         # TEL, NUMEXAT
+    struct.pack_into('<HH', r, 1032, 1, 16)             # EXATTYPE, EXATLEN
+    r[1036:] = bytes(range(1, 17))
+    return bytes(r)
+
+
+def build_list_ends():
+    conn = Conn(0x9A00, 1_701_600_000_000_000)
+    cids = itertools.count(1)
+
+    def reply(command, page, windows, first=0):
+        """`command`, then a C2HData for each page byte range; `first` is the
+        page byte at the start of the transfer."""
+        cid = struct.unpack_from('<H', command, 2)[0]
+        conn.emit(True, capsule_cmd_pdu(command))
+        for start, end in windows:
+            conn.emit(False, c2h_data_pdu(cid=cid, payload=page[start:end],
+                                          datao=start - first, pdo=NVME_TCP_DATA_PDU_SIZE))
+
+    def log(lid, page, *cuts, lpo=0, index=None):
+        """Get Log Page of page[lpo:], split at the page bytes `cuts`; with an
+        `index`, page[lpo:] is what that index selects."""
+        command = bytearray(get_log_page_sqe(next(cids), lid, len(page) - lpo,
+                                             lpo if index is None else index))
+        struct.pack_into('<I', command, 56, 0 if index is None else GLP_OT)
+        ends = (lpo, *cuts, len(page))
+        reply(bytes(command), page, itertools.pairwise(ends), lpo)
+
+    fill = b'\xA5'
+    conn.emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=next(cids),
+                                        cdw10=IDENTIFY_CNS_CTRL)))              # F1
+
+    empty = discovery_log_page(0, 0)
+    log(NVME_LID_DISCOVERY, empty + fill * 1024)                                # F2-F3
+    log(NVME_LID_DISCOVERY, empty + fill * 1024, 1024)                          # F4-F6
+    log(NVME_LID_DISCOVERY, discovery_log_page(1, 1) + fill * 1024, 16)         # F7-F9
+    header_only = bytearray(empty)
+    struct.pack_into('<I', header_only, 20, DISCOVERY_HDR_LEN)                  # TDLPL
+    log(NVME_LID_DISCOVERY, bytes(header_only) + fill * 1024, lpo=16)           # F10-F11
+    log(NVME_LID_DISCOVERY, empty + fill * 1024, 1024, index=0)                 # F12-F14
+    log(NVME_LID_DISCOVERY, discovery_log_page(2, 2), lpo=1024)                 # F15-F16
+
+    elements = (struct.pack('<IIB7x', 1, 1, 0x11) + struct.pack('<QI4x', 0x1000, 7)
+                + struct.pack('<IIB7x', 2, 0xFFFFFFFF, 0x11))
+    log(NVME_LID_LBA_STATUS, struct.pack('<IIIxxH', 16, 0, 0, 1) + fill * 48, 16)  # F17-F19
+    log(NVME_LID_LBA_STATUS, struct.pack('<IIIxxH', 64, 2, 8, 1) + elements
+        + fill * 48, 8)                                                         # F20-F22
+    log(NVME_LID_LBA_STATUS, bytes(16) + elements + bytes(48), lpo=16)          # F23-F24
+    log(NVME_LID_LBA_STATUS, bytes(64), lpo=16)                                 # F25-F26
+
+    for size in (152, 156):
+        log(NVME_LID_PRED_LAT, b'\x01' + bytes(size - 1))                       # F27-F30
+
+    groups = (struct.pack('<IIQ16xI', 1, 1, 1, 1) + struct.pack('<IIQ16x', 2, 0, 1))
+    header = struct.pack('<QH6x', 1, 2)
+    log(NVME_LID_REACH_GROUPS, header + groups + bytes(64), lpo=16)             # F31-F32
+    log(NVME_LID_REACH_GROUPS, header + groups + fill * 64, 16)                 # F33-F35
+    assocs = (struct.pack('<IIQB15xI', 1, 1, 1, 1, 1)
+              + struct.pack('<IIQB15x', 2, 0, 1, 1))
+    log(NVME_LID_REACH_ASSOC, assocs + bytes(64), index=1)                      # F36-F37
+    log(NVME_LID_REACH_GROUPS, struct.pack('<QH6x', 1, 0) + fill * 64, 16)      # F38-F40
+    log(NVME_LID_REACH_GROUPS, header + groups + fill * 64, 16, index=0)        # F41-F43
+
+    host = host_discovery_entry()
+    log(NVME_LID_HOST_DISCOVERY, host + bytes(512), index=1)                    # F44-F45
+    log(NVME_LID_HOST_DISCOVERY, host, 8, 256, index=1)                         # F46-F49
+
+    log(NVME_LID_BOOT_PARTITION, struct.pack('<B3xI8x', 0x15, 0) + fill * 240)  # F50-F51
+    partition = (struct.pack('<B3xI8x', 0x15, 1) + bytes([0xB0]) * (128 << 10)
+                 + fill * 64)
+    reply(get_log_page_sqe(next(cids), NVME_LID_BOOT_PARTITION, len(partition)),
+          partition, ((0, 64), (131056, len(partition))))                       # F52-F54
+
+    descriptors = (b'\x01\x08\0\0' + bytes(range(0x80, 0x88))
+                   + b'\x02\x10\0\0' + bytes(range(0x10, 0x20))
+                   + b'\x04\x01\0\0\x02').ljust(4096, b'\0')
+    for windows in (((0, 28), (28, 4096)), ((0, 14),), ((0, 4096),)):
+        reply(sqe(AQ_IDENTIFY, cid=next(cids), nsid=1, cdw10=0x03),
+              descriptors, windows)                                             # F55-F61
+
+    for spsp, data in ((0x0000, struct.pack('>6xH', 5)),
+                       (0x0002, struct.pack('>I', 100) + b'FIPS 140')):
+        reply(sqe(AQ_SECURITY_RECV, cid=next(cids), cdw10=spsp << 8, cdw11=len(data)),
+              data, ((0, len(data)),))                                          # F62-F65
+
+    page = discovery_log_page(1, 1) + bytes(2048)
+    log(NVME_LID_DISCOVERY, page, lpo=1024)                                     # F66-F67
+    log(NVME_LID_DISCOVERY, page, lpo=2048)                                     # F68-F69
+    extended = host + bytes(1024)       # Figure 321 has TEL and NUMEXAT there too
+    reply(sqe(AQ_GET_LOG_PAGE, cid=next(cids), cdw12=1024,
+              cdw10=(len(extended) // 4 - 1) << 16 | GLP_EXTDLPE | NVME_LID_DISCOVERY),
+          extended, ((0, len(extended)),))                                      # F70-F71
+    bounded = bytearray(page[:3072])
+    struct.pack_into('<I', bounded, 20, 2048)                                   # TDLPL
+    log(NVME_LID_DISCOVERY, bytes(bounded), lpo=16)                             # F72-F73
+    command = bytearray(get_log_page_sqe(next(cids), NVME_LID_DISCOVERY, 3072))
+    struct.pack_into('<I', command, 56, GLP_OT)
+    reply(bytes(command), page, ((1024, 3072),))                                # F74-F75
+
+    feature = bytes(range(1, 256)) * 4
+    for fid, cuts in ((0x13, (56, 512)), (0x13, (512, 768)),
+                      (0x16, (6, 512)), (0x16, (512, 768))):
+        reply(sqe(AQ_GET_FEATURES, cid=next(cids), cdw10=fid), feature,
+              ((0, cuts[0]), cuts))                                             # F76-F87
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng (build_special_values) - values that mean "none", "not
+# reported" or "Reserved", or that only one kind of queue uses
+# ---------------------------------------------------------------------------
+#
+# Figures are those of NVMe Base 2.4 unless named.  Each odd frame is a command,
+# the next one its CapsuleResp or, for Get Log Page, its C2HData.
+#
+#   Host port 55000, the Admin Queue
+#   F1       Connect, QID 0, KATO 5000 ms           -> Figure 635
+#   F3       Property Set CC, PUS 2h, CSS 3h, SHN 0  -> Figures 643 and 41
+#   F5/F6    Property Get CAP: TO 0Ah, CSS 41h       -> Figure 36
+#   F7-F14   Asynchronous Event Requests: AET 4h AEI 04h, AET 2h AEI F6h, AET 5h
+#            AEI 01h (all Reserved), AET 7h AEI 21h (vendor specific)
+#   F15/F16  Get Features FID 85h, Dword 0 0h        -> Figure 542 note 1
+#   F17      Set Features FID 85h, CDW11 0h
+#   F19/F20  Error Information, TRTYPE and PEL 0h FFFFh, 3h 0328h, 4h 07FFh
+#            (Figure 212)
+#   F21/F22  Discovery, one entry, TRTYPE 0h         -> Figure 320
+#   F23-F26  Endurance Group: EE, TEGCAP and UEGCAP 0h, then 3, 2^40 and 4096
+#            (Figure 225)
+#   F27-F30  LBA Status Information: ESTULB FFFFFFFFh with NLRD FFFFFFFFh and 1,
+#            then ESTULB 0h and no element (NVM Command Set 1.3 Figures 113, 114)
+#   F31-F36  Sanitize Status: MNSOIP 0h, FFFFFFFFh and 4 (Figure 312)
+#   F37/F38  ANA: Change Count 0h in the header, 0h and 7 in the two
+#            descriptors (Figures 230 and 231)
+#   Host port 55001, an I/O Queue
+#   F39      Connect, QID 16, PRIOCLASS 1h, KATO 5000 ms
+
+SPECIAL_VALUES_IOQ_PORT = HOST_PORT + 1
+
+
+def build_special_values():
+    conn = Conn(0x9B00, 1_701_610_000_000_000)
+    cids = itertools.count(1)
+
+    def exchange(command, dw0=0, dw1=0, data=None, port=HOST_PORT):
+        cid = next(cids)
+        command = command[:2] + struct.pack('<H', cid) + command[4:]
+        conn.emit(True, capsule_cmd_pdu(command), port)
+        if data is None:
+            conn.emit(False, capsule_resp_pdu(cid=cid, dw0=dw0, dw1=dw1), port)
+        else:
+            conn.emit(False, c2h_data_pdu(cid=cid, payload=data,
+                                          pdo=NVME_TCP_DATA_PDU_SIZE), port)
+
+    def connect(qid, prioclass, port):
+        exchange(sqe(FABRICS_OPC, cid=0, nsid=FCTYPE_CONNECT, cdw10=qid << 16,
+                     cdw11=(prioclass << 16) | 31, cdw12=5000), port=port)
+
+    def log(lid, page):
+        exchange(get_log_page_sqe(0, lid, len(page)), data=page)
+
+    connect(0, 0, HOST_PORT)                                                # F1-F2
+    exchange(sqe(FABRICS_OPC, cid=0, nsid=FCTYPE_PROP_SET, cdw10=2,
+                 cdw11=PROP_OFFSET_CC, cdw12=3 << 4))                       # F3-F4
+    exchange(sqe(FABRICS_OPC, cid=0, nsid=FCTYPE_PROP_GET, cdw10=1),
+             dw0=0x0A << 24 | 0x7F, dw1=0x41 << 5)                          # F5-F6
+    for dw0 in (aev_dw0(4, 0x04), aev_dw0(2, 0xF6, 0x70), aev_dw0(5, 0x01, 0x03),
+                aev_dw0(7, 0x21, 0xC5)):
+        exchange(sqe(AQ_ASYNC_EVE_REQ, cid=0), dw0=dw0)                     # F7-F14
+    exchange(sqe(AQ_GET_FEATURES, cid=0, cdw10=BPWPC_FID))                  # F15-F16
+    exchange(sqe(AQ_SET_FEATURES, cid=0, cdw10=BPWPC_FID))                  # F17-F18
+
+    log(0x01, b''.join(struct.pack('<Q6xH13xB34x', 9 - i, pel, trtype)
+                       for i, (trtype, pel) in enumerate((
+                           (0, 0xFFFF), (3, 0x0328), (4, 0x07FF)))))        # F19-F20
+    discovery = bytearray(discovery_log_page(1, 1))
+    discovery[DISCOVERY_HDR_LEN] = 0                                        # TRTYPE
+    log(NVME_LID_DISCOVERY, bytes(discovery))                               # F21-F22
+    for ee, tegcap, uegcap in ((0, 0, 0), (3, 1 << 40, 4096)):
+        log(0x09, struct.pack('<32xQ120xQ8xQ8x320x', ee, tegcap, uegcap))   # F23-F26
+    log(0x0E, struct.pack('<IIIxxH', 64, 2, 0xFFFFFFFF, 1)
+        + struct.pack('<IIB7x', 1, 0xFFFFFFFF, 0x11)
+        + struct.pack('<IIB7x', 2, 1, 0x11) + struct.pack('<QI4x', 0x1000, 7))
+    log(0x0E, struct.pack('<IIIxxH', 16, 0, 0, 1))                          # F27-F30
+    for mnsoip in (0, 0xFFFFFFFF, 4):
+        log(0x81, struct.pack('<40xI468x', mnsoip))                         # F31-F36
+    log(NVME_LID_ANA, struct.pack('<QH6x', 0, 2) + struct.pack('<IIQB15x', 1, 0, 0, 1)
+        + struct.pack('<IIQB15x', 2, 0, 7, 1))                              # F37-F38
+
+    connect(16, 1, SPECIAL_VALUES_IOQ_PORT)                                 # F39-F40
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng (build_admin_dword_bits) - every bit of a partly
+# decoded Admin command dword
+# ---------------------------------------------------------------------------
+#
+# The Manage Exported commands define CDW10 bits 15:08 (MOS) and 31:16 (MOSE)
+# per operation (NVMe Base 2.4 Figures 369, 375, 397 and 618).  Bits that an
+# operation or a command does not define are reserved.
+#
+#   F1/F2  Connect QID 0; success
+#   F3     Exported Receive, List Exported Controllers   -> ECNTLID 1234h
+#   F4     Exported Receive, List Exported Ports         -> EPID 5678h
+#   F5     Exported Receive, SEL C0h, vendor specific    -> MOS 12h, MOSE ABCDh
+#   F6     Exported Send, SEL FFh, vendor specific       -> MOS 12h, MOSE ABCDh
+#   F7     Exported Namespace, Associate                 -> ANDSF 1
+#   F8/F9  Exported Port, Create                         -> GEPID 1, then 0
+#   F10-F17 the exported commands, reserved bits set
+#   F18    Exported Namespace, SEL C0h                   -> Reserved, not vendor
+#   F19    Exported Receive, SEL BFh                     -> Reserved, not vendor
+#   F20-F25 other commands, all reserved bits set; F21 (Namespace Management
+#          Delete) has no field in CDW11, which stays raw
+
+AQ_NS_ATTACH = 0x15
+AQ_VIRT_MGMT = 0x1C
+AQ_CAP_MGMT = 0x20
+AQ_EXP_SUBSYS_RECV = 0x2A
+AQ_EXP_SUBSYS_SEND = 0x2D
+AQ_EXP_NS = 0x31
+AQ_EXP_PORT = 0x35
+
+
+def build_admin_dword_bits():
+    conn = Conn(0xA500, 1_701_650_000_000_000)
+    conn.emit(True, capsule_cmd_pdu(connect_sqe(cid=1, qid=0)))
+    conn.emit(False, capsule_resp_pdu(cid=1))                              # F1-F2
+    for cid, (opcode, cdw10, cdw11, cdw13) in enumerate((
+            (AQ_EXP_SUBSYS_RECV, 0x12340003, 0, 0),
+            (AQ_EXP_SUBSYS_RECV, 0x56780004, 0, 0),
+            (AQ_EXP_SUBSYS_RECV, 0xABCD12C0, 0, 0),
+            (AQ_EXP_SUBSYS_SEND, 0xABCD12FF, 0, 0),
+            (AQ_EXP_NS, 0x00000101, 0, 0),
+            (AQ_EXP_PORT, 0x00000101, 0, 0),
+            (AQ_EXP_PORT, 0x00000001, 0, 0),                               # F3-F9
+            (AQ_EXP_SUBSYS_RECV, 0xFFFFFE00, 0, 0),    # Create
+            (AQ_EXP_SUBSYS_RECV, 0x1234FF03, 0, 0),    # List Exported Controllers
+            (AQ_EXP_SUBSYS_RECV, 0xFFFFFF05, 0, 0),    # Get Configuration State
+            (AQ_EXP_SUBSYS_SEND, 0xFFFFFF02, 0, 0),    # Change Access Mode
+            (AQ_EXP_SUBSYS_SEND, 0xFFFFFF03, 0, 0),    # Grant Host Access
+            (AQ_EXP_NS, 0xFFFF0101, 0, 0),             # Associate
+            (AQ_EXP_NS, 0xFFFFFF02, 0, 0),             # Disassociate
+            (AQ_EXP_PORT, 0xFFFFFF01, 0, 0),           # Create               F10-F17
+            (AQ_EXP_NS, 0xABCD12C0, 0, 0),
+            (AQ_EXP_SUBSYS_RECV, 0xABCD12BF, 0, 0),                        # F18-F19
+            (AQ_NS_MGMT, 0xFFFFFFF0, 0x02FFFFFF, 0),   # Create, CSI 2h
+            (AQ_NS_MGMT, 0xFFFFFFF1, 0x00FFFFFF, 0),   # Delete
+            (AQ_NS_ATTACH, 0xFFFFFFF1, 0, 0),
+            (AQ_VIRT_MGMT, 0x0005F9F8, 0xFFFF0003, 0),
+            (AQ_CAP_MGMT, 0x0007FFF2, 0, 0),
+            (AQ_GET_LBA_STATUS, 0, 0, 0x10FF0008)), 2):                    # F20-F25
+        conn.emit(True, capsule_cmd_pdu(sqe(opcode, cid=cid, cdw10=cdw10,
+                                            cdw11=cdw11, cdw13=cdw13)))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng (build_identify_values) - Identify fields whose 0h is
+# not a quantity, or that another bit makes reserved, and their units
+# ---------------------------------------------------------------------------
+#
+# Each command is followed by one C2HData PDU per window of its structure.
+# "Base" is NVMe Base 2.4, "CS" is NVM Command Set 1.3.
+#
+#   F1-F3    Controller (CNS 01h, Base Figures 338 and 340), 0h: [0:600] and
+#            [1792:2080]
+#   F4-F6    the same windows with the fields under test non-zero
+#   F7/F8    Namespace (CNS 00h, CS Figures 123 and 124) [0:136], 0h
+#   F9/F10   OPTPERF 00b, NSABP 0 and KPIOSNS 0, with every other bit of
+#            NSFEAT and KPIOENS set, and non-zero fields; LBAF1 has LBADS 0
+#   F11/F12  the same fields with OPTPERF 01b, NSABP 1, KPIOSNS 1
+#   F13/F14  OPTPERF 10b, F15/F16 OPTPERF 11b and NLBAF 15
+#   F17/F18  F10's structure from byte 32 on: NSFEAT is not in the window
+#   F19-F21  CSI 00h Namespace (CNS 05h, CS Figures 127 and 128): [0:28] with
+#            ELBAF0 to ELBAF3, PIF 01b, 11b, 00b, 10b, then [268:296] 0h
+#   F22/F23  [268:296], non-zero
+#   F24-F27  CSI 00h Controller (CNS 06h, CS Figure 129), 0h but for HLS, then
+#            non-zero
+#   F28/F29  its bytes 27:26 only: SLS is not in the window
+#   F30/F31  NVM Set List (CNS 04h, Base Figure 345): OWS 0h and 4096
+#   F32-F35  Namespace Granularity List (CNS 16h, CS Figures 132 and 133): ND 0
+#            with an all-zero descriptor, then ND 2 with three
+#   F36/F37  Domain List (CNS 18h, Base Figure 351): MEGDC 0h and 1 TiB
+
+def structure(size, *fields):
+    """`size` bytes, 0h but for the (offset, struct format, value) `fields`."""
+    data = bytearray(size)
+    for offset, fmt, value in fields:
+        struct.pack_into('<' + fmt, data, offset, value)
+    return bytes(data)
+
+
+def build_identify_values():
+    conn = Conn(0xA700, 1_701_670_000_000_000)
+    cids = itertools.count(1)
+
+    def identify(cns, data, *windows):
+        cid = next(cids)
+        conn.emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=cid, nsid=1, cdw10=cns)))
+        for start, end in windows or ((0, len(data)),):
+            conn.emit(False, c2h_data_pdu(cid=cid, payload=data[start:end], datao=start,
+                                          pdo=NVME_TCP_DATA_PDU_SIZE))
+
+    ctrl_windows = (0, 600), (1792, 2080)
+    identify(0x01, bytes(2080), *ctrl_windows)                              # F1-F3
+    identify(0x01, structure(
+        2080, (76, 'B', 0x04), (134, 'B', 0x02), (266, 'H', 343), (268, 'H', 358),
+        (312, 'I', 5 << 3 | 1), (332, 'I', 4), (336, 'H', 8), (358, 'B', 0x03),
+        (368, 'Q', 1 << 40), (406, 'I', 0x040240F0), (410, 'I', 1), (414, 'I', 1),
+        (418, 'I', 1), (536, 'I', 16 << 8 | 1), (544, 'Q', 1024), (560, 'I', 128),
+        (1792, 'I', 2000), (1796, 'I', 11), (1800, 'H', 0xFFFF), (1803, 'B', 16),
+        (2078, 'H', 3)), *ctrl_windows)                                     # F4-F6
+
+    def namespace(nsfeat, kpios, nlbaf=1):
+        return structure(
+            136, (24, 'B', nsfeat), (25, 'B', nlbaf), (34, 'H', 3), (36, 'H', 4), (38, 'H', 5),
+            (46, 'H', 256), (64, 'H', 7), (66, 'H', 8), (68, 'H', 9), (70, 'H', 10),
+            (72, 'H', 11), (81, 'B', kpios), (84, 'I', 12), (128, 'I', 9 << 16))
+    identify(0x00, bytes(136))                                              # F7-F8
+    identify(0x00, namespace(0xCD, 0x01))                                   # F9-F10
+    identify(0x00, namespace(0x12, 0x02))                                   # F11-F12
+    identify(0x00, namespace(0x22, 0x02))                                   # F13-F14
+    identify(0x00, namespace(0x32, 0x02, nlbaf=15))                         # F15-F16
+    identify(0x00, namespace(0xCD, 0x01), (32, 136))                        # F17-F18
+
+    elbaf = structure(296, *((12 + 4 * i, 'I', qpif << 9 | pif << 7)
+                             for i, (pif, qpif) in enumerate(((1, 0), (3, 2), (0, 1), (2, 0)))))
+    identify(0x05, elbaf, (0, 28), (268, 296))                              # F19-F21
+    identify(0x05, structure(296, (268, 'I', 8), (288, 'I', 16), (292, 'I', 32)),
+             (268, 296))                                                    # F22-F23
+    identify(0x06, structure(28, (25, 'B', 0x01)))                          # F24-F25
+    limits = structure(28, (0, 'B', 5), (1, 'B', 1), (2, 'B', 64), (3, 'B', 1), (4, 'I', 2),
+                       (8, 'Q', 3), (17, 'B', 11), (25, 'B', 0x03), (26, 'H', 3))
+    identify(0x06, limits)                                                  # F26-F27
+    identify(0x06, limits, (26, 28))                                        # F28-F29
+
+    identify(0x04, structure(384, (0, 'B', 2), (128, 'H', 1), (256, 'H', 2),
+                             (268, 'I', 4096)))                             # F30-F31
+    identify(0x16, bytes(48))                                               # F32-F33
+    identify(0x16, structure(80, (4, 'B', 2), *((32 + 8 * i, 'Q', (i + 1) << 20)
+                                                for i in range(6))))        # F34-F35
+    identify(0x18, structure(384, (0, 'B', 2), (128, 'H', 1), (256, 'H', 2),
+                             (304, 'Q', 1 << 40)))                          # F36-F37
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng (build_spec_names) - values, opcodes and bits whose
+# names are those of the specification
+# ---------------------------------------------------------------------------
+#
+# Figures are those of NVMe Base 2.4.  Up to F36 each odd frame is a command and
+# the next one its CapsuleResp; from F37 on each command is followed by one
+# C2HData PDU per window of its data.
+#
+#   F1       Connect, QID 0, CATTR 0Ch                -> Figure 635
+#   F3-F9    opcodes 00h, 01h, 04h and 05h            -> Figure 143
+#   F11-F21  FCTYPE 02h, 06h, 07h, 09h, BFh and C0h   -> Figure 630
+#   F23/F24  Property Get CAP: TO 0Ah, AMS 01b        -> Figure 36
+#   F25/F26  Asynchronous Event Request: AET 110b, AEI 00h, LID 80h
+#                                                     -> Figures 151 and 156
+#   F27-F33  Get Log Page: LID C0h LSP 3h, LID 82h LSP 1h, LID 81h LSP 1h,
+#            LID 02h LSP 3h                           -> Figures 204 and 209
+#   F35      Get Log Page: LID 14h, LSP 3h            -> Figure 274
+#   F37/F38  LID 00h, LIDS0 to LIDS13; only LID 0Dh is supported
+#                                                     -> Figures 210, 211, 235
+#   F39/F40  LID 05h: ACS0 with CSE 010b, ACS1 with CSER 01b -> Figure 217
+#   F41/F42  LID 06h: 25% of a short test done, a result with DSTR Fh and one
+#            with ASTCI 2h                            -> Figures 218 and 219
+#   F43-F45  LID 0Ch, ANA Groups 5 and 9, cut in Group 5's descriptor
+#                                                     -> Figures 230 and 231
+#   F46-F48  Get Features FID 0Ch, cut in entry 2     -> Figure 476
+#   F49/F50  Identify Controller [0:600]              -> Figure 338
+
+FID_APST = 0x0C
+
+
+def build_spec_names():
+    conn = Conn(0xA900, 1_701_690_000_000_000)
+    cids = itertools.count(1)
+
+    def command(command_sqe):
+        cid = next(cids)
+        conn.emit(True, capsule_cmd_pdu(
+            command_sqe[:2] + struct.pack('<H', cid) + command_sqe[4:]))
+        return cid
+
+    def exchange(command_sqe, dw0=0, dw1=0, status=0):
+        conn.emit(False, capsule_resp_pdu(cid=command(command_sqe), dw0=dw0, dw1=dw1,
+                                          status=status))
+
+    def read(command_sqe, data, *cuts):
+        cid = command(command_sqe)
+        for start, end in zip((0, *cuts), (*cuts, len(data))):
+            conn.emit(False, c2h_data_pdu(cid=cid, payload=data[start:end], datao=start,
+                                          pdo=NVME_TCP_DATA_PDU_SIZE))
+
+    exchange(connect_attrs_sqe(0, 0, 0x0C, 0))                              # F1-F2
+    for opcode in (0x00, 0x01, 0x04, 0x05):
+        exchange(sqe(opcode, cid=0))                                        # F3-F10
+    for fctype in (0x02, FCTYPE_AUTH_RECV, 0x07, 0x09, 0xBF, 0xC0):
+        exchange(sqe(FABRICS_OPC, cid=0, nsid=fctype), status=0x01 << 1)    # F11-F22
+    exchange(sqe(FABRICS_OPC, cid=0, nsid=FCTYPE_PROP_GET, cdw10=1),
+             dw0=0x0A << 24 | 1 << 17 | 0x7F, dw1=1 << 5)                   # F23-F24
+    exchange(sqe(AQ_ASYNC_EVE_REQ, cid=0), dw0=aev_dw0(6, 0x00, 0x80))      # F25-F26
+    for lid, lsp in ((0xC0, 3), (0x82, 1), (0x81, 1), (0x02, 3), (0x14, 3)):
+        exchange(sqe(AQ_GET_LOG_PAGE, cid=0, cdw10=0x7F << 16 | lsp << 8 | lid))
+                                                                            # F27-F36
+    read(get_log_page_sqe(0, 0x00, 56), bytes(52) + struct.pack('<I', 0x00010001))
+                                                                            # F37-F38
+    read(get_log_page_sqe(0, 0x05, 8),
+         struct.pack('<II', 2 << 16 | 1, 1 << 16 | 1 << 14 | 1))            # F39-F40
+    read(get_log_page_sqe(0, 0x06, 60), struct.pack('<BBxx', 1, 25)
+         + struct.pack('<B27x', 0x0F)
+         + struct.pack('<BBBxQIQBB2x', 0x17, 1, 0x0C, 100, 0, 0, 2, 0x81))  # F41-F42
+    read(get_log_page_sqe(0, NVME_LID_ANA, 88), struct.pack('<QH6x', 1, 2)
+         + struct.pack('<IIQB15xI', 5, 1, 1, 1, 7)
+         + struct.pack('<IIQB15xI', 9, 1, 1, 1, 8), 32)                     # F43-F45
+    read(sqe(AQ_GET_FEATURES, cid=0, cdw10=FID_APST), bytes(256), 20)       # F46-F48
+    ctrl = bytearray(600)
+    ctrl[73:76] = bytes.fromhex('efcdab')                       # IEEE
+    struct.pack_into('<I', ctrl, 92, 0x2300)                    # OAES
+    ctrl[120:123] = bytes.fromhex('abcdef')                     # FGUID's OUI
+    ctrl[343] = 0xC0                                            # ANACAP
+    struct.pack_into('<H', ctrl, 520, 0x0010)                   # ONCS
+    struct.pack_into('<I', ctrl, 536, 1 << 18 | 1)              # SGLS
+    read(sqe(AQ_IDENTIFY, cid=0, cdw10=IDENTIFY_CNS_CTRL), bytes(ctrl))     # F49-F50
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-io.pcapng F137-F142 (build_ioq_nsid_evidence) - the NSID as evidence
+# of an Admin queue when no Connect is captured
+# ---------------------------------------------------------------------------
+#
+# Every I/O command uses the NSID, 0h is not a valid one, and FFFFFFFFh is
+# supported only by Flush and Cancel (NVM CS 1.3 Figure 22 notes 2 and 4).
+#
+#   F1  port 55110  Get Log Page (02h, Read), NSID FFFFFFFFh   -> Admin
+#   F2  port 55111  Get Log Page, NSID 0h                      -> Admin
+#   F3  port 55112  Abort (08h, Write Zeroes), NSID 0h         -> Admin
+#   F4  port 55113  Set Features (09h, Dataset Management), NSID 0h -> Admin
+#   F5  port 55114  Cancel (18h, Keep Alive), NSID FFFFFFFFh   -> shows nothing
+#   F6  port 55114  Read, NSID 1
+
+def build_ioq_nsid_evidence():
+    conn = Conn(0x8A80, 1_701_620_000_000_000)
+    for i, (opcode, nsid, cdw10) in enumerate((
+            (AQ_GET_LOG_PAGE, 0xFFFFFFFF, 0x7F << 16 | NVME_LID_SMART),
+            (AQ_GET_LOG_PAGE, 0, 0x7F << 16 | NVME_LID_SMART),
+            (AQ_ABORT, 0, 0), (AQ_SET_FEATURES, 0, 0x07),
+            (IOQ_CANCEL, 0xFFFFFFFF, 0))):
+        conn.emit(True, capsule_cmd_pdu(sqe(opcode, cid=1, nsid=nsid, cdw10=cdw10)),
+                  55110 + i)
+    conn.emit(True, capsule_cmd_pdu(sqe(IOQ_READ, cid=2, nsid=1)), 55114)
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-admin.pcapng F916-F928 (build_connect_small_windows)
+# ---------------------------------------------------------------------------
+#
+#   F1       Identify CID 1, PSDT 01b            the value Fabrics requires
+#   F2       CapsuleResp CID 1 with DDGST set    a Reserved bit there (Figure 31)
+#   F3       Connect CID 2, 1024 bytes of data in four R2T/H2CData pairs that
+#            cut HOSTID, SUBNQN and HOSTNQN (NVMe Base 2.4 Figure 636)
+#   F4-F11   R2T and H2CData for [0:10], [10:300], [300:600], [600:1024]
+#   F12      CapsuleResp CID 2
+#   F13      H2CTermReq with HDGST and DDGST set  Reserved there (Figure 28)
+
+def build_connect_small_windows():
+    conn = Conn(0x8B80, 1_701_630_000_000_000)
+    emit = conn.emit
+    emit(True, capsule_cmd_pdu(with_byte1(
+        sqe(AQ_IDENTIFY, cid=1, cdw10=IDENTIFY_CNS_CTRL), 0x40)))
+    emit(False, with_byte1(capsule_resp_pdu(cid=1), NVME_TCP_F_DDGST))
+    data = fabrics_h2c_connect_data()
+    emit(True, capsule_cmd_pdu(sqe_with_sgl(connect_sqe(cid=2, qid=0), sgl_descriptor(
+        0x5, SGL_SUB_CMD_DATA_BUFFER, struct.pack('<Q', 0), len(data), bytes(3)))))
+    for ttag, (start, end) in enumerate(((0, 10), (10, 300), (300, 600), (600, 1024)), 1):
+        emit(False, r2t_pdu(cid=2, ttag=ttag, r2to=start, r2tl=end - start))
+        emit(True, h2c_data_pdu(cid=2, payload=data[start:end], datao=start,
+                                pdo=NVME_TCP_DATA_PDU_SIZE, ttag=ttag, last=True))
+    emit(False, capsule_resp_pdu(cid=2))
+    emit(True, with_byte1(termreq_pdu(NVME_TCP_H2C_TERM, NVME_TCP_FES_R2T_LIMIT),
+                          NVME_TCP_F_HDGST | NVME_TCP_F_DDGST))
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-io.pcapng F186-F209 (build_data_cut) - PDUs whose data the capture cut
+# ---------------------------------------------------------------------------
+#
+# The PDU header places the data: PDO in the PDU (NVMe/TCP 1.3 Figures 30, 32
+# and 33) and DATAO in the command's data (Figures 32 and 33), also when the
+# snap length cut the data.  "kept" below is how many bytes of the data are
+# stored.  The padding is EEh.
+#
+#   Admin queue, port 55600
+#     F1/F2    Identify Controller CID 1; C2HData PDO 64, 68 bytes kept
+#     F3-F5    Identify Controller CID 2; C2HData DATAO 0, 64 bytes, whole;
+#              C2HData DATAO 64, DDGST, 24 bytes kept (FR to VER)
+#     F6       Connect CID 3, in-capsule data at PDO 128, 300 bytes kept
+#     F7       Set Features Timestamp CID 4, in-capsule at PDO 128, 2 kept
+#     F8/F9    Set Features Timestamp CID 5; H2CData PDO 64, 2 kept
+#     F10-F12  Security Receive CID 6; C2HData DATAO 0, whole; C2HData DATAO
+#              128, 100 kept, whose bytes read as a ComPacket
+#     F13-F15  Security Receive CID 7; the same with the first part cut
+#     F16/F17  Connect CID 8, Transport SGL; H2CData DATAO 256, PDO 64, 300
+#              kept (SUBNQN)
+#     F18      H2CData CID 31h, no such command, PDO 64, 10 kept
+#   I/O queue, port 55601
+#     F19      Connect QID 1, CID 1
+#     F20/F21  Read CID 2; C2HData DATAO 512, PDO 64, 10 kept
+#     F22/F23  Write CID 3; H2CData DATAO 512, PDO 64, cut in the padding
+#     F24      Write CID 4, in-capsule data at PDO 128, cut in the padding
+
+DATA_CUT_ADMIN_PORT = 55600
+DATA_CUT_IO_PORT = 55601
+
+
+def build_data_cut():
+    conn = Conn(0xB300, 1_701_790_000_000_000, DATA_CUT_ADMIN_PORT)
+    emit = conn.emit
+
+    def cut(to_ctrl, pdu, kept, port=None):
+        """Store pdu's frame with `kept` bytes from PDO on."""
+        emit(to_ctrl, pdu, port, 14 + 20 + 20 + pdu[3] + kept)
+
+    in_capsule = sgl_descriptor(0x0, SGL_SUB_IN_CAPSULE, bytes(8), 8, bytes(3))
+    connect = fabrics_h2c_connect_data()
+    timestamp = struct.pack('<Q', 0x0000018C0000ABCD)
+
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=1, cdw10=IDENTIFY_CNS_CTRL)))
+    cut(False, c2h_data_pdu(cid=1, payload=IDCTRL, pdo=64, last=True), 68)
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=2, cdw10=IDENTIFY_CNS_CTRL)))
+    emit(False, c2h_data_pdu(cid=2, payload=IDCTRL[:64], pdo=24))       # F4
+    cut(False, c2h_data_pdu(cid=2, payload=IDCTRL[64:], datao=64, pdo=24, ddgst=True,
+                            last=True), 24)
+
+    cut(True, capsule_cmd_pdu(sqe_with_sgl(connect_sqe(cid=3, qid=0), in_capsule),
+                              data=connect, pdo=128), 300)              # F6
+    cut(True, capsule_cmd_pdu(sqe_with_sgl(sqe(AQ_SET_FEATURES, cid=4, cdw10=0x0E),
+                                           in_capsule), data=timestamp, pdo=128), 2)
+    emit(True, capsule_cmd_pdu(sqe(AQ_SET_FEATURES, cid=5, cdw10=0x0E)))
+    cut(True, h2c_data_pdu(cid=5, payload=timestamp, pdo=64, last=True), 2)
+
+    first = tcg_compacket(bytes(236), 0x1000)[:128]
+    second = tcg_compacket(b'', 0x1000).ljust(128, b'\0')
+    for cid, kept in ((6, (None, 100)), (7, (100, None))):              # F10-F15
+        emit(True, capsule_cmd_pdu(sqe(AQ_SECURITY_RECV, cid=cid,
+                                       cdw10=security_cdw10(1, 0x1000), cdw11=256)))
+        for i, payload in enumerate((first, second)):
+            pdu = c2h_data_pdu(cid=cid, payload=payload, datao=i * 128, pdo=24, last=i == 1)
+            cut(False, pdu, len(payload) if kept[i] is None else kept[i])
+
+    emit(True, capsule_cmd_pdu(sqe_with_sgl(connect_sqe(cid=8, qid=0), sgl_descriptor(
+        0x5, SGL_SUB_CMD_DATA_BUFFER, bytes(8), len(connect), bytes(3)))))
+    cut(True, h2c_data_pdu(cid=8, payload=connect[256:], datao=256, pdo=64, last=True), 300)
+    cut(True, h2c_data_pdu(cid=0x31, payload=bytes(64), pdo=64, last=True), 10)
+
+    port = DATA_CUT_IO_PORT
+    block = bytes(range(256)) * 2
+    emit(True, capsule_cmd_pdu(connect_sqe(cid=1, qid=1)), port)        # F19
+    emit(True, capsule_cmd_pdu(sqe(IOQ_READ, cid=2, nsid=1, cdw12=1)), port)
+    cut(False, c2h_data_pdu(cid=2, payload=block, datao=512, pdo=64, last=True), 10, port)
+    emit(True, capsule_cmd_pdu(sqe(IOQ_WRITE, cid=3, nsid=1, cdw12=1)), port)
+    cut(True, h2c_data_pdu(cid=3, payload=block, datao=512, pdo=64, last=True), -20, port)
+    cut(True, capsule_cmd_pdu(sqe_with_sgl(sqe(IOQ_WRITE, cid=4, nsid=1), in_capsule),
+                              data=block, pdo=128), -20, port)          # F24
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-io.pcapng F210-F223 (build_hdgst_cut) - PDUs cut before the end of their
+# header digest
+# ---------------------------------------------------------------------------
+#
+# The header digest follows the PDU header (NVMe/TCP 1.3 Figures 30 to 34), so
+# the header is there also when the snap length cut the digest.  "kept" is how
+# many bytes of the PDU are stored.  All PDUs but F11 have a header digest.
+#
+#   F1-F3    Identify Controller CID 1, 74 of 76 bytes kept; its C2HData and
+#            CapsuleResp, whole
+#   F4-F6    Identify Controller CID 2, 62 kept (SQE bytes 0 to 53); C2HData,
+#            whole; CapsuleResp, 26 of 28 kept
+#   F7-F10   Set Features Timestamp CID 3; R2T, 24 kept; H2CData, 27 kept;
+#            CapsuleResp, whole
+#   F11-F13  Identify Controller CID 4; C2HData, 24 kept; CapsuleResp, 24 kept
+#   F14      Keep Alive CID 5, whole, whose PLEN leaves no room for the digest
+
+HDGST_CUT_PORT = 55700
+
+
+def with_hdgst(pdu):
+    """pdu, which is a header only, with a header digest."""
+    unit = (struct.pack('<BBBBI', pdu[0], pdu[1] | NVME_TCP_F_HDGST, pdu[2], pdu[3],
+                        len(pdu) + NVME_TCP_DIGEST_LENGTH) + pdu[8:])
+    return unit + struct.pack('<I', crc32c(unit))
+
+
+def build_hdgst_cut():
+    conn = Conn(0xB400, 1_701_800_000_000_000, HDGST_CUT_PORT)
+
+    def emit(to_ctrl, pdu, kept=None):
+        conn.emit(to_ctrl, pdu, caplen=None if kept is None else 14 + 20 + 20 + kept)
+
+    def identify(cid):
+        return with_hdgst(capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=cid, cdw10=IDENTIFY_CNS_CTRL)))
+
+    def data(cid):
+        return c2h_data_pdu(cid=cid, payload=IDCTRL, pdo=28, hdgst=True, last=True)
+
+    def response(cid):
+        return with_hdgst(capsule_resp_pdu(cid=cid))
+
+    emit(True, identify(1), 74)                                         # F1
+    emit(False, data(1))
+    emit(False, response(1))
+    emit(True, identify(2), 62)                                         # F4
+    emit(False, data(2))
+    emit(False, response(2), 26)
+    emit(True, with_hdgst(capsule_cmd_pdu(sqe(AQ_SET_FEATURES, cid=3, cdw10=0x0E))))
+    emit(False, with_hdgst(r2t_pdu(cid=3, ttag=1, r2to=0, r2tl=8)), 24)  # F8
+    emit(True, h2c_data_pdu(cid=3, payload=bytes(range(8)), pdo=28, hdgst=True, last=True), 27)
+    emit(False, response(3))
+    emit(True, capsule_cmd_pdu(sqe(AQ_IDENTIFY, cid=4, cdw10=IDENTIFY_CNS_CTRL)))   # F11
+    emit(False, data(4), 24)
+    emit(False, response(4), 24)
+    pdu = bytearray(capsule_cmd_pdu(sqe(AQ_KEEP_ALIVE, cid=5)))
+    pdu[1] |= NVME_TCP_F_HDGST
+    emit(True, bytes(pdu))                                              # F14
+    return bytes(conn.out)
+
+
+# ---------------------------------------------------------------------------
+# nvme-tcp-data-ends.pcapng F1-F49 (build_data_ends) - data that goes on past what the
+# controller has to return, and newer status codes
+# ---------------------------------------------------------------------------
+#
+# Dwords past the end of a log page are undefined (NVMe Base 2.4 Figure 204);
+# this controller clears them.  A Get Features LBA Range Type returns 4,096
+# bytes, of which NUM in the completion says how many entries are valid (NVM
+# Command Set 1.3 Figure 95).
+#
+#   F1/F2    ICReq, ICResp
+#   Asymmetric Namespace Access (LID 0Ch), 128 bytes from a descriptor on: AGID 3
+#   with NSID 9, AGID 4 without a namespace, then 60 bytes 0h
+#     F3/F4    CID 1, OT 1 and index 2, one PDU
+#     F5-F8    CID 2, LPO 16, DATAO 0 (64 bytes, ends inside AGID 4), 64 (32)
+#              and 96 (32)
+#     F9/F10   CID 3, LPO 0: NAGD 2 counts AGID 1 and one with AGID 0h
+#   Device Personalities (LID 1Dh), 512 bytes: NUMP 1, two personalities
+#     F11/F12  CID 4, one PDU
+#     F13-F15  CID 5, DATAO 0 and 256
+#     F16/F17  CID 6, LPO 8, so without the header
+#     F18/F19  CID 7, the second personality is 0h (PPS 0, inside NUMP)
+#   Get Features LBA Range Type (FID 03h), 4,096 bytes
+#     F20-F22  CID 8, NUM 0: one entry, the rest 0h
+#     F23-F25  CID 9, NUM 1: two entries, the rest A5h
+#     F26-F28  CID Ah, as F20-F22, but with an error completion
+#     F29-F31  CID Bh, DATAO 0 and 1000, LAST_PDU and SUCCESS: no completion, so
+#              Dword 0 is 0h (NVMe/TCP 1.3 section 3.3.2.1)
+#     F32-F35  CID Ch, NUM 1, DATAO 0 and 96 (inside entry 1)
+#   Set Features (FID 02h) completions, SCT 0h
+#     F36/F37  CID Dh, SC 2Eh Failed to Apply Configuration (TP4219)
+#     F38/F39  CID Eh, SC 2Fh Reserved
+#   I/O queue, port 55711, completions with SCT 1h
+#     F40/F41  Connect QID 1, CID 1
+#     F42/F43  Zone Append (7Dh) CID 2, SC B6h Invalid Zone Operation Request
+#     F44/F45  Zone Management Send (79h) CID 3, SC B7h ZRWA Resources
+#              Unavailable (Zoned Namespace Command Set 1.4 Figure 11)
+#     F46/F47  the same with CID 4, SC B5h Reserved
+#     F48/F49  the same with CID 5, SC B8h Zoned Boundary Error
+#
+# A capture of its own: the entries of CID 8, 9 and Ch decode only once the
+# completion has been seen, so the capture-wide pass-parity test cannot hold
+# for it.
+
+DATA_ENDS_ADMIN_PORT = 55710
+DATA_ENDS_IO_PORT = 55711
+NVME_LID_DEVICE_PERSONALITIES = 0x1D
+
+
+def build_data_ends():
+    conn = Conn(0xB500, 1_701_810_000_000_000, DATA_ENDS_ADMIN_PORT)
+    emit = conn.emit
+
+    def command(cid, entry, data, cuts=(), status=0, dw0=None, success=False):
+        """The command, its data in PDUs that start at 0 and at each of `cuts`
+        and, unless `success` or without a `dw0`, the completion."""
+        emit(True, capsule_cmd_pdu(entry))
+        for start, end in itertools.pairwise((0, *cuts, len(data))):
+            last = end == len(data)
+            emit(False, c2h_data_pdu(cid, data[start:end], datao=start,
+                                     pdo=NVME_TCP_DATA_PDU_SIZE, last=last,
+                                     success=last and success))
+        if dw0 is not None:
+            emit(False, capsule_resp_pdu(cid=cid, dw0=dw0, status=status))
+
+    def ana_group(agid, *nsids):
+        return (struct.pack('<IIQB15x', agid, len(nsids), 0, 1)
+                + struct.pack(f'<{len(nsids)}I', *nsids))
+
+    emit(True, icreq_pdu())
+    emit(False, icresp_pdu())
+
+    tail = (ana_group(3, 9) + ana_group(4)).ljust(128, b'\0')
+    command(1, sqe(AQ_GET_LOG_PAGE, cid=1, cdw10=NVME_LID_ANA | (31 << 16),
+                   cdw12=2, cdw14=0x800000), tail)                      # F3
+    command(2, get_log_page_sqe(2, NVME_LID_ANA, len(tail), 16), tail, (64, 96))
+    whole = struct.pack('<QH6x', 5, 2) + ana_group(1, 5) + ana_group(0)
+    command(3, get_log_page_sqe(3, NVME_LID_ANA, len(whole)), whole)
+
+    header = struct.pack('<HBBH', 1, 0, 6, 16)
+    first, second = bytes((5, 0, 0, 0, 0)), bytes((5, 1, 3, 0, 0))
+    page = (header + first + second).ljust(512, b'\0')
+    for cid, lpo, data, cuts in (                                       # F11-F19
+            (4, 0, page, ()), (5, 0, page, (256,)), (6, 8, page[8:] + bytes(8), ()),
+            (7, 0, (header + first).ljust(512, b'\0'), ())):
+        command(cid, get_log_page_sqe(cid, NVME_LID_DEVICE_PERSONALITIES, 512, lpo), data, cuts)
+
+    one = lbart_entry(0).ljust(LBART_LEN, b'\0')
+    two = (lbart_entry(0) + lbart_entry(1)).ljust(LBART_LEN, b'\xa5')
+    for cid, data, options in (                                         # F20-F35
+            (0x8, one, {'dw0': 0}), (0x9, two, {'dw0': 1}),
+            (0xA, one, {'dw0': 0, 'status': 0x02 << 1}),
+            (0xB, one, {'cuts': (LBART_SPLIT,), 'success': True}),
+            (0xC, two, {'dw0': 1, 'cuts': (96,)})):
+        command(cid, sqe(AQ_GET_FEATURES, cid=cid, nsid=1, cdw10=LBART_FID), data, **options)
+
+    for cid, sc in ((0xD, 0x2E), (0xE, 0x2F)):                          # F36-F39
+        emit(True, capsule_cmd_pdu(sqe(AQ_SET_FEATURES, cid=cid, cdw10=0x02)))
+        emit(False, capsule_resp_pdu(cid=cid, status=sc << 1))
+
+    port = DATA_ENDS_IO_PORT
+    for entry, cid, status in (                                         # F40-F49
+            (connect_sqe(cid=1, qid=1), 1, 0),
+            (sqe(0x7D, cid=2, nsid=1), 2, sct1(0xB6)),
+            (sqe(0x79, cid=3, nsid=1), 3, sct1(0xB7)),
+            (sqe(0x79, cid=4, nsid=1), 4, sct1(0xB5)),
+            (sqe(0x79, cid=5, nsid=1), 5, sct1(0xB8))):
+        emit(True, capsule_cmd_pdu(entry), port)
+        emit(False, capsule_resp_pdu(cid=cid, status=status), port)
     return bytes(conn.out)
 
 
@@ -3722,6 +5224,16 @@ def build_io_capture():
       F45-F84  build_ioq_guess             host ports 55060-55068
       F85-F93  build_rw_cdw13              host port 55070
       F94-F97  build_unknown_data          host port 55080
+      F98-F106 build_rw_cdw12_cdw13        host port 55100
+      F107-F136 build_ioq_status           host ports 55090-55092
+      F137-F142 build_ioq_nsid_evidence    host ports 55110-55114
+      F143-F146 build_truncated            host port 55120
+      F147-F156 build_h2c_digest           host port 55400
+      F157-F173 build_security             host port 55130
+      F174-F178 build_pdu_queue_parity     host port 55150
+      F179-F185 build_plen_zero            host port 55160
+      F186-F209 build_data_cut             host ports 55600/55601
+      F210-F223 build_hdgst_cut            host port 55700
     """
     head = b''.join((
         build_ioq_cqe(),
@@ -3733,7 +5245,26 @@ def build_io_capture():
     head += build_c2h_cid_zero(frame_count(head) + 1)
     head += build_h2c_keyed_sgl(frame_count(head) + 1)
     return (head + build_nlb_bounds() + build_ioq_guess() + build_rw_cdw13()
-            + build_unknown_data())
+            + build_unknown_data() + build_rw_cdw12_cdw13()
+            + build_ioq_status() + build_ioq_nsid_evidence()
+            + with_host_ports(build_truncated(), {HOST_PORT: 55120})
+            + build_h2c_digest()
+            + with_host_ports(build_security(), {HOST_PORT: 55130})
+            + with_host_ports(build_pdu_queue_parity(), {HOST_PORT: 55150})
+            + with_host_ports(build_plen_zero(), {HOST_PORT: 55160})
+            + build_data_cut() + build_hdgst_cut())
+
+
+def build_data_ends_capture():
+    """nvme-tcp-data-ends.pcapng: builders whose frames differ between
+    passes (NVMe decodes with later evidence, or TCP names the reassembly
+    frame), a section each:
+
+      F1-F49   build_data_ends             host ports 55710/55711
+      F50-F62  build_ddgst_truncated       host ports 55500-55502
+      F63-F67  build_split_header          host port 55000
+    """
+    return build_data_ends() + build_ddgst_truncated() + build_split_header()
 
 
 def main():
@@ -3742,14 +5273,8 @@ def main():
     for name, builder in (
             ('nvme-tcp-admin.pcapng', build_admin_capture),
             ('nvme-tcp-io.pcapng', build_io_capture),
-            ('nvme-tcp-truncated.pcapng', build_truncated),
-            ('nvme-tcp-h2c-digest.pcapng', build_h2c_digest),
-            ('nvme-tcp-security.pcapng', build_security),
-            ('nvme-tcp-plen-zero.pcapng', build_plen_zero),
-            ('nvme-tcp-pdu-queue-parity.pcapng', build_pdu_queue_parity),
-            ('nvme-tcp-ddgst-truncated.pcapng', build_ddgst_truncated),
-            ('nvme-tcp-split-header.pcapng', build_split_header),
-            ('nvme-tcp-fdp-events.pcapng', build_fdp_events)):
+            ('nvme-tcp-fdp-events.pcapng', build_fdp_events),
+            ('nvme-tcp-data-ends.pcapng', build_data_ends_capture)):
         path = os.path.join(captures, name)
         data = builder()
         with open(path, 'wb') as f:

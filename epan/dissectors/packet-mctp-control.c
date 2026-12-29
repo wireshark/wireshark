@@ -78,6 +78,7 @@ static int hf_mctp_ctrl_get_ver_major;
 static int hf_mctp_ctrl_get_ver_minor;
 static int hf_mctp_ctrl_get_ver_update;
 static int hf_mctp_ctrl_get_ver_alpha;
+static int hf_mctp_ctrl_get_ver_vendor_data;
 
 /* Get Message Type Support (DSP0236 1.3.3, Table 19) */
 static int hf_mctp_ctrl_msg_type_count;
@@ -188,6 +189,7 @@ static int ett_mctp_ctrl_routing_update_entry;
 static expert_field ei_mctp_ctrl_ver_bcd;
 static expert_field ei_mctp_ctrl_ver_alpha;
 static expert_field ei_mctp_ctrl_length;
+static expert_field ei_mctp_ctrl_excess;
 static expert_field ei_mctp_ctrl_ic;
 static expert_field ei_mctp_ctrl_phys_addr_size;
 static expert_field ei_mctp_ctrl_unmatched_response;
@@ -223,7 +225,8 @@ typedef struct {
     uint8_t ver_selector;
 } mctp_ctrl_transaction;
 
-/* DSP0236 1.3.3 Table 12 - MCTP control command numbers. */
+/* DSP0236 1.3.3 Table 12 - MCTP control command numbers; 0x15 and 0x1a-0x1e
+ * are from DSP0236 1.4.0 Table 12. */
 static const range_string command_vals[] = {
     { 0x00, 0x00, "Reserved" },
     { 0x01, 0x01, "Set Endpoint ID" },
@@ -246,12 +249,20 @@ static const range_string command_vals[] = {
     { 0x12, 0x12, "Request TX Rate Limit" },
     { 0x13, 0x13, "Update Rate Limit" },
     { 0x14, 0x14, "Query Supported Interfaces" },
-    { 0x15, 0xef, "Reserved" },
+    { 0x15, 0x15, "Query Endpoint Advanced Capabilities" },
+    { 0x16, 0x19, "Reserved" },
+    { 0x1a, 0x1a, "Request EID Pool" },
+    { 0x1b, 0x1b, "Release EID Pool" },
+    { 0x1c, 0x1c, "Query Supported Recovery Actions" },
+    { 0x1d, 0x1d, "Recovery Request" },
+    { 0x1e, 0x1e, "Query MCTP Device Type" },
+    { 0x1f, 0xef, "Reserved" },
     { 0xf0, 0xff, "Transport Specific" },
     { 0,    0,    NULL },
 };
 
-/* DSP0236 1.3.3 Table 13 - MCTP control message completion codes. */
+/* DSP0236 1.3.3 Table 13 - MCTP control message completion codes; 0x06 is
+ * from DSP0236 1.4.0 Table 13. */
 static const range_string cc_vals[] = {
     { 0x00, 0x00, "Success" },
     { 0x01, 0x01, "Error" },
@@ -259,7 +270,8 @@ static const range_string cc_vals[] = {
     { 0x03, 0x03, "Error: invalid length" },
     { 0x04, 0x04, "Error: not ready" },
     { 0x05, 0x05, "Error: unsupported command" },
-    { 0x06, 0x7F, "Reserved" },
+    { 0x06, 0x06, "Delayed response" },
+    { 0x07, 0x7F, "Reserved" },
     { 0x80, 0xFF, "Command Specific" },
     { 0,    0,    NULL },
 };
@@ -283,6 +295,10 @@ static const true_false_string tfs_rq = { "Request", "Response" };
 #define MCTP_CTRL_CMD_REQUEST_TX_RATE   0x12
 #define MCTP_CTRL_CMD_UPDATE_RATE       0x13
 #define MCTP_CTRL_CMD_QUERY_INTERFACES  0x14
+#define MCTP_CTRL_CMD_REQUEST_EID_POOL  0x1a
+#define MCTP_CTRL_CMD_RELEASE_EID_POOL  0x1b
+
+#define MCTP_CTRL_CC_DELAYED_RESPONSE   0x06
 
 /* DSP0236 1.3.3 Table 2: the broadcast EID. */
 #define MCTP_CTRL_EID_BROADCAST 0xFF
@@ -296,7 +312,8 @@ static const true_false_string tfs_rq = { "Request", "Response" };
 #define MCTP_CTRL_ROUTING_ENTRY_HDR_LEN 6
 
 /* Fixed message-body length including the headers, or 0 if the layout is
- * open (DSP0236 1.3.3 Tables 14-39; Table 32's TU fields overlap). */
+ * open or not decoded (DSP0236 1.3.3 Tables 14-39; Table 32's TU fields
+ * overlap). */
 static unsigned
 mctp_ctrl_fixed_length(unsigned cmd, bool rq, unsigned cc)
 {
@@ -309,8 +326,15 @@ mctp_ctrl_fixed_length(unsigned cmd, bool rq, unsigned cc)
 
     /* Section 12.3: errors carry no parametric data unless the command
      * explicitly defines it. Neither Table 18 nor Table 24's 80h does. */
-    if (!rq && cc != 0)
+    if (!rq && cc != 0) {
+        /* DSP0236 1.4.0 Tables 40 and 42 do: a delayed response has a handle
+         * to retrieve the rest with. */
+        if (cc == MCTP_CTRL_CC_DELAYED_RESPONSE &&
+            (cmd == MCTP_CTRL_CMD_REQUEST_EID_POOL ||
+             cmd == MCTP_CTRL_CMD_RELEASE_EID_POOL))
+            return 0;
         return 4;
+    }
     if (cmd < array_length(request_lengths))
         return rq ? request_lengths[cmd] : success_lengths[cmd];
     /* Table 39 leaves the request data to the binding, but its response
@@ -324,8 +348,8 @@ mctp_ctrl_fixed_length(unsigned cmd, bool rq, unsigned cc)
  * format byte: Get Version (Table 18), Get Message Types (Table 19), Get
  * Vendor Defined Message Support with ID format 0 or 1 (Tables 20/21), Get
  * Routing Table Entries (Tables 26/27), Resolve UUID (Tables 33/34) and
- * Query Supported Interfaces (Table 38).  Transport-specific and reserved
- * commands' data is opaque. */
+ * Query Supported Interfaces (Table 38).  The data of transport-specific,
+ * reserved and undecoded commands is opaque. */
 static bool
 mctp_ctrl_count_delimited(tvbuff_t *tvb, unsigned cmd)
 {
@@ -827,14 +851,21 @@ dissect_mctp_ctrl_get_version(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tre
         const mctp_ctrl_transaction *trans;
         proto_item *count_item;
 
+        trans = (const mctp_ctrl_transaction *)p_get_proto_data(
+                    wmem_file_scope(), pinfo, proto_mctp_ctrl, 0);
+        /* The response to a 7Eh/7Fh request has a vendor-specific format
+         * (12.7.1 NOTE, Table 18), so none of the layout below applies. */
+        if (trans && trans->has_ver_selector &&
+            (trans->ver_selector == 0x7e || trans->ver_selector == 0x7f)) {
+            if (tvb_reported_length(tvb) > offset)
+                proto_tree_add_item(tree, hf_mctp_ctrl_get_ver_vendor_data,
+                                    tvb, offset, -1, ENC_NA);
+            return tvb_reported_length(tvb);
+        }
         count_item = proto_tree_add_item_ret_uint(tree, hf_mctp_ctrl_get_ver_count,
                                      tvb, offset, 1, ENC_NA, &count);
         offset += 1;
-        /* 7Eh/7Fh responses are vendor-defined (Table 18). */
-        trans = (const mctp_ctrl_transaction *)p_get_proto_data(
-                    wmem_file_scope(), pinfo, proto_mctp_ctrl, 0);
-        if (count == 0 && trans && trans->has_ver_selector &&
-            trans->ver_selector != 0x7e && trans->ver_selector != 0x7f)
+        if (count == 0 && trans && trans->has_ver_selector)
             expert_add_info_format(pinfo, count_item, &ei_mctp_ctrl_invalid_value,
                 "Version Number Entry count is 1-based; 0 is invalid (DSP0236 Get MCTP Version Support message)");
         for (i = 0; i < count; i++) {
@@ -1119,7 +1150,7 @@ dissect_mctp_ctrl_query_hop(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             if (remaining > 4) {
                 proto_item *pi = proto_tree_add_item(tree, hf_mctp_ctrl_excess,
                                     tvb, offset, remaining - 4, ENC_NA);
-                expert_add_info_format(pinfo, pi, &ei_mctp_ctrl_length,
+                expert_add_info_format(pinfo, pi, &ei_mctp_ctrl_excess,
                     "Query Hop response has %u bytes beyond its 4-byte "
                     "transmission unit fields (DSP0236 Query Hop message)", remaining - 4);
                 offset += remaining - 4;
@@ -1493,8 +1524,10 @@ mctp_ctrl_track(packet_info *pinfo, bool rq, unsigned cmd, unsigned iid)
                 /* A null-EID request with no physical addresses to tell
                  * its targets apart: the first response takes it. */
                 wmem_map_remove(mctp_ctrl_requests, &key);
-            } else if (trans) {
-                /* Each endpoint answers a broadcast request once. */
+            } else if (trans && (phys_src || src != MCTP_CTRL_EID_NULL)) {
+                /* Each endpoint answers a broadcast request once.  Those with
+                 * neither an EID nor a known physical address look alike, so
+                 * every response from them pairs. */
                 void *responder = GUINT_TO_POINTER(0x80000000U |
                                                    (phys_src << 8) | src);
 
@@ -1612,7 +1645,7 @@ dissect_mctp_ctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                                  tvb, 2, 1, ENC_NA, &cmd);
     /* command_vals covers 0x00-0xff, so the fallback is never used. */
     cmd_str = rval_to_str_const(cmd, command_vals, "MCTP Control");
-    cmd_name = (cmd == 0 || (cmd >= 0x15 && cmd <= 0xef))
+    cmd_name = strcmp(cmd_str, "Reserved") == 0
         ? wmem_strdup_printf(pinfo->pool, "Reserved command 0x%02x", cmd)
         : cmd_str;
 
@@ -1691,10 +1724,16 @@ dissect_mctp_ctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
         expected = mctp_ctrl_fixed_length(cmd, rq, cc);
         if (expected && len != expected) {
             proto_item *length_item = cmd_item;
-            if (len > expected)
+            expert_field *length_ei = &ei_mctp_ctrl_length;
+            /* Bytes past the layout leave it decodable: DSP0236 12.3 has a
+             * requester ignore data after an error completion code, and
+             * Table 13 answers a long request with ERROR_INVALID_LENGTH. */
+            if (len > expected) {
                 length_item = proto_tree_add_item(mctp_ctrl_tree, hf_mctp_ctrl_excess,
                     tvb, expected, -1, ENC_NA);
-            expert_add_info_format(pinfo, length_item, &ei_mctp_ctrl_length,
+                length_ei = &ei_mctp_ctrl_excess;
+            }
+            expert_add_info_format(pinfo, length_item, length_ei,
                 "%s %s%s requires exactly %u bytes, but %u bytes are reported",
                 cmd_str,
                 rq ? "request" : "response", !rq && cc ? " (non-success)" : "",
@@ -1715,7 +1754,7 @@ dissect_mctp_ctrl(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
             proto_item *pi = proto_tree_add_item(mctp_ctrl_tree,
                                 hf_mctp_ctrl_excess, tvb, payload_start,
                                 len - payload_start, ENC_NA);
-            expert_add_info_format(pinfo, pi, &ei_mctp_ctrl_length,
+            expert_add_info_format(pinfo, pi, &ei_mctp_ctrl_excess,
                 "%s response has %u bytes beyond the data its count or "
                 "format gives", cmd_str, len - payload_start);
             payload_start = len;
@@ -1911,6 +1950,12 @@ proto_register_mctp_control(void)
             FT_UINT8, BASE_CUSTOM, CF_FUNC(mctp_ctrl_fmt_version_alpha), 0,
             "0x00 when the field is not used, otherwise one of the US-ASCII"
             " alphabetic characters [a-z, A-Z]", HFILL },
+        },
+        { &hf_mctp_ctrl_get_ver_vendor_data,
+          { "Vendor-defined version data", "mctpc.get_ver.vendor_data",
+            FT_BYTES, SEP_SPACE, NULL, 0,
+            "Response to message type 7Eh/7Fh, whose format is vendor-specific"
+            " (DSP0236 section 12.7.1)", HFILL },
         },
         /* Get Message Type Support (DSP0236 1.3.3, Table 19) */
         { &hf_mctp_ctrl_msg_type_count,
@@ -2347,7 +2392,11 @@ proto_register_mctp_control(void)
     static ei_register_info ei[] = {
         { &ei_mctp_ctrl_length,
           { "mctpc.length.invalid", PI_MALFORMED, PI_ERROR,
-            "MCTP Control message length does not match its command layout", EXPFILL }
+            "MCTP Control message is shorter than its command layout", EXPFILL }
+        },
+        { &ei_mctp_ctrl_excess,
+          { "mctpc.length.excess", PI_PROTOCOL, PI_WARN,
+            "MCTP Control message has bytes beyond its command layout", EXPFILL }
         },
         { &ei_mctp_ctrl_ver_bcd,
           { "mctpc.get_ver.entry.invalid_bcd", PI_PROTOCOL, PI_WARN,

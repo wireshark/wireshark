@@ -153,7 +153,7 @@ nvme_mi_admin_set_fid_prohibited(uint8_t fid)
     }
 }
 
-/* Base 2.3 Figure 142: opcode bits 1:0 give the data transfer direction. */
+/* Base 2.4 Figure 143: opcode bits 1:0 give the data transfer direction. */
 enum nvme_mi_admin_transfer {
     ADMIN_TRANSFER_NONE,
     ADMIN_TRANSFER_REQUEST,
@@ -209,11 +209,11 @@ nvme_mi_admin_data_rule(tvbuff_t *tvb, uint8_t opcode, uint64_t *required,
         default:
             return ADMIN_DATA_UNKNOWN;
         }
-    case NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS:
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV:
         /* Base 2.4 Figure 375: SEL 00h-05h return data; 06h+ reserved or VS. */
         *what = "Manage Exported NVM Subsystem Receive SEL";
         return sel8 <= 0x05 ? ADMIN_DATA_SOME : ADMIN_DATA_UNKNOWN;
-    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS:
+    case NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND:
         /* Base 2.4 Figures 397-398: Delete names the subsystem in the data
          * buffer only while ESUBIDV is cleared. */
         *what = "Manage Exported NVM Subsystem Send SEL";
@@ -233,7 +233,9 @@ nvme_mi_admin_data_rule(tvbuff_t *tvb, uint8_t opcode, uint64_t *required,
         return (sel8 == 0x01 || sel8 == 0x02) ? ADMIN_DATA_SOME
                                               : ADMIN_DATA_UNKNOWN;
     case NVME_AQ_OPC_SECURITY_SEND:
-        /* Base 2.4 Figure 462: TL as in SPC-5, where 0h transfers no data. */
+        /* Base 2.4 Figure 462: TL as in SPC-5; TCG SIIS Table 23 gives it
+         * as the number of bytes to transfer, and MI 2.2 Figure 139 has
+         * DLEN equal the Request Data the command requires. */
         *required = cdw11;
         *what = "Security Send Transfer Length";
         return ADMIN_DATA_EXACT;
@@ -394,7 +396,8 @@ nvme_mi_admin_command_aborted(packet_info *pinfo,
 }
 
 /* Security Send/Receive Response Data: narrow the request's state
- * eligibility to this response.  A Replay never advances TCG state. */
+ * eligibility to this response.  A Replay advances TCG state only when it is
+ * the response of record. */
 static void
 nvme_mi_admin_security_resp(tvbuff_t *tvb, proto_tree *admin_tree,
                             const struct nvme_mi_admin_req_ctx *req,
@@ -416,12 +419,34 @@ nvme_mi_admin_security_resp(tvbuff_t *tvb, proto_tree *admin_tree,
         nvme_mi_admin_mark_security_state_integrity(admin_tree, tvb);
 }
 
+/* Whether DOFST and DLEN select bytes inside the 'size' bytes of 'what'.  With
+ * 'dlen_flagged', DLEN already has an expert info and gets no other. */
+static bool
+nvme_mi_admin_check_window(packet_info *pinfo, const struct nvme_mi_admin_req_ctx *req,
+                           proto_item *doff_it, proto_item *dlen_it,
+                           bool dlen_flagged, uint64_t size, const char *what)
+{
+    if (req->dofst >= size) {
+        expert_add_info_format(pinfo, doff_it, &ei_nvme_mi_admin_invalid_dofst,
+                               "Data Offset %u is outside the %" PRIu64 "-byte %s",
+                               req->dofst, size, what);
+        return false;
+    }
+    if (!dlen_flagged && (uint64_t)req->dofst + req->dlen > size) {
+        expert_add_info_format(pinfo, dlen_it, &ei_nvme_mi_admin_invalid_dlen,
+                               "Data Offset %u plus Data Length %u exceeds the %"
+                               PRIu64 "-byte %s", req->dofst, req->dlen, size, what);
+        return false;
+    }
+    return true;
+}
+
 static int
 dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *admin_tree,
                               proto_item *it, unsigned len,
-                              struct nvme_mi_transaction *trans, bool integrity_ok,
-                              bool meb)
+                              const struct nvme_mi_dissect_ctx *ctx)
 {
+    struct nvme_mi_transaction *trans = ctx->trans;
     static int * const nvme_mi_admin_flags[] = {
         &hf_nvme_mi_admin_flags_ish,
         &hf_nvme_mi_admin_flags_dofstv,
@@ -523,11 +548,11 @@ dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *adm
         expert_add_info_format(pinfo, dlen_it, &ei_nvme_mi_admin_invalid_dlen,
                                "Data Length %u is nonzero for an Admin command"
                                " defined to transfer no data", req->dlen);
-    else if (!meb && transfer == ADMIN_TRANSFER_REQUEST && req->dlen > len - 64)
+    else if (!ctx->meb && transfer == ADMIN_TRANSFER_REQUEST && req->dlen > len - 64)
         expert_add_info_format(pinfo, dlen_it, &ei_nvme_mi_admin_invalid_dlen,
                                "Data Length %u must equal the %u-byte NVMe"
                                " Request Data field", req->dlen, len - 64);
-    else if (!meb && len - 64 > req->dlen)
+    else if (!ctx->meb && len - 64 > req->dlen)
         expert_add_info_format(pinfo, dlen_it, &ei_nvme_mi_admin_invalid_dlen,
                                "Data Length %u is shorter than the %u-byte NVMe"
                                " Request Data field the message carries",
@@ -565,75 +590,45 @@ dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *adm
                         !(req->dofst & 3) && !(req->dlen & 3) &&
                         req->dlen != 0 && req->dlen <= 4096;
     if (transfer_semantics_known && opcode == NVME_AQ_OPC_IDENTIFY) {
-        if (req->dofst >= 4096) {
-            expert_add_info_format(pinfo, doff_it,
-                                   &ei_nvme_mi_admin_invalid_dofst,
-                                   "Data Offset %u is outside the 4096-byte"
-                                   " Identify completion data", req->dofst);
+        if (!nvme_mi_admin_check_window(pinfo, req, doff_it, dlen_it, false, 4096,
+                                        "Identify completion data"))
             req->window_valid = false;
-        } else if (req->dlen == 0) {
+        else if (req->dlen == 0)
             expert_add_info_format(pinfo, dlen_it,
                                    &ei_nvme_mi_admin_invalid_dlen,
                                    "Data Length is zero for the 4096-byte"
                                    " Identify completion data");
-            req->window_valid = false;
-        } else if ((uint64_t)req->dofst + req->dlen > 4096) {
-            expert_add_info_format(pinfo, dlen_it,
-                                   &ei_nvme_mi_admin_invalid_dlen,
-                                   "Data Offset %u plus Data Length %u exceeds"
-                                   " the 4096-byte Identify completion data",
-                                   req->dofst, req->dlen);
-            req->window_valid = false;
-        }
     }
-    /* Base 2.3 Figures 201 and 202: NUMD, not DLEN, sizes a log page. */
+    /* Base 2.4 Figures 204 and 205: NUMD, not DLEN, sizes a log page. */
     if (transfer_semantics_known && opcode == NVME_AQ_OPC_GET_LOG_PAGE) {
+        uint32_t cdw10 = tvb_get_letohl(tvb, 40);
         uint64_t completion_data_len =
-            ((uint64_t)((tvb_get_letohl(tvb, 40) >> 16) |
+            ((uint64_t)((cdw10 >> 16) |
                         ((tvb_get_letohl(tvb, 44) & 0xffff) << 16)) + 1) * 4;
-        if (req->dofst >= completion_data_len) {
-            expert_add_info_format(pinfo, doff_it,
-                                   &ei_nvme_mi_admin_invalid_dofst,
-                                   "Data Offset %u is outside the %"
-                                   PRIu64 "-byte Get Log Page completion data",
-                                   req->dofst, completion_data_len);
+        /* The Action (LSP bits 1:0) of a Persistent Event Log read (LID 0Dh,
+         * Base 2.4 Figure 232).  10b and 11b ignore NUMD: Release Context
+         * returns no log page data, and Read 512 Bytes of Header 512 bytes. */
+        unsigned pel_act = (cdw10 & 0xff) == 0x0d ? (cdw10 >> 8) & 0x3 : 0;
+        if (pel_act == 3)
+            completion_data_len = 512;
+        if (pel_act == 2 ||
+            !nvme_mi_admin_check_window(pinfo, req, doff_it, dlen_it, false,
+                                        completion_data_len,
+                                        "Get Log Page completion data"))
             req->window_valid = false;
-        } else if (req->dlen == 0) {
+        else if (req->dlen == 0)
             expert_add_info_format(pinfo, dlen_it,
                                    &ei_nvme_mi_admin_invalid_dlen,
                                    "Data Length is zero for Get Log Page"
                                    " completion data");
-            req->window_valid = false;
-        } else if ((uint64_t)req->dofst + req->dlen > completion_data_len) {
-            expert_add_info_format(pinfo, dlen_it,
-                                   &ei_nvme_mi_admin_invalid_dlen,
-                                   "Data Offset %u plus Data Length %u exceeds"
-                                   " the %" PRIu64 "-byte Get Log Page"
-                                   " completion data",
-                                   req->dofst, req->dlen, completion_data_len);
-            req->window_valid = false;
-        }
     }
     /* NVM CS 1.3 Figure 137: MNDW, 0's based, caps the completion data. */
     if (transfer_semantics_known && opcode == NVME_AQ_OPC_GET_LBA_STATUS) {
         uint64_t max_bytes = ((uint64_t)tvb_get_letohl(tvb, 48) + 1) * 4;
-        if (req->dofst >= max_bytes) {
-            expert_add_info_format(pinfo, doff_it,
-                                   &ei_nvme_mi_admin_invalid_dofst,
-                                   "Data Offset %u is outside the %" PRIu64
-                                   "-byte maximum Get LBA Status completion"
-                                   " data", req->dofst, max_bytes);
+        if (!nvme_mi_admin_check_window(pinfo, req, doff_it, dlen_it, dlen_flagged,
+                                        max_bytes,
+                                        "maximum Get LBA Status completion data"))
             req->window_valid = false;
-        } else if (!dlen_flagged && req->dlen != 0 &&
-                   (uint64_t)req->dofst + req->dlen > max_bytes) {
-            expert_add_info_format(pinfo, dlen_it,
-                                   &ei_nvme_mi_admin_invalid_dlen,
-                                   "Data Offset %u plus Data Length %u exceeds"
-                                   " the %" PRIu64 "-byte maximum Get LBA"
-                                   " Status completion data",
-                                   req->dofst, req->dlen, max_bytes);
-            req->window_valid = false;
-        }
     }
     /* MI 2.2 Figure 139: DLEN against the data the command dwords define. */
     bool get_window_ok = false;
@@ -678,22 +673,12 @@ dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *adm
                                    "Data Offset %u is nonzero; the %s returns"
                                    " no Response Data", req->dofst, what);
         } else if (rule == ADMIN_DATA_SOME && get_size) {
-            if (req->dofst >= get_size)
-                expert_add_info_format(pinfo, doff_it,
-                                       &ei_nvme_mi_admin_invalid_dofst,
-                                       "Data Offset %u is outside the %u-byte"
-                                       " %s completion data", req->dofst,
-                                       get_size, what);
-            else if (!dlen_flagged && req->dlen != 0 &&
-                     (uint64_t)req->dofst + req->dlen > get_size)
-                expert_add_info_format(pinfo, dlen_it,
-                                       &ei_nvme_mi_admin_invalid_dlen,
-                                       "Data Offset %u plus Data Length %u"
-                                       " exceeds the %u-byte %s completion"
-                                       " data", req->dofst, req->dlen,
-                                       get_size, what);
-            else if (!dlen_flagged && req->dlen != 0 && !(req->dofst & 3))
-                get_window_ok = true;
+            get_window_ok =
+                nvme_mi_admin_check_window(pinfo, req, doff_it, dlen_it,
+                                           dlen_flagged, get_size,
+                                           wmem_strdup_printf(pinfo->pool,
+                                                              "%s completion data", what)) &&
+                !dlen_flagged && req->dlen != 0 && !(req->dofst & 3);
         }
     }
     req->window_valid |= get_window_ok;
@@ -732,38 +717,26 @@ dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *adm
         security_send_invalid =
             nvme_mi_admin_security_req(tvb, admin_tree, req,
                                        trans, (uint16_t)ctlid, len,
-                                       integrity_ok, meb);
+                                       ctx->integrity_ok, ctx->meb);
     if (opcode == NVME_AQ_OPC_SECURITY_RECV &&
         nvme_mi_admin_secp_al_is_bytes(req->cmd.cmd_ctx.security.secp) &&
-        req->cmd.cmd_ctx.security.xfer_len != 0) {
-        uint32_t al = req->cmd.cmd_ctx.security.xfer_len;
-        if (req->dofst >= al)
-            expert_add_info_format(pinfo, doff_it,
-                                   &ei_nvme_mi_admin_invalid_dofst,
-                                   "Data Offset %u is outside the %u-byte"
-                                   " Security Receive Allocation Length",
-                                   req->dofst, al);
-        else if (!dlen_flagged && req->dlen != 0 &&
-                 (uint64_t)req->dofst + req->dlen > al)
-            expert_add_info_format(pinfo, dlen_it,
-                                   &ei_nvme_mi_admin_invalid_dlen,
-                                   "Data Offset %u plus Data Length %u exceeds"
-                                   " the %u-byte Security Receive Allocation"
-                                   " Length", req->dofst, req->dlen, al);
-    }
+        req->cmd.cmd_ctx.security.xfer_len != 0)
+        nvme_mi_admin_check_window(pinfo, req, doff_it, dlen_it, dlen_flagged,
+                                   req->cmd.cmd_ctx.security.xfer_len,
+                                   "Security Receive Allocation Length");
     /* The Persistent Event Log reporting context is per NVM subsystem, so
-     * per endpoint (Base 2.3 section 5.2.12.1.14). */
+     * per endpoint (Base 2.4 section 5.2.13.1.14). */
     if (opcode == NVME_AQ_OPC_GET_LOG_PAGE)
         req->cmd.cmd_ctx.get_logpage.scope = trans ? trans->endpoint : NULL;
 
     /* Publish before the request data, which may throw. */
     nvme_mi_trans_publish_body_ctx(pinfo, trans, req, sizeof(*req));
 
-    if (len > 64 && (security_send_invalid || meb)) {
+    if (len > 64 && (security_send_invalid || ctx->meb)) {
         proto_item *data_it = proto_tree_add_item(admin_tree, hf_nvme_mi_admin_data,
                                                   tvb, 64, -1, ENC_NA);
-        if (meb && (transfer == ADMIN_TRANSFER_REQUEST ||
-                    transfer == ADMIN_TRANSFER_BIDIRECTIONAL))
+        if (ctx->meb && (transfer == ADMIN_TRANSFER_REQUEST ||
+                         transfer == ADMIN_TRANSFER_BIDIRECTIONAL))
             expert_add_info(pinfo, data_it, &ei_nvme_mi_admin_meb_inline_data);
     } else if (len > 64) {
         /* DOFST applies to Response Data only (Figure 139). */
@@ -796,9 +769,11 @@ dissect_nvme_mi_admin_request(tvbuff_t *tvb, packet_info *pinfo, proto_tree *adm
 static int
 dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *admin_tree,
                                proto_item *it, unsigned len,
-                               struct nvme_mi_transaction *trans, bool integrity_ok,
-                               bool replay, bool replay_response, bool meb)
+                               const struct nvme_mi_dissect_ctx *ctx)
 {
+    struct nvme_mi_transaction *trans = ctx->trans;
+    /* A replay that is not the response of record has no state effects. */
+    bool stale = ctx->replay && !ctx->replay_response;
     /* Opcode from the matching request; opc_resp_it may be NULL. */
     unsigned opcode;
     proto_item *opc_resp_it;
@@ -846,8 +821,8 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
         bool cqe_success = req &&
                            (tvb_get_letohs(tvb, 14) & 0x0ffe) == 0;
         /* This is the non-integrity half of Security state eligibility. */
-        bool completion_ok = !replay && cqe_success;
-        bool mics_ok = req && integrity_ok && trans->req_integrity_ok;
+        bool completion_ok = !stale && cqe_success;
+        bool mics_ok = req && ctx->integrity_ok && trans->req_integrity_ok;
         /* The response's own decode changes this copy, not the request's
          * context, which later frames and passes read. */
         struct nvme_cmd_ctx cqe_cmd = { 0 };
@@ -856,8 +831,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
 
         if (!cqe_success)
             nvme_mi_admin_security_send_failed(pinfo, trans, req,
-                                               replay && !replay_response,
-                                               integrity_ok);
+                                               stale, ctx->integrity_ok);
 
         proto_item *cqe_dw0 = proto_tree_add_item(admin_tree,
                                                hf_nvme_mi_admin_cqe_dw0,
@@ -870,7 +844,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
                                        &cqe_cmd);
         }
 
-        /* CQE DW1 is Command Specific (NVMe Base 2.3 Figure 96). */
+        /* CQE DW1 is Command Specific (NVMe Base 2.4 Figure 97). */
         proto_tree_add_item(admin_tree, hf_nvme_mi_admin_cqe_dw1,
                             tvb, 8, 4, ENC_LITTLE_ENDIAN);
         if (req)
@@ -878,7 +852,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
                                        tvb_get_uint16(tvb, 14, ENC_LITTLE_ENDIAN),
                                        &cqe_cmd);
 
-        /* CQE DW3: CID and status (NVMe Base 2.3 Figure 96). */
+        /* CQE DW3: CID and status (NVMe Base 2.4 Figure 97). */
         proto_tree_add_item(admin_tree, hf_nvme_mi_admin_cqe_dw3,
                             tvb, 12, 4, ENC_LITTLE_ENDIAN);
         uint32_t cid;
@@ -909,7 +883,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
             data_it = proto_tree_add_item(admin_tree, hf_nvme_mi_admin_data,
                                           tvb, 16, -1, ENC_NA);
             data_vis_it = data_it;
-            if (req && !meb) {
+            if (req && !ctx->meb) {
                 unsigned off = req->dofst;
                 /* Base 2.4 Figure 92: data transfer 00b and 01b return no
                  * data to the host; nor does Get Features SEL 011b. */
@@ -938,10 +912,12 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
                                                ett_nvme_mi_admin_data,
                                                &data_sub_it, "Data");
                     struct nvme_data_origin origin = {
-                        .prov = integrity_ok
+                        .prov = ctx->integrity_ok
                                     ? NVME_DATA_PROV_RESPONSE
                                     : NVME_DATA_PROV_NONE,
                         .window = NVME_DATA_WINDOW_EXPLICIT,
+                        /* Dword 0 was decoded into cqe_cmd above. */
+                        .completion_first = true,
                         .offset = off,
                         .level0_prefix =
                             req->cmd.opcode == NVME_AQ_OPC_SECURITY_RECV &&
@@ -999,7 +975,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
                                            " more than the %u bytes the"
                                            " request's Data Length selected",
                                            data_len, req->dlen);
-            } else if (req && meb && data_len) {
+            } else if (req && ctx->meb && data_len) {
                 expert_add_info_format(pinfo, data_it, &ei_nvme_mi_admin_meb_inline_data,
                                        "Response Data carried inline although the"
                                        " request set MEB to 1 (NVMe-MI 'NVMe-MI"
@@ -1008,7 +984,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
         }
 
         /* A successful valid window owes exactly DLEN bytes (Figure 139). */
-        if (req && !meb && req->window_valid && len - 16 < req->dlen &&
+        if (req && !ctx->meb && req->window_valid && len - 16 < req->dlen &&
             cqe_success)
             expert_add_info_format(pinfo, data_vis_it ? data_vis_it : it,
                                    &ei_nvme_mi_admin_short_response,
@@ -1022,7 +998,7 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
         else if (status != NVME_MI_STATUS_MORE_PROCESSING_REQUIRED)
             nvme_mi_admin_security_send_failed(pinfo, trans,
                 opcode_known ? (struct nvme_mi_admin_req_ctx *)trans->body_ctx : NULL,
-                replay && !replay_response, integrity_ok);
+                stale, ctx->integrity_ok);
         if (len > 4 && !success &&
             nvme_mi_status_has_response_format(status)) {
             proto_item *surplus = proto_tree_add_item(admin_tree,
@@ -1045,7 +1021,6 @@ dissect_nvme_mi_admin_response(tvbuff_t *tvb, packet_info *pinfo, proto_tree *ad
     return tvb_captured_length(tvb);
 }
 
-/* integrity_ok selects data provenance; replay suppresses TCG state. */
 static int
 dissect_nvme_mi_admin(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
                       void *data)
@@ -1063,13 +1038,9 @@ dissect_nvme_mi_admin(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree,
     proto_item_set_text(it, "NVMe Admin %s", ctx->resp ? "response" : "request");
 
     if (ctx->resp)
-        return dissect_nvme_mi_admin_response(tvb, pinfo, admin_tree, it, len, ctx->trans,
-                                              ctx->integrity_ok, ctx->replay,
-                                              ctx->replay_response, ctx->meb);
+        return dissect_nvme_mi_admin_response(tvb, pinfo, admin_tree, it, len, ctx);
 
-    /* Request */
-    return dissect_nvme_mi_admin_request(tvb, pinfo, admin_tree, it, len, ctx->trans,
-                                         ctx->integrity_ok, ctx->meb);
+    return dissect_nvme_mi_admin_request(tvb, pinfo, admin_tree, it, len, ctx);
 }
 
 void
@@ -1195,7 +1166,7 @@ proto_register_nvme_mi_admin(void)
             "Phase tag, status (SCT/SC/M/DNR) and command identifier"
             " (CQE DW3)", HFILL },
         },
-        /* Command Identifier: CQE DW3 bits 15:00 (NVMe Base 2.3 Figure 96). */
+        /* Command Identifier: CQE DW3 bits 15:00 (NVMe Base 2.4 Figure 97). */
         { &hf_nvme_mi_admin_cqe_dw3_cid,
           { "Command Id (CID)", "nvme-mi.admin.cqe_dw3.cid",
             FT_UINT32, BASE_HEX, NULL, 0x0000ffff,
@@ -1320,7 +1291,7 @@ proto_register_nvme_mi_admin(void)
             " 'Command Dword 0')", EXPFILL }
         },
         { &ei_nvme_mi_admin_error_surplus,
-          { "nvme-mi.admin.error_surplus", PI_MALFORMED, PI_WARN,
+          { "nvme-mi.admin.error_surplus", PI_PROTOCOL, PI_WARN,
             "Bytes follow a 4-byte Response Message whose format the Status"
             " defines", EXPFILL }
         },

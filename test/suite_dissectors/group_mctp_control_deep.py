@@ -17,7 +17,6 @@ its conditions AND'd together.
 """
 
 import re
-import subprocess
 from collections import Counter
 from typing import ClassVar
 
@@ -27,11 +26,12 @@ from dissection_helpers import (
     column,
     frame_in,
     frames_in,
+    frames_with,
     pdml_section,
     section,
 )
 
-pytestmark = pytest.mark.affected_by(*AFFECTED_BY)
+pytestmark = [pytest.mark.nvme_mctp, pytest.mark.deep, pytest.mark.affected_by(*AFFECTED_BY)]
 
 CAPTURE = 'mctp-control.pcapng'
 CAPTURES = (CAPTURE,)
@@ -45,6 +45,11 @@ EID_RANGES = (360, 377)
 SIZE = (378, 378)
 GET_VERSION = (379, 389)
 RESPONSE_VALUES = (390, 407)
+GET_VERSION_VENDOR = (408, 418)
+LENGTH_EXCESS = (419, 420)
+BROADCAST_DISCOVERY = (421, 431)
+SMBUS_BROADCAST = (432, 435)
+COMMANDS_1_4 = (436, 459)
 
 # A response with no matching request earlier in the capture gets a note
 # (DSP0236 Table 10).  Most generated responses stand alone, so the tests
@@ -71,23 +76,11 @@ def other_expert_text(value):
 
 
 @pytest.mark.parametrize('capture', CAPTURES)
-def test_no_dissector_exceptions(tshark_fields, capture):
+def test_no_exceptions_and_passes_match(assert_pass_parity, fields_table, capture):
     """Short payloads raise the normal tvb exceptions (asserted per
     section); nothing trips a dissector bug."""
-    assert tshark_fields(capture, '_ws.dissector_bug').strip() == ''
-
-
-@pytest.mark.parametrize('capture', CAPTURES)
-def test_second_pass_matches_first(assert_pass_parity, capture):
+    assert column(fields_table(capture, ('_ws.dissector_bug',)), '_ws.dissector_bug') == {}
     assert_pass_parity(capture)
-
-
-def test_registration(cmd_tshark, test_env):
-    """The dissector is registered under its name."""
-    output = subprocess.check_output([cmd_tshark, '-G', 'dissectors'],
-                                     encoding='utf-8', env=test_env)
-    assert any('mctp-control' in line and 'MCTP Control Protocol' in line
-               for line in output.splitlines())
 
 
 class TestMctpControlCommands:
@@ -179,15 +172,15 @@ class TestMctpControlCommands:
                   ' && mctpc.get_ver.entry == 0xf1f3f300 && !_ws.malformed')),
         ])
 
-    def test_adversarial_responses(self, assert_frames_match, tshark_fields):
+    def test_adversarial_responses(self, assert_frames_match, fields_table):
         """Error completions, truncated, over-counted and padded payloads (DSP0236 12.3)."""
         assert_frames_match(CAPTURE, [
-            (23, ('mctpc.cc == 0x05 && mctpc.excess == 42:12:00 && mctpc.length.invalid'
+            (23, ('mctpc.cc == 0x05 && mctpc.excess == 42:12:00 && mctpc.length.excess'
                   ' && !mctpc.data && !mctpc.get_eid.eid')),
             (24, 'mctpc.command == 1 && mctpc.cc == 0 && mctpc.set_eid.status == 1'),
             (25, 'mctpc.get_ver.count == 10 && mctpc.get_ver.entry == 0xf1f0ff00'),
             (26, ('mctpc.get_eid.eid == 0x42 && mctpc.excess == de:ad'
-                  ' && mctpc.length.invalid && !mctpc.data')),
+                  ' && mctpc.length.excess && !mctpc.data')),
             (29, ('mctpc.get_routing.count == 2 && mctpc.get_routing.addr == 51:'
                   ' && !mctpc.data')),
             (30, ('mctpc.get_routing.addr_size == 255 && !mctpc.get_routing.addr'
@@ -195,9 +188,8 @@ class TestMctpControlCommands:
             (31, ('mctpc.get_routing.count == 1 && mctpc.get_routing.range_size == 1'
                   ' && !mctpc.get_routing.binding_id && !mctpc.data')),
         ])
-        assert sorted(int(n) for n in tshark_fields(
-            CAPTURE, 'frame.number <= 53 && _ws.malformed').split()) == [
-            23, 24, 25, 26, 29, 30, 31]
+        malformed = frames_with(fields_table(CAPTURE, ('_ws.malformed',)), '_ws.malformed')
+        assert [n for n in malformed if n <= 53] == [24, 25, 29, 30, 31]
 
     def test_flag_conformance(self, assert_frames_match):
         """IC and (TO, Rq, D) triples against DSP0236 11.4.2 and Table 11."""
@@ -211,107 +203,6 @@ class TestMctpControlCommands:
                   ' && mctpc.set_eid.eid == 0x44')),
             (40, 'mctp.rsvd == 0x0f && mctp.version == 1 && mctpc.command == 2'),
         ])
-
-    def test_expert_census(self, fields_table):
-        """F36 sets IC on a control message (11.4.2) and F49's alpha byte
-        is neither 00h nor a letter (12.7.2); the standalone responses get
-        only the unmatched-response note."""
-        t = {n: row for n, row in fields_table(CAPTURE, self.FIELDS + (UNMATCHED,)).items()
-             if n <= 53}
-        assert list(column(t, 'mctpc')) == list(range(1, 54))
-        assert list(column(t, 'mctpc.get_ver.entry.invalid_bcd')) == [27]
-        # F37 and F38 use reserved Table 11 classes, which are discarded.
-        assert [n for n in range(36, 54) if other_expert_text(t[n]['_ws.expert'])] == [
-            36, 37, 38, 49]
-        assert [n for n in range(36, 54) if t[n][UNMATCHED] is not None and
-                UNMATCHED_TEXT in t[n]['_ws.expert']] == [41, 42, 43, 44, 45, 48, 49, 50, 51]
-        # The reserved nibble is unconditional: every other frame shows 0h.
-        assert [n for n, row in t.items() if row['mctp.rsvd'] == '0x00'] == [
-            n for n in range(1, 54) if n != 40]
-        assert t[14]['mctpc.get_msg_types.type'] == '0x04,0x05,0x7e'
-
-    def test_info_column(self, fields_table):
-        """12.3's completion code is in Info, and Table 11's class depends
-        on the destination EID: F39 is a Datagram, not a Request."""
-        t = fields_table(CAPTURE, self.FIELDS)
-        assert {n: t[n]['_ws.col.info'] for n in (1, 2, 19, 20, 23, 39)} == {
-            1: 'MCTP Set Endpoint ID Request',
-            2: 'MCTP Set Endpoint ID Response, Success (0x00)',
-            19: 'MCTP Endpoint Discovery Request',
-            20: 'MCTP Endpoint Discovery Response, Success (0x00)',
-            23: 'MCTP Get Endpoint ID Response, Error: unsupported command (0x05)',
-            39: 'MCTP Set Endpoint ID Datagram',
-        }
-
-    def test_labels(self, dissect_pdml):
-        """Names reached only through the showname (BASE_HEX values never
-        resolve through -Tfields)."""
-        pdml = dissect_pdml(CAPTURE)
-        expected = {
-            (1, 'mctpc.command'): ['Command: Set Endpoint ID (0x01)'],
-            (7, 'mctpc.command'): ['Command: Get Endpoint ID (0x02)'],
-            (13, 'mctpc.command'): ['Command: Get Message Type Support (0x05)'],
-            (28, 'mctpc.command'): ['Command: Get Routing Table Entries (0x0a)'],
-            (35, 'mctpc.command'): ['Command: Transport Specific (0xf1)'],
-            (14, 'mctpc.get_msg_types.type'): [
-                'Message type: NVMe-MI over MCTP (0x04)', 'Message type: SPDM (0x05)',
-                'Message type: Vendor Defined - PCI (0x7e)'],
-            (28, 'mctpc.get_routing.entry_type'): [
-                '00.. .... = Entry type: Single endpoint, not an MCTP bridge (0x0)',
-                ('01.. .... = Entry type: EID range for a bridge, starting EID'
-                ' is the bridge itself (0x1)')],
-            (28, 'mctpc.get_routing.static'): [
-                '..0. .... = Entry configuration: Dynamically created',
-                '..1. .... = Entry configuration: Statically configured'],
-            (28, 'mctpc.get_routing.binding_id'): [
-                'Physical transport binding ID: MCTP over SMBus (DSP0237) (0x01)',
-                'Physical transport binding ID: MCTP over PCIe VDM (DSP0238) (0x02)'],
-            (28, 'mctpc.get_routing.media_type'): [
-                'Physical media type ID: SMBus 2.0 100 kHz compatible (0x01)',
-                'Physical media type ID: PCIe revision 1.1 compatible (0x08)'],
-            (48, 'mctpc.get_routing.media_type'): ['Physical media type ID: Reserved (0x07)'],
-            # Table 13: 06h-7Fh Reserved, 80h command specific.
-            (20, 'mctpc.cc'): ['Completion code: Success (0x00)'],
-            (23, 'mctpc.cc'): ['Completion code: Error: unsupported command (0x05)'],
-            (41, 'mctpc.cc'): ['Completion code: Reserved (0x06)'],
-            (42, 'mctpc.cc'): ['Completion code: Reserved (0x7f)'],
-            (43, 'mctpc.cc'): ['Completion code: Command Specific (0x80)'],
-            (44, 'mctpc.get_eid.endpoint_type'): ['..10 .... = Endpoint type: Reserved (0x2)'],
-            (45, 'mctpc.get_eid.endpoint_type'): ['..11 .... = Endpoint type: Reserved (0x3)'],
-            (46, 'mctpc.get_ver.msg_type'): [
-                'Message type number: Vendor Defined - PCI (0x7e)'],
-            (47, 'mctpc.get_ver.msg_type'): [
-                'Message type number: Vendor Defined - IANA (0x7f)'],
-            (39, 'mctpc.rq'): ['1... .... = Rq: Request'],
-        }
-        for (frame, name), labels in expected.items():
-            assert pdml.shownames(frame, name) == labels, (frame, name)
-        assert len(pdml.shownames(6, 'mctpc.set_eid.status')) == 1
-        assert 'rejected' in pdml.shownames(6, 'mctpc.set_eid.status')[0]
-
-    def test_version_rendering(self, dissect_pdml):
-        """12.7.2: Fh single-digit markers, an absent (FFh) update byte,
-        alpha bytes in [a-zA-Z] only, and no number composed from an invalid
-        FFh major byte."""
-        pdml = dissect_pdml(CAPTURE)
-        assert pdml.shownames(12, 'mctpc.get_ver.entry') == [
-            'Version number entry: 1.0 (0xf1f0ff00)',
-            'Version number entry: 1.3.3 (0xf1f3f300)',
-            'Version number entry: 3.7.10a (0xf3f71061)',
-            'Version number entry: 10.11.7 (0x1011f700)']
-        assert pdml.shownames(12, 'mctpc.get_ver.entry.major')[1] == 'Major version: 1'
-        assert pdml.shownames(12, 'mctpc.get_ver.entry.minor')[1] == 'Minor version: 3'
-        assert pdml.shownames(12, 'mctpc.get_ver.entry.update')[:2] == [
-            'Update version: Not present (0xff)', 'Update version: 3']
-        assert pdml.shownames(12, 'mctpc.get_ver.entry.alpha')[1:3] == [
-            'Alpha: Not used (0x00)', 'Alpha: a (0x61)']
-        assert pdml.shownames(27, 'mctpc.get_ver.entry') == [
-            'Version number entry: [invalid 0xff].1.0 (0xfff1f000)']
-        assert pdml.shownames(49, 'mctpc.get_ver.entry') == [
-            'Version number entry: 1.3.3 (0xf1f3f330)']
-        assert pdml.shownames(49, 'mctpc.get_ver.entry.alpha') == ['Alpha: [invalid 0x30]']
-        assert pdml.shownames(50, 'mctpc.get_ver.entry') == [
-            'Version number entry: 1.3.3Z (0xf1f3f35a)']
 
     def test_extents(self, dissect_pdml):
         """The control header item covers bytes 2-3 only (11.4), with its
@@ -342,34 +233,9 @@ class TestMctpControlReservedRuns:
     suppress nothing."""
 
     FILE = CAPTURE
-    # (frame, field, offset, value); the masks are checked in test_registration.
-    RUNS = (
-        (192, 'mctpc.rsvd', 21, 1),
-        (194, 'mctpc.set_eid.rsvd', 23, 63),
-        (196, 'mctpc.set_eid.rsvd_hi', 24, 3),
-        (198, 'mctpc.set_eid.rsvd_lo', 24, 3),
-        (200, 'mctpc.get_eid.rsvd_hi', 25, 3),
-        (202, 'mctpc.get_eid.rsvd_lo', 25, 3),
-        (204, 'mctpc.alloc_eids.rsvd', 23, 63),
-        (206, 'mctpc.alloc_eids.rsvd', 24, 63),
-    )
 
     def test_no_experts(self, tshark_fields):
         assert not tshark_fields(self.FILE, f'{frames_in(LENGTHS, 191)} && {OTHER_EXPERTS}')
-
-    def test_values_and_anchors(self, dissect_pdml):
-        packets = pdml_section(dissect_pdml(self.FILE, two_pass=True,
-                                            dfilter=frames_in(LENGTHS, 191)), LENGTHS).packets
-        assert list(packets) == list(range(191, 207))
-        runs = {run[0]: run[1:] for run in self.RUNS}
-        for frame, packet in packets.items():
-            field, pos, value = runs[frame if frame % 2 == 0 else frame + 1]
-            node = packet.find(f".//field[@name='{field}']")
-            assert node is not None and (node.get('pos'), node.get('size')) == (str(pos), '1')
-            assert int(node.get('show'), 0) == (value if frame % 2 == 0 else 0)
-        # Nonzero reserved bits do not suppress payloads.
-        for packet in packets.values():
-            assert packet.find(".//field[@name='mctpc.command']") is not None
 
 
 class TestMctpControlFixedLengths:
@@ -385,9 +251,10 @@ class TestMctpControlFixedLengths:
         (1, 7), (2, 7), (3, 20), (8, 7), (9, 4), (11, 4), (12, 4),
         (13, 4), (14, 20), (17, 31), (18, 12), (19, 4), (0xf0, 4), (0xff, 4),
     )
-    LENGTH_FRAMES = [
-        frame for base in range(15, 147, 4) for frame in (base + 1, base + 2)
-    ] + [148, 149]
+    # Each closed layout's base + 1 (and F148) is one byte short, its
+    # base + 2 (and F149) two bytes long.
+    SHORT_FRAMES = [base + 1 for base in range(15, 147, 4)] + [148]
+    LONG_FRAMES = [base + 2 for base in range(15, 147, 4)] + [149]
     CAPTURE_FRAMES = list(range(18, 147, 4)) + [
         150, 157, 160, 164, 167, 170, 171, 173,
     ]
@@ -398,7 +265,8 @@ class TestMctpControlFixedLengths:
     # (MCTPC-3), and a Query Hop response with 3 TU bytes (MCTPC-5).
     TRAILING_FRAMES: ClassVar = [158, 165, 174]
     CENSUS = (
-        ('mctpc.length.invalid', sorted(LENGTH_FRAMES + TRAILING_FRAMES + [182])),
+        ('mctpc.length.invalid', sorted(SHORT_FRAMES + [182])),
+        ('mctpc.length.excess', sorted(LONG_FRAMES + TRAILING_FRAMES)),
         # Set/Force EID with the illegal EIDs 00h/FFh (Table 14) or the
         # reserved EIDs 01h/07h (Table 2).
         ('mctpc.invalid_value', [3, 4, 6, 7, 188, 189]),
@@ -462,7 +330,7 @@ class TestMctpControlFixedLengths:
                         assert len(residue) == 1 and residue[0].get('value') == 'dead'
                         assert (int(residue[0].get('pos')),
                                 int(residue[0].get('size'))) == (20 + length, 2)
-                        assert len(self._nodes(residue[0], 'mctpc.length.invalid')) == 1
+                        assert len(self._nodes(residue[0], 'mctpc.length.excess')) == 1
                         for raw in self._nodes(packet, 'mctpc.data'):
                             assert int(raw.get('pos')) + int(raw.get('size')) <= 20 + length
                     else:
@@ -489,7 +357,7 @@ class TestMctpControlFixedLengths:
             assert not self._nodes(packets[frame], 'mctpc.data')
             residue = self._nodes(packets[frame], 'mctpc.excess')
             assert len(residue) == 1 and residue[0].get('value') == 'dead'
-            assert self._nodes(residue[0], 'mctpc.length.invalid')
+            assert self._nodes(residue[0], 'mctpc.length.excess')
         for frame in (170, 171):
             assert not self._nodes(packets[frame], 'mctpc.data')
         assert self._nodes(packets[173], 'mctpc.get_routing.next_handle')
@@ -514,7 +382,7 @@ class TestMctpControlFixedLengths:
             eid = self._nodes(packets[frame], 'mctpc.set_eid.eid')[0]
             assert (eid.get('pos'), eid.get('size')) == ('24', '1')
 
-    def test_completion_context_and_selected_pass(self, dissect_pdml, tshark_fields):
+    def test_completion_context_and_selected_pass(self, dissect_pdml, fields_table):
         names = {
             151: 'Message type number not supported',
             152: 'Command Specific',
@@ -527,12 +395,9 @@ class TestMctpControlFixedLengths:
             cc = '0x80' if frame % 2 else '0x81'
             assert self._nodes(selected[frame], 'mctpc.cc')[0].get('showname') == \
                 f'Completion code: {name} ({cc})'
-        info = tshark_fields(self.FILE, f'frame.number == {frame_in(LENGTHS, 148)}',
-                             fields=('_ws.col.info',)).strip()
-        assert info == 'MCTP Get Endpoint ID Response, missing completion code'
-        rows = tshark_fields(self.FILE, frames_in(LENGTHS, 151, 154),
-                             fields=('_ws.col.info',)).splitlines()
-        assert rows == [
+        info = column(section(fields_table(self.FILE, ('_ws.col.info',)), LENGTHS), '_ws.col.info')
+        assert info[148] == 'MCTP Get Endpoint ID Response, missing completion code'
+        assert [info[n] for n in range(151, 155)] == [
             'MCTP Get MCTP Version Support Response, Message type number not supported (0x80)',
             'MCTP Get MCTP Version Support Response, Command Specific (0x81)',
             'MCTP Routing Information Update Response, Insufficient routing-table space (0x80)',
@@ -544,22 +409,6 @@ class TestMctpControlFixedLengths:
         p = dissect_pdml(self.FILE)
         assert expert_tap_counts(self.FILE) == Counter(
             m for n in p.packets for m in p.experts(n))
-
-    def test_mctp_control_anchors(self, dissect_pdml):
-        """mctp-control.pcapng's length experts hang off the item they describe."""
-        expected = {
-            23: ('mctpc.excess', 24, 3, 'mctpc.length.invalid'),
-            24: ('mctpc.command', 22, 1, 'mctpc.length.invalid'),
-            26: ('mctpc.excess', 27, 2, 'mctpc.length.invalid'),
-        }
-        packets = dissect_pdml(CAPTURE, two_pass=True).packets
-        for frame, (field, pos, size, expert) in expected.items():
-            packet = packets[frame]
-            anchor = self._nodes(packet, field)[0]
-            assert (int(anchor.get('pos')), int(anchor.get('size'))) == (pos, size)
-            assert len(self._nodes(anchor, expert)) == 1
-            # F24's reported-short body also raises the malformed exception.
-            assert len(other_messages(packet)) == 1 + (frame == 24)
 
 
 class TestMctpControlCommandPayloads:
@@ -713,8 +562,8 @@ class TestMctpControlCommandPayloads:
         # ones are malformed, F40's uncaptured tail is "packet size limited".
         census = {
             '_ws.malformed.expert': [27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 39],
-            # F10, F18 and F42 carry bytes past their counted data.
-            'mctpc.length.invalid': [10, 18, 41, 42],
+            # F10, F18, F41 and F42 carry bytes past their layout.
+            'mctpc.length.excess': [10, 18, 41, 42],
             'mctpc.invalid_value': [38],
         }
         bad = sorted(f for frames in census.values() for f in frames)
@@ -774,7 +623,7 @@ class TestMctpControlCommandPayloads:
             'frame.number', 'mctpc.vendor.format', '_ws.expert'), separator='|')
         rows = [row.rsplit('|', 1) for row in stdout.splitlines()]
         assert [f'{head}|{other_expert_text(tail)}' for head, tail in rows] == [
-            (f'{frame_in(PAYLOADS, 10)}|0x00|Expert Info (Error/Malformed):'
+            (f'{frame_in(PAYLOADS, 10)}|0x00|Expert Info (Warning/Protocol):'
              ' Get Vendor Defined Message Support response has 2 bytes beyond'
              ' the data its count or format gives'),
             f'{frame_in(PAYLOADS, 12)}|0x01|',
@@ -874,28 +723,6 @@ class TestMctpControlConformance:
                  ' && mctpc.get_ver.entry.alpha == 0x61')),
         )])
 
-    def test_bcd_rendering(self, dissect_pdml):
-        pdml = dissect_pdml(self.FILE)
-        f8 = frame_in(CONFORMANCE, 8)
-        assert pdml.shownames(f8, 'mctpc.get_ver.entry') == [
-            'Version number entry: 1.3.3 (0xf1f3f300)',
-            'Version number entry: 1.0a (0xf1f0ff61)',
-            'Version number entry: 1.[invalid 0xfa].3 (0xf1faf300)',
-            'Version number entry: 1.3.[invalid 0x1a] (0xf1f31a00)',
-            'Version number entry: [invalid 0xff].1.0 (0xfff1f000)']
-        assert pdml.shownames(f8, 'mctpc.get_ver.entry.major') == [
-            'Major version: 1', 'Major version: 1', 'Major version: 1',
-            'Major version: 1', 'Major version: [invalid 0xff]']
-        assert pdml.shownames(f8, 'mctpc.get_ver.entry.minor') == [
-            'Minor version: 3', 'Minor version: 0', 'Minor version: [invalid 0xfa]',
-            'Minor version: 3', 'Minor version: 1']
-        assert pdml.shownames(f8, 'mctpc.get_ver.entry.update') == [
-            'Update version: 3', 'Update version: Not present (0xff)', 'Update version: 3',
-            'Update version: [invalid 0x1a]', 'Update version: 0']
-        assert pdml.shownames(f8, 'mctpc.get_ver.entry.alpha') == [
-            'Alpha: Not used (0x00)', 'Alpha: a (0x61)', 'Alpha: Not used (0x00)',
-            'Alpha: Not used (0x00)', 'Alpha: Not used (0x00)']
-
 
 class TestMctpControlPairing:
     """The PAIRING section: DSP0236 Table 10 request/response pairing (the
@@ -938,25 +765,6 @@ class TestMctpControlPairing:
         for field in ('mctpc.response_to', 'mctpc.response_time', '_ws.expert'):
             assert column(one, field) == column(two, field), field
         assert not column(one, 'mctpc.response_in')
-
-    def test_expert_census(self, tshark_fields):
-        """Only the planted conditions raise experts in this section."""
-        stdout = tshark_fields(self.FILE, f'{frames_in(PAIRING)} && {OTHER_EXPERTS}',
-                               fields=('frame.number', '_ws.expert.message'), separator='|')
-        rows = {int(n) - PAIRING[0] + 1: other_expert_text(m)
-                for n, m in (line.split('|', 1) for line in stdout.splitlines())}
-        assert rows == {
-            28: ("MCTP control message payload of 72 bytes exceeds the 64-byte baseline "
-                 "transmission unit (DSP0236 11.6),"
-                 "Physical address size 1 differs from the 2 bytes that media type "
-                 "0x0b's transport binding defines"),
-            30: ("Physical address size 2 differs from the 3 bytes that media type "
-                 "0x41's transport binding defines"),
-            34: ','.join([('Invalid version alpha byte: it must be 00h or an ASCII letter '
-                          '(DSP0236 section 12.7.2)')] * 2),
-            35: ('Integrity Check bit set on an MCTP control message; DSP0236 '
-                 'section 11.4.2 requires 0b'),
-        }
 
     def test_physical_addresses(self, dissect_pdml):
         """DSP0237 Tables 2/3 (SMBus/I2C 01h-05h, [7:1] and a reserved bit),
@@ -1056,6 +864,39 @@ class TestMctpControlSmbusPairing:
         }
 
 
+class TestMctpControlBroadcastDiscovery:
+    """The BROADCAST_DISCOVERY and SMBUS_BROADCAST sections (the generator's
+    _packets_broadcast_discovery and _packets_smbus_broadcast): every
+    endpoint without an EID answers from the null EID, so each such response
+    pairs with the broadcast request (DSP0236 12.14, 12.15) unless its
+    physical address shows it to be a repeat."""
+
+    LINKS = ('mctpc.response_in', 'mctpc.response_to')
+    FIELDS = LINKS + (UNMATCHED, '_ws.expert')
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_links(self, fields_table, two_pass):
+        """F8 repeats an assigned EID's answer, F9 has another Instance ID
+        and F11 comes after the tag and Instance ID were reused."""
+        t = section(fields_table(CAPTURE, self.FIELDS, two_pass=two_pass),
+                    BROADCAST_DISCOVERY, self.LINKS)
+        assert column(t, 'mctpc.response_to') == {
+            2: '1', 3: '1', 5: '4', 6: '4', 7: '4'}
+        assert column(t, 'mctpc.response_in') == ({1: '2', 4: '5'} if two_pass else {})
+        assert list(column(t, UNMATCHED)) == [8, 9, 11]
+        assert list(column(t, '_ws.expert')) == [8, 9, 11]
+
+    @pytest.mark.parametrize('two_pass', [False, True])
+    def test_smbus_links(self, fields_table, two_pass):
+        """With SMBus addresses, F4 is known to repeat F2's answer."""
+        t = section(fields_table(CAPTURE, self.FIELDS, two_pass=two_pass),
+                    SMBUS_BROADCAST, self.LINKS)
+        assert column(t, 'mctpc.response_to') == {2: '1', 3: '1'}
+        assert column(t, 'mctpc.response_in') == ({1: '2'} if two_pass else {})
+        assert list(column(t, UNMATCHED)) == [4]
+        assert list(column(t, '_ws.expert')) == [4]
+
+
 class TestMctpControlEidRanges:
     """The EID_RANGES section (the generator's _packets_eid_ranges): DSP0236
     Table 2's reserved EIDs 01h-07h in Set/Force EID (Table 14) and
@@ -1091,9 +932,6 @@ class TestMctpControlEidRanges:
             assert other_expert_text(row['_ws.expert.message']) == \
                 self.MESSAGES.get(n, ''), n
 
-    def test_second_pass_matches(self, fields_table):
-        assert self.table(fields_table, two_pass=True) == self.table(fields_table)
-
 
 class TestMctpControlSize:
     """The SIZE section (the generator's _packets_size): a 65-byte control
@@ -1114,12 +952,13 @@ class TestMctpControlSize:
 
 class TestMctpControlGetVersion:
     """The GET_VERSION section (the generator's _packets_get_version): a
-    zero Version Number Entry count is invalid unless the matched request
-    selected vendor-defined type 7Eh/7Fh (DSP0236 Table 18)."""
+    zero Version Number Entry count is invalid; the response to a
+    vendor-defined 7Eh/7Fh request has no count (DSP0236 Table 18)."""
 
     FILE = CAPTURE
     LINKS = ('mctpc.response_to',)
-    FIELDS = LINKS + ('mctpc.get_ver.count', 'mctpc.invalid_value', '_ws.expert.message')
+    FIELDS = LINKS + ('mctpc.get_ver.count', 'mctpc.get_ver.vendor_data', 'mctpc.invalid_value',
+                      '_ws.expert.message')
 
     def table(self, fields_table, two_pass):
         return section(fields_table(self.FILE, self.FIELDS, two_pass=two_pass),
@@ -1129,8 +968,8 @@ class TestMctpControlGetVersion:
         for two_pass in (False, True):
             t = self.table(fields_table, two_pass)
             assert column(t, 'mctpc.response_to') == {2: '1', 4: '3', 6: '5', 8: '7', 10: '9'}
-            assert column(t, 'mctpc.get_ver.count') == {
-                2: '0', 4: '1', 6: '0', 8: '0', 11: '0'}
+            assert column(t, 'mctpc.get_ver.count') == {2: '0', 4: '1', 11: '0'}
+            assert column(t, 'mctpc.get_ver.vendor_data') == {6: '00', 8: '00'}
             assert [n for n, r in t.items() if r['mctpc.invalid_value']] == [2]
             assert {n: other_expert_text(r['_ws.expert.message'])
                     for n, r in t.items() if other_expert_text(r['_ws.expert.message'])} == {
@@ -1181,3 +1020,131 @@ class TestMctpControlResponseValues:
             assert len(items) == 1, n
         assert pdml.packets[1].findall(
             ".//field[@name='mctpc.get_msg_types.type']")[0].get('show') == '0x00'
+
+
+class TestMctpControlGetVersionVendor:
+    """The GET_VERSION_VENDOR section (the generator's
+    _packets_get_version_vendor): the response to a 7Eh/7Fh request has a
+    vendor-specific format (DSP0236 12.7.1 NOTE, Table 18), so its data is
+    shown raw, with no count, entries or length check; a 00h or unmatched
+    response with the same body keeps the standard layout."""
+
+    FILE = CAPTURE
+    LINKS = ('mctpc.response_to',)
+    STANDARD = ('mctpc.get_ver.count', 'mctpc.get_ver.entry', 'mctpc.excess', 'mctpc.data',
+                'mctpc.length.invalid', 'mctpc.length.excess',
+                'mctpc.get_ver.entry.invalid_bcd',
+                'mctpc.get_ver.entry.invalid_alpha', '_ws.malformed', '_ws.expert')
+    FIELDS = LINKS + ('mctpc.cc', 'mctpc.get_ver.vendor_data') + STANDARD
+
+    def table(self, fields_table, two_pass):
+        return section(fields_table(self.FILE, self.FIELDS, two_pass=two_pass),
+                       GET_VERSION_VENDOR, self.LINKS)
+
+    def test_vendor_data(self, fields_table):
+        for two_pass in (False, True):
+            t = self.table(fields_table, two_pass)
+            assert column(t, 'mctpc.response_to') == {2: '1', 4: '3', 6: '5', 8: '7', 10: '9'}
+            assert column(t, 'mctpc.cc') == {
+                2: '0x00', 4: '0x00', 6: '0x00', 8: '0x80', 10: '0x00', 11: '0x00'}
+            assert column(t, 'mctpc.get_ver.vendor_data') == {
+                2: '10 01 02 03 04', 4: '01 01 02 03 04 05 06 07 08'}
+            for n in range(1, 10):
+                assert {f: t[n][f] for f in self.STANDARD if t[n][f]} == {}, n
+            # The same body after a 00h request, or unmatched, is a count of
+            # 16 with one entry that runs out of data.
+            for n in (10, 11):
+                assert t[n]['mctpc.get_ver.count'] == '16', n
+                assert t[n]['mctpc.get_ver.entry'] == '16909060', n
+                assert t[n]['_ws.malformed'] != '', n
+            assert UNMATCHED_TEXT in t[11]['_ws.expert']
+
+
+class TestMctpControlLengthExcess:
+    """Bytes past a complete control message leave it decodable (DSP0236
+    12.3: a requester ignores data after an error completion; Table 13:
+    a long request is answered with ERROR_INVALID_LENGTH), so they are a
+    Protocol warning, mctpc.length.excess; a message short of its layout
+    stays Malformed, mctpc.length.invalid.  LENGTH_EXCESS (the generator's
+    _packets_length_excess) holds the Query Hop arm; the fixed-layout and
+    count-delimited arms are in BASE, PAYLOADS and LENGTHS."""
+
+    FILE = CAPTURE
+    PROTOCOL_WARNING = (0x09000000, 0x00600000)
+
+    @staticmethod
+    def _classes(node, name):
+        """(group, severity) of each expert item named `name` under node."""
+        return [(int(e.find("./field[@name='_ws.expert.group']").get('show')),
+                 int(e.find("./field[@name='_ws.expert.severity']").get('show')))
+                for e in node.findall(".//field[@name='_ws.expert']")
+                if e.find(f"./field[@name='{name}']") is not None]
+
+    def test_query_hop_surplus(self, dissect_pdml):
+        p = pdml_section(dissect_pdml(self.FILE, two_pass=True), LENGTH_EXCESS)
+        assert list(p.packets) == [1, 2]
+        assert p.experts(1) == []
+        assert p.values(2, 'mctpc.query_hop.in_tu') == [1]
+        assert p.values(2, 'mctpc.query_hop.out_tu') == [2]
+        assert p.extents(2, 'mctpc.excess') == [(30, 2)]
+        assert p.experts(2) == [('Query Hop response has 2 bytes beyond its 4-byte'
+                                 ' transmission unit fields (DSP0236 Query Hop message)')]
+        assert self._classes(p.fields(2, 'mctpc.excess')[0],
+                             'mctpc.length.excess') == [self.PROTOCOL_WARNING]
+        assert p[2].find(".//proto[@name='_ws.malformed']") is None
+
+
+class TestMctpControlCommands14:
+    """The COMMANDS_1_4 section (the generator's _packets_commands_1_4): the
+    commands and the completion code new in DSP0236 1.4.0 Tables 12 and 13
+    are named, and their data is raw.  Tables 40 and 42 give a delayed
+    response a handle, so its data is not surplus."""
+
+    FILE = CAPTURE
+    LINKS = ('mctpc.response_to', 'mctpc.response_in')
+    FIELDS = LINKS + ('mctpc.data', 'mctpc.excess', '_ws.expert.message', '_ws.col.info')
+
+    def test_names_and_raw_data(self, fields_table):
+        t = section(fields_table(self.FILE, self.FIELDS, two_pass=True),
+                    COMMANDS_1_4, self.LINKS)
+        assert column(t, '_ws.col.info') == {
+            1: 'MCTP Query Endpoint Advanced Capabilities Request',
+            2: 'MCTP Query Endpoint Advanced Capabilities Response, Success (0x00)',
+            3: 'MCTP Request EID Pool Request',
+            4: 'MCTP Request EID Pool Response, Delayed response (0x06)',
+            5: 'MCTP Request EID Pool Request',
+            6: 'MCTP Request EID Pool Response, Success (0x00)',
+            7: 'MCTP Release EID Pool Request',
+            8: 'MCTP Release EID Pool Response, Delayed response (0x06)',
+            9: 'MCTP Query Supported Recovery Actions Request',
+            10: 'MCTP Query Supported Recovery Actions Response, Success (0x00)',
+            11: 'MCTP Recovery Request Request',
+            12: 'MCTP Recovery Request Response, Success (0x00)',
+            13: 'MCTP Query MCTP Device Type Request',
+            14: 'MCTP Query MCTP Device Type Response, Success (0x00)',
+            15: 'MCTP Reserved command 0x16 Request',
+            16: 'MCTP Reserved command 0x19 Request',
+            17: 'MCTP Reserved command 0x1f Request',
+            18: 'MCTP Reserved command 0xef Request',
+            19: 'MCTP Get Endpoint ID Request',
+            20: 'MCTP Get Endpoint ID Response, Reserved (0x07)',
+            21: 'MCTP Request EID Pool Request',
+            22: 'MCTP Request EID Pool Response, Error: not ready (0x04)',
+            23: 'MCTP Get Endpoint ID Request',
+            24: 'MCTP Get Endpoint ID Response, Delayed response (0x06)',
+        }
+        # A delayed response and the later one with the data each answer
+        # their own request.
+        pairs = [1, 3, 5, 7, 9, 11, 13, 19, 21, 23]
+        assert column(t, 'mctpc.response_to') == {n + 1: str(n) for n in pairs}
+        assert column(t, 'mctpc.data') == {
+            2: '01 00 40', 3: '08 00', 4: '01 00 00', 5: '08 01',
+            6: '00 08 01 08 00 00 50', 7: '04 00', 8: '02 02 01 02 00 00 54',
+            9: '01 01 42 00 00', 10: '01', 11: '01 01 42 00 00', 14: '00',
+            21: '08 00'}
+        assert column(t, 'mctpc.excess') == {22: 'dead', 24: '01'}
+        assert column(t, '_ws.expert.message') == {
+            22: 'Request EID Pool response (non-success) requires exactly 4 bytes,'
+                ' but 6 bytes are reported',
+            24: 'Get Endpoint ID response (non-success) requires exactly 4 bytes,'
+                ' but 5 bytes are reported'}

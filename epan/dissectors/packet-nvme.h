@@ -52,8 +52,8 @@
 #define NVME_AQ_OPC_FABRIC_ZONING_LOOKUP   0x25
 #define NVME_AQ_OPC_CLEAR_EXP_NVM_CFG      0x28
 #define NVME_AQ_OPC_FABRIC_ZONING_SEND     0x29
-#define NVME_AQ_OPC_CREATE_EXP_NVM_SUBSYS  0x2a
-#define NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS  0x2d
+#define NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_RECV 0x2a
+#define NVME_AQ_OPC_MANAGE_EXP_NVM_SUBSYS_SEND 0x2d
 #define NVME_AQ_OPC_MANAGE_EXP_NS          0x31
 #define NVME_AQ_OPC_MANAGE_EXP_PORT        0x35
 #define NVME_AQ_OPC_CROSS_CTRL_RESET       0x38
@@ -116,6 +116,10 @@ struct nvme_data_origin {
     enum nvme_data_window     window;
     uint32_t                  offset; /* NVME_DATA_WINDOW_EXPLICIT only */
     bool                      level0_prefix; /* Receive may contain only an initial prefix. */
+    /* The completion was decoded into the context before this block, in the
+     * same dissection (an NVMe-MI response carries both). */
+    bool                      completion_first;
+    bool                      more_follows; /* Not the last block of the command's data. */
 };
 
 /* Common origins: no claim at all, or response data at a tracked offset. */
@@ -153,18 +157,29 @@ bool nvme_data_tree_has_fields(proto_tree *tree);
 
 #define NVME_CMD_MAX_TRS (16)
 
+struct keyed_data_req
+{
+    uint64_t addr;
+    uint32_t key;
+    uint32_t size;
+};
+
 struct nvme_cmd_ctx {
     uint32_t cmd_pkt_num;  /* pkt number of the cmd */
     uint32_t cqe_pkt_num;  /* pkt number of the cqe */
 
     uint32_t data_req_pkt_num;
     uint32_t data_tr_pkt_num[NVME_CMD_MAX_TRS];
-    uint32_t first_tr_psn;
+    unsigned data_tr_count; /* NVMe/RDMA data packets so far */
+    struct keyed_data_req sgl1; /* a Keyed SGL Data Block; else size 0 */
 
     nstime_t cmd_start_time;
     nstime_t cmd_end_time;
-    uint32_t tr_bytes;   /* bytes transferred so far */
+    uint32_t tr_bytes;   /* offset of the current data packet's data */
     bool fabric;     /* indicate whether cmd fabric type or not */
+    /* SQE bytes the capture cut off; 0 when it holds all 64.  The fields
+     * that select how the reply is read may be among them. */
+    uint8_t sqe_cut;
 
     union {
         struct {
@@ -222,11 +237,13 @@ struct nvme_cmd_ctx {
             /* Security Send/Receive CDW10 selectors, for data dispatch. */
             uint16_t spsp;   /* SP Specific (SPSP1:SPSP0); the ComID for TCG */
             uint8_t  secp;   /* Security Protocol */
-            /* Security Send: the frame that carried its first data window,
-             * where the Security Protocol dissector saw the data; 0 if none. */
+            /* Security Send, or a Receive whose completion comes after its
+             * data: the frame where the Security Protocol dissector saw the
+             * data; 0 if none. */
             uint32_t request_frame;
-            /* Which of the Sends whose data share that frame (0 for the first). */
+            /* Which of the commands whose data share that frame (0 for the first). */
             uint16_t request_ordinal;
+            uint32_t reassembly_id; /* joins data split over several blocks */
         } security;
         struct {
             union {
@@ -242,13 +259,15 @@ struct nvme_cmd_ctx {
         } fabric_cmd;
         struct {
             /* NS Management SEL, Capacity Management OPER or Virtualization
-             * Management ACT (CDW10 03:00): selects the CQE Dword 0 layout. */
+             * Management ACT (CDW10 03:00), or Migration Receive or Controller
+             * Data Queue SEL (CDW10 07:00): selects the CQE Dword 0 layout. */
             uint8_t sel;
         } admin_mgmt;
     } cmd_ctx;
     uint8_t opcode;
 };
 
+extern int hf_nvme_cmd_pkt;
 extern int hf_nvmeof_cmd_pkt;
 extern int hf_nvmeof_data_req;
 
@@ -259,12 +278,6 @@ nvme_publish_qid(proto_tree *tree, int field_index, uint16_t qid);
 
 void
 nvme_publish_to_cmd_link(proto_tree *tree, tvbuff_t *tvb,
-                             int hf_index, struct nvme_cmd_ctx *cmd_ctx);
-void
-nvme_publish_to_data_req_link(proto_tree *tree, tvbuff_t *tvb,
-                             int hf_index, struct nvme_cmd_ctx *cmd_ctx);
-void
-nvme_publish_to_data_resp_link(proto_tree *tree, tvbuff_t *tvb,
                              int hf_index, struct nvme_cmd_ctx *cmd_ctx);
 void
 nvme_publish_link(proto_tree *tree, tvbuff_t *tvb, int hf_index,
@@ -278,19 +291,13 @@ nvme_add_cmd_to_pending_list(packet_info *pinfo, struct nvme_q_ctx *q_ctx,
                              void *ctx, uint16_t cmd_id);
 void* nvme_lookup_cmd_in_pending_list(struct nvme_q_ctx *q_ctx, uint16_t cmd_id);
 
-struct keyed_data_req
-{
-    uint64_t addr;
-    uint32_t key;
-    uint32_t size;
-};
-
 void
 dissect_nvmeof_fabric_cmd(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *nvme_tree,
                                 struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd, unsigned off, bool link_data_req);
 void
 dissect_nvmeof_cmd_data(tvbuff_t *data_tvb, packet_info *pinfo, proto_tree *data_tree,
-                                 unsigned pkt_off, struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd, unsigned len);
+                                 unsigned pkt_off, struct nvme_cmd_ctx *cmd, unsigned len,
+                                 uint32_t tr_off);
 void
 dissect_nvmeof_fabric_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo,
                         proto_tree *nvme_tree,
@@ -308,6 +315,9 @@ nvme_lookup_data_tr_pkt(struct nvme_q_ctx *q_ctx,
 
 void
 nvme_add_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t off, uint32_t frame_num);
+
+uint32_t
+nvme_lookup_data_tr_off(struct nvme_q_ctx *q_ctx, uint32_t frame_num);
 
 void
 nvme_add_cmd_cqe_to_done_list(struct nvme_q_ctx *q_ctx,
@@ -331,6 +341,13 @@ void
 dissect_nvme_cqe(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *root_tree,
                  struct nvme_q_ctx *q_ctx, struct nvme_cmd_ctx *cmd_ctx);
 
+/* Decodes TCG data of a successful Security Receive that ended before the
+ * command's buffer did.  For a transport that does not mark the last data
+ * block, once the command's completion shows that all data came before. */
+void
+nvme_finish_security_receive(tvbuff_t *cqe_tvb, packet_info *pinfo, proto_tree *root_tree,
+                             const struct nvme_cmd_ctx *cmd_ctx);
+
 /**
  * Returns string representation of opcode according
  * to opcode and queue id
@@ -345,11 +362,23 @@ nvme_get_admin_opcode_string(uint8_t opcode, uint8_t csi);
 /* CSTS.SHST shutdown-status names; shared with the NVMe-MI CHDS decode. */
 extern const value_string shst_table[];
 
+extern void
+nvme_fmt_percent_used(char *result, uint32_t val);
+
+/* CSTS.ST shutdown-type names; shared with the NVMe-MI AE Occurrence decode. */
+extern const value_string csts_st_table[];
+
 /* Decode Admin SQE CDW10-CDW15 (SQE offset 40) for cmd_ctx->opcode,
  * filling cmd_ctx; shared with NVMe-MI. */
 void
 nvme_dissect_admin_sqe_cdws(tvbuff_t *sqe_tvb, packet_info *pinfo,
                             proto_tree *tree, struct nvme_cmd_ctx *cmd_ctx);
+
+/* A command that a C2HData PDU's SUCCESS flag completed has no completion on
+ * the wire: Dword 0 is 0h (NVMe/TCP 1.3 section 3.3.2.1), so the NUM of a Get
+ * Features LBA Range Type is 0h (NVM CS 1.3 Figure 95). */
+void
+nvme_note_success_flag(struct nvme_cmd_ctx *cmd_ctx);
 
 /* Decode Admin CQE Dword 0 at dw0_off for cmd_ctx->opcode; shared with
  * NVMe-MI. */
@@ -376,9 +405,10 @@ void
 nvme_dissect_admin_cqe_status(tvbuff_t *nvme_tvb, packet_info *pinfo, proto_tree *cqe_tree,
                               unsigned status_off, uint8_t opcode);
 
-/* The 'data' of the "nvme.security.secp" table.  Only a first window
- * (offset 0) is dispatched, a short Receive one included; xfer_len tells a
- * short transfer from a bad length.  Sub-dissectors must reject NULL data. */
+/* The 'data' of the "nvme.security.secp" table.  Dispatched are whole data
+ * (TCG data split over several blocks is joined first) and a short first
+ * window of a Receive; xfer_len tells a short transfer from a bad length.
+ * Sub-dissectors must reject NULL data. */
 struct nvme_security_info {
     bool     send;   /* true = Security Send payload (host to controller) */
     uint8_t  secp;   /* Security Protocol */
@@ -387,8 +417,11 @@ struct nvme_security_info {
     const void *scope;
     uint16_t controller;
     bool state_valid; /* Complete, trustworthy transport data may advance streams. */
-    uint32_t request_frame; /* Send: the frame of the data, as in the command */
-    uint16_t request_ordinal; /* Send: its place among those in that frame */
+    /* Send, or a Receive whose completion comes after its data: the frame
+     * of the data, as in the command, and its place among those in that
+     * frame; 0 otherwise. */
+    uint32_t request_frame;
+    uint16_t request_ordinal;
     /* Receive only: the window may legally end before AL (Level 0 prefix). */
     bool level0_prefix;
 };
