@@ -5468,6 +5468,24 @@ again:
             }
         } else {
 
+            /* Known/flagged Keep-Alive packets are handled and immediately
+             * going to the 'clean exit'.
+             *
+             * They can be unflagged if at the beginning of the conversation.
+             * In this case, the user can enable the 'Reassemble OOO segments'.
+             * XXX - Or we could check that nxtseq equals 2 ?
+             */
+            if(tcpd->ta && tcpd->ta->flags&TCP_A_KEEP_ALIVE) {
+                /* Same logic as in the OOO processing case. */
+                nbytes = tvb_reported_length_remaining(tvb, offset);
+                /* This MUST be only 1 (we don't get here for zero). */
+                proto_tree_add_bytes_format(tcp_tree, hf_tcp_segment_data, tvb,
+                    offset, nbytes, NULL,
+                    "TCP keep-alive garbage octet%s",
+                    plurality(nbytes, "", "s"));
+                goto clean_exit;
+            }
+
             /* Have we seen this PDU before (and is it the start of a multi-
              * segment PDU)?
              *
@@ -5500,18 +5518,6 @@ again:
                     !(msp->flags & MSP_FLAGS_MISSING_FIRST_SEGMENT) && msp->last_frame != pinfo->num) {
                 const char* str;
                 bool is_retransmission = false;
-
-                if(tcpd->ta && tcpd->ta->flags&TCP_A_KEEP_ALIVE) {
-                    /* Same logic as in the OOO processing case. */
-                    nbytes = tvb_reported_length_remaining(tvb, offset);
-                    /* This MUST be only 1 (we don't get here for zero). */
-                    proto_tree_add_bytes_format(tcp_tree, hf_tcp_segment_data, tvb,
-                        offset, nbytes, NULL,
-                        "TCP keep-alive garbage octet%s",
-                        plurality(nbytes, "", "s"));
-                    msp->nxtpdu = nxtseq;
-                    goto clean_exit;
-                }
 
                 /* Yes.  This could be because we've dissected this frame before
                  * or because this is a retransmission of a previously-seen
