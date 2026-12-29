@@ -11,11 +11,18 @@ AltitudeValue, ConfidenceLevel, DangerousGoodsBasic, DeltaLatitude, DeltaLongitu
 SpecialTransportType, TimestampIts, VehicleHeight, Wgs84Angle
 FROM ETSI-ITS-CDD {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) ts (102894) cdd (2) major-version-4 (4) minor-version-1 (1)} WITH SUCCESSORS
 
+-- WS modification
+DeltaPosition, DeltaPositions, GeoPosition, ParkingAreaArrangementType, ParkingOccupancyInfo, ParkingReservationType,
+ParkingSpaceBasic, ParkingSpaceDetailed, ParkingSpaceStatus
+FROM ETSI-ITS-CDD {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) ts (102894) cdd (2) major-version-4 (4) minor-version-1 (1)} WITH SUCCESSORS
+
 PoiBlockManagementContainer, RelatedPoiInfoBlockContainer
 FROM POIM-CommonContainers {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) poi(103916) common(99) major-version-1 (1) minor-version-1 (1)} WITH SUCCESSORS
 
 EngineCharacteristics
-FROM EfcDataDictionary {iso(1) standard(0) 17573 dd(3) version1(1) minorVersion3(3)} WITH SUCCESSORS
+-- WS imports the same type from ISO 14906
+-- FROM EfcDataDictionary {iso(1) standard(0) 17573 dd(3) version1(1) minorVersion3(3)} WITH SUCCESSORS
+FROM EfcDsrcApplication {iso(1) standard(0) 14906 application(0) version5(5)}
 -- available  at https://standards.iso.org/iso/17573/-3/
 ;
 
@@ -114,17 +121,19 @@ ParkingSupplyCapabilitiesContainer::= SEQUENCE OF ParkingAreas
  * @field deltaLongitude: the delta longitude of the geographical position.
  *
 */
-DeltaPosition::=SEQUENCE{
-	deltaLatitude 		DeltaLatitude,
-	deltaLongitude		DeltaLongitude
-	}
+-- WS imports the same type from the CDD
+-- DeltaPosition::=SEQUENCE{
+-- 	deltaLatitude 		DeltaLatitude,
+-- 	deltaLongitude		DeltaLongitude
+-- 	}
 
 /**
  * This DF shall contain an an ordered sequence of @ref DeltaPosition with respect to the previous position
  * with the first instance referring to a reference position and with the order implicitly defining a direction.
  *
 */
-DeltaPositions::= SEQUENCE (SIZE (1..32, ...))  OF DeltaPosition
+-- WS imports the same type from the CDD
+-- DeltaPositions::= SEQUENCE (SIZE (1..32, ...))  OF DeltaPosition
 
 /**
  * This DF indicates a geographical position.
@@ -138,11 +147,12 @@ DeltaPositions::= SEQUENCE (SIZE (1..32, ...))  OF DeltaPosition
  * @field altitude: the altitude of the geographical position.
  *
 */
-GeoPosition::= SEQUENCE{
-	latitude  Latitude,
-	longitude Longitude,
-    altitude  AltitudeValue DEFAULT unavailable
-	}
+-- WS imports the same type from the CDD
+-- GeoPosition::= SEQUENCE{
+-- 	latitude  Latitude,
+-- 	longitude Longitude,
+--     altitude  AltitudeValue DEFAULT unavailable
+-- 	}
 
 /**
  * This DF indicates a the load type of the vehicle.
@@ -295,16 +305,17 @@ ParkingAreas::= SEQUENCE OF ParkingArea
  * @field forcedParkingUntil: indicates that it can be occupied and departure is possible only after an indicated moment in time.
  *
 */
-ParkingOccupancyInfo::= CHOICE {
-   unknown                              NULL,
-   unlimitedOccupancy                   NULL,
-   onlyWhileCharging                    NULL,
-   limitedDuration                      INTEGER,
-   onlyWhileCharginglimitedDuration     INTEGER,
-   parkingAllowedUntil                  TimestampIts,
-   forcedParkingUntil                   TimestampIts,
-   ...
-}
+-- WS imports the same type from the CDD
+-- ParkingOccupancyInfo::= CHOICE {
+--    unknown                              NULL,
+--    unlimitedOccupancy                   NULL,
+--    onlyWhileCharging                    NULL,
+--    limitedDuration                      INTEGER,
+--    onlyWhileCharginglimitedDuration     INTEGER,
+--    parkingAllowedUntil                  TimestampIts,
+--    forcedParkingUntil                   TimestampIts,
+--    ...
+-- }
 
 /**
  * This DF provides basic information about the parking capabilities and availabilities of a single parking space.
@@ -318,11 +329,12 @@ ParkingOccupancyInfo::= CHOICE {
  * @field status: the actual status of the parking space.
  *
 */
-ParkingSpaceBasic ::= SEQUENCE{
-   id         Identifier2B,
-   location   DeltaReferencePosition OPTIONAL,
-   status     ParkingSpaceStatus
-}
+-- WS imports the same type from the CDD
+-- ParkingSpaceBasic ::= SEQUENCE{
+--    id         Identifier2B,
+--    location   DeltaReferencePosition OPTIONAL,
+--    status     ParkingSpaceStatus
+-- }
 
 /**
  * This DF provides detailed information about the parking capabilities and availabilities of a single parking space.
@@ -349,18 +361,19 @@ ParkingSpaceBasic ::= SEQUENCE{
  * This is component, if present, overrides the common reservationType defined in the @ref ParkingArea.
  *
 */
-ParkingSpaceDetailed ::= SEQUENCE{
-   COMPONENTS OF            ParkingSpaceBasic,
-   arrangementType          ParkingAreaArrangementType OPTIONAL,
-   boundary                 DeltaPositions OPTIONAL,
-   orientation              Wgs84Angle OPTIONAL,
-   occupancyRule            ParkingOccupancyInfo,
-   chargingStationId        Identifier2B OPTIONAL,
-   accessViaLane			Identifier2B OPTIONAL,
-   accessViaParkingSpaces	SEQUENCE (SIZE(0..7)) OF Identifier2B OPTIONAL,
-   reservationType          SEQUENCE (SIZE(1..4,...)) OF ParkingReservationType OPTIONAL,
-   ...
-}
+-- WS imports the same type from the CDD
+-- ParkingSpaceDetailed ::= SEQUENCE{
+--    COMPONENTS OF            ParkingSpaceBasic,
+--    arrangementType          ParkingAreaArrangementType OPTIONAL,
+--    boundary                 DeltaPositions OPTIONAL,
+--    orientation              Wgs84Angle OPTIONAL,
+--    occupancyRule            ParkingOccupancyInfo,
+--    chargingStationId        Identifier2B OPTIONAL,
+--    accessViaLane			Identifier2B OPTIONAL,
+--    accessViaParkingSpaces	SEQUENCE (SIZE(0..7)) OF Identifier2B OPTIONAL,
+--    reservationType          SEQUENCE (SIZE(1..4,...)) OF ParkingReservationType OPTIONAL,
+--    ...
+-- }
 
 /**
  * This DF shall contain a list of ref @ParkingArea.
@@ -399,18 +412,19 @@ ParkingSpacesDetailed ::= SEQUENCE OF ParkingSpaceDetailed
  * such as parking behind or in front of other vehicles that, depending on the situation, may then have problems entering or leaving their respective parking spaces.
  *
 */
-ParkingSpaceStatus::= CHOICE {
-   unknown             NULL,
-   free                NULL,
-   freeUntil           TimestampIts,
-   fullyOccupied       NULL,
-   partiallyOccupied   INTEGER(0..100),
-   occupiedUntil       TimestampIts,
-   reservedUntil       TimestampIts,
-   accessBlocked       NULL,
-   retrictedUsage      NULL,
-   ...
-}
+-- WS imports the same type from the CDD
+-- ParkingSpaceStatus::= CHOICE {
+--    unknown             NULL,
+--    free                NULL,
+--    freeUntil           TimestampIts,
+--    fullyOccupied       NULL,
+--    partiallyOccupied   INTEGER(0..100),
+--    occupiedUntil       TimestampIts,
+--    reservedUntil       TimestampIts,
+--    accessBlocked       NULL,
+--    retrictedUsage      NULL,
+--    ...
+-- }
 
 /**
  * This DF provides information about the status of a defined type of parking.
@@ -624,14 +638,15 @@ OpeningStatus ::= INTEGER {
  * - 5-7 - reserved for future usage.
  *
 */
-ParkingAreaArrangementType ::= INTEGER {
-   parallelParkingSpace(0),
-   diagonalParkingSpace(1),
-   perpendicularParkingSpace(2),
-   queueParking (3),
-   mixed(4),
-   unknown(7)
-} (0..7)
+-- WS imports the same type from the CDD
+-- ParkingAreaArrangementType ::= INTEGER {
+--    parallelParkingSpace(0),
+--    diagonalParkingSpace(1),
+--    perpendicularParkingSpace(2),
+--    queueParking (3),
+--    mixed(4),
+--    unknown(7)
+-- } (0..7)
 
 /**
  * This DE indicates the type of a reservation of a parking space/area.
@@ -654,22 +669,23 @@ ParkingAreaArrangementType ::= INTEGER {
  * - 14-31  - reserved for future usage.
  *
 */
-ParkingReservationType ::= INTEGER {
-   disabled(0),
-   pregnant(1),
-   womenOnly(2),
-   parentAndChild(3),
-   loadAndOffloadGoods(4),
-   manualElectricVehicleCharging (5),
-   automatedElectricVehicleCharging (6),
-   refriferatedTransport(7),
-   vip(8),
-   preBooking (9),
-   freeToBeReserved (10),
-   reservationNotPossible (11),
-   automatedValetparking (12),
-   permit (13)
-}(0..31)
+-- WS imports the same type from the CDD
+-- ParkingReservationType ::= INTEGER {
+--    disabled(0),
+--    pregnant(1),
+--    womenOnly(2),
+--    parentAndChild(3),
+--    loadAndOffloadGoods(4),
+--    manualElectricVehicleCharging (5),
+--    automatedElectricVehicleCharging (6),
+--    refriferatedTransport(7),
+--    vip(8),
+--    preBooking (9),
+--    freeToBeReserved (10),
+--    reservationNotPossible (11),
+--    automatedValetparking (12),
+--    permit (13)
+-- }(0..31)
 
 
 /**

@@ -7,7 +7,8 @@ DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
 IMPORTS
 
-Identifier2B, IvimReferences, MapReferences, Provider, TimestampIts
+-- WS renames Provider to ProviderId in the CDD
+Identifier2B, IvimReferences, MapReferences, ProviderId, TimestampIts
 FROM ETSI-ITS-CDD {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) ts (102894) cdd (2) major-version-4 (4) minor-version-1 (1)} WITH SUCCESSORS
 
 PoiType
@@ -31,7 +32,7 @@ FROM POIM-PDU-Description {itu-t (0) identified-organization (4) etsi (0) itsDom
  *
 */
 PoiBlockManagementContainer::= SEQUENCE {
-	serviceProviderId			Provider,
+	serviceProviderId			ProviderId, -- WS modification
 	blockIdentificationNumber	Identifier2B,
 	timestamp					TimestampIts,
 	linkedIvims                 IvimReferences OPTIONAL,
@@ -56,7 +57,7 @@ PoiBlockManagementContainer::= SEQUENCE {
 
 RelatedPoiInfoBlock::= SEQUENCE{
    poiInfoBlockType             PoiType,
-   serviceProviderId			Provider,
+   serviceProviderId			ProviderId, -- WS modification
    blockIdentificationNumber	Identifier2B,
    timestamp					TimestampIts OPTIONAL,
     ...
