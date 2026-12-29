@@ -172848,6 +172848,11 @@ class TestDissectUavcanDsdl:
                 '-Y', 'uavcan_dsdl.primitive.array.Real64 || uavcan_dsdl.primitive.array.Real32 || uavcan_dsdl.primitive.array.Real16',
                 '-eframe.number')
         assert lines == ['32', '33', '34', '93']
+        # Real16 is an IEEE 754 half-precision float
+        lines = self.fields(cmd_tshark, capture_file, test_env,
+                '-Y', 'uavcan_dsdl.primitive.array.Real16 == 1.0 && uavcan_dsdl.primitive.array.Real16 == 2.0',
+                '-eframe.number')
+        assert lines == ['34']
 
     def test_uavcan_dsdl_file_services(self, cmd_tshark, capture_file, test_env):
         '''File server services: GetInfo, List, Modify, Read and Write.'''

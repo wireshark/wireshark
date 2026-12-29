@@ -12,6 +12,7 @@
 #include "config.h"
 
 #include <inttypes.h>
+#include <math.h>
 #include <epan/packet.h>
 #include <epan/prefs.h>
 #include <epan/address_types.h>
@@ -196,6 +197,26 @@ dissect_list_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, bool 
     }
 }
 
+/* A little-endian half-precision (IEEE 754 binary16) float */
+static float
+get_real16(tvbuff_t *tvb, int offset)
+{
+    const uint16_t half = tvb_get_uint16(tvb, offset, ENC_LITTLE_ENDIAN);
+    const int exponent = (half >> 10) & 0x1f;
+    const int mantissa = half & 0x3ff;
+    float value;
+
+    if (exponent == 0) {
+        value = ldexpf((float)mantissa, -24); /* zero or subnormal */
+    } else if (exponent == 0x1f) {
+        value = mantissa ? NAN : INFINITY;
+    } else {
+        value = ldexpf((float)(mantissa | 0x400), exponent - 25);
+    }
+
+    return (half & 0x8000) ? -value : value;
+}
+
 static void
 dissect_access_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, bool is_request)
 {
@@ -315,8 +336,8 @@ dissect_access_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, boo
                     break;
 
                 case 14:     /*Real16*/
-                    proto_tree_add_item(tree, hf_uavcan_primitive_array_Real16,
-                                             tvb, offset, 2, ENC_LITTLE_ENDIAN);
+                    proto_tree_add_float(tree, hf_uavcan_primitive_array_Real16,
+                                             tvb, offset, 2, get_real16(tvb, offset));
                     offset += 2;
                     break;
 
@@ -587,8 +608,7 @@ proto_register_dsdl(void)
           FT_FLOAT, BASE_NONE, NULL, 0x0, NULL, HFILL}},
         {&hf_uavcan_primitive_array_Real16,
           {"Real16",                                "uavcan_dsdl.primitive.array.Real16",
-          FT_IEEE_11073_SFLOAT, BASE_NONE, NULL, 0x0, NULL, HFILL}   /* TODO not sure check */
-        },
+          FT_FLOAT, BASE_NONE, NULL, 0x0, NULL, HFILL}},
         {&hf_uavcan_getinfo_path,
           {"Path",                                  "uavcan_dsdl.file.GetInfo.path",
           FT_UINT_STRING, BASE_NONE, NULL, 0x0, NULL, HFILL}},
