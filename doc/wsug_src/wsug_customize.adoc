@@ -1976,6 +1976,8 @@ Most UATs are stored in the
 
 * <<ChK12ProtocolsSection,K12 Protocols>> (k12_protos)
 
+* <<ChNAT64NSP,NAT64 Network-Specific Prefixes>> (NAT64_NSP_list)
+
 * <<ChObjectIdentifiers,Object Identifier Names and Associated Syntaxes>> ()
 
 * <<ChStatPacketLengths,Packet Lengths>> (packet_lengths)
@@ -2480,6 +2482,31 @@ data) it can be either just the name of the protocol (e.g., mtp2, eth_withoutfcs
 sscf-nni ) or the name of the encapsulation protocol and the “application”
 protocol over it separated by a colon (e.g., sscop:sscf-nni, sscop:alcap,
 sscop:nbap, ...)
+
+[#ChNAT64NSP]
+
+=== NAT64 Network-Specific Prefixes
+
+RFC 6052 (IPv6 Addressing of IPv4/IPv6 Translators) defines the IPv6 Addressing
+of IPv4/IPv6 Translators. IPv4-embedded IPv6 addresses are composed of a
+variable-length prefix, the embedded IPv4 address, and a variable-length suffix.
+With this user table you can define the Network-Specific Prefixes used, so that
+the IPv6 dissector can derive the embedded IPv4 address from an IPv6 address.
+
+NAT64 Prefix::
+"Network-Specific Prefix" unique to the organization deploying the address
+translators.
+
+Prefix length::
+The prefixes can only have one of the following lengths: 32, 40, 48, 56, 64,
+or 96. This defines where the embedded IPv4 address starts, after the Network-
+Specific prefix.
+
+Prefix wildcard length::
+How much of the end of the Network-Specific Prefix is to be regarded as a
+wildcard. This allows multiple similar Network-Specific Prefixes to be combined
+into one. The wildcard can only have one of the following lengths: 0, 8, 16, 32,
+48 or 64.
 
 [#ChUserDLTsSection]
 
