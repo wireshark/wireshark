@@ -6429,8 +6429,7 @@ ParkingSpaceBasic ::= SEQUENCE{
  * @revision: Created in V2.3.1 
 */
 ParkingSpaceDetailed ::= SEQUENCE{
---   COMPONENTS OF            ParkingSpaceBasic,
-   parkingSpaceBasic        ParkingSpaceBasic,
+   COMPONENTS OF            ParkingSpaceBasic,
    arrangementType          ParkingAreaArrangementType OPTIONAL,
    boundary                 DeltaPositions OPTIONAL,
    orientation              Wgs84Angle OPTIONAL,
