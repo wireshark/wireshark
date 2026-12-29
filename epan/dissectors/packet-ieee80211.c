@@ -32275,6 +32275,14 @@ static const value_string mapc_opt_max_rate_vals[] = {
   { 0, NULL }
 };
 
+static const val64_string mapc_opt_max_rate_vals64[] = {
+  { 0, "6 Mb/s" },
+  { 1, "12 Mb/s" },
+  { 2, "24 Mb/s" },
+  { 3, "Reserved" },
+  { 0, NULL }
+};
+
 static const value_string mapc_opt_guard_time_vals[] = {
   { 0, "0 us" },
   { 1, "9 us" },
@@ -66963,7 +66971,7 @@ proto_register_ieee80211(void)
 
     {&hf_ieee80211_mapc_cobf_ap_max_rate,
      {"Maximum Rate", "wlan.mapc.cobf_ap.max_rate",
-      FT_UINT64, BASE_HEX, VALS(mapc_opt_max_rate_vals), UINT64_C(0x30000000000000), NULL, HFILL }},
+      FT_UINT64, BASE_DEC | BASE_VAL64_STRING, VALS64(mapc_opt_max_rate_vals64), UINT64_C(0x30000000000000), NULL, HFILL }},
 
     {&hf_ieee80211_mapc_cobf_ap_emcca_set_type,
      {"EMCCA Set Type", "wlan.mapc.cobf_ap.emcca_set_type",
