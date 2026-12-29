@@ -49,6 +49,12 @@ public:
     const QString &tokenChars() const { return token_chars_; }
 
     /**
+     * @brief Returns true if @p c can appear within a completion token: one of
+     *        tokenChars(), or any non-space character if that is empty.
+     */
+    bool isTokenChar(QChar c) const;
+
+    /**
      * @brief Splits @p path into the prefix QCompleter should match against.
      * @return A single-element list holding the token under/before the cursor.
      */
