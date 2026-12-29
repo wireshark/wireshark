@@ -1659,8 +1659,8 @@ smpp_handle_tlv(proto_tree *tree, tvbuff_t *tvb, packet_info *pinfo, int *offset
                 (*offset) += 1;
                 break;
             case 0x0604:        /* broadcast_rep_num */
-                proto_tree_add_item(sub_tree, hf_smpp_broadcast_rep_num, tvb, *offset, 1, ENC_NA);
-                (*offset) += 1;
+                proto_tree_add_item(sub_tree, hf_smpp_broadcast_rep_num, tvb, *offset, 2, ENC_BIG_ENDIAN);
+                (*offset) += 2;
                 break;
             case 0x0605:        /* broadcast_frequency_interval */
                 proto_tree_add_item(sub_tree, hf_smpp_broadcast_frequency_interval_unit, tvb, *offset, 1, ENC_NA);
@@ -3830,7 +3830,7 @@ proto_register_smpp(void)
         },
         {       &hf_smpp_broadcast_rep_num,
                 {       "Broadcast Message - Number of repetitions requested", "smpp.broadcast_rep_num",
-                        FT_UINT8, BASE_DEC, NULL, 0x00,
+                        FT_UINT16, BASE_DEC, NULL, 0x00,
                         "Cell Broadcast Message - Number of repetitions requested", HFILL
                 }
         },
