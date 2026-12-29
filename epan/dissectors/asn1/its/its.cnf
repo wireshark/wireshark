@@ -27,6 +27,7 @@ RTCMEM
 VAM
 ItsPduHeaderVam
 IMZM
+POIM
 ParkingInformationMessage
 EvcsnPdu
 DriverLanguage
@@ -46,12 +47,10 @@ BarometricPressure
 AxlesCount
 AirHumidity
 OrdinalNumber1B
-$ETSI-ITS-CDD$VehicleHeight
-ParkingSpaceDetailed
-ParkingSpaceBasic
 
 #.NO_EMIT
 Code-Units WITHOUT_VALS
+ParkingSpaceBasic
 
 #.USE_VALS_EXT
 CauseCodeChoice
@@ -99,6 +98,9 @@ PIM-PDU-Descriptions                                    pim
 AVM-Commons                                             avm
 MIM-PDU-Descriptions                                    mim
 MVM-PDU-Descriptions                                    mvm
+POIM-PDU-Description                                    poim
+POIM-CommonContainers                                   poim
+POIM-ParkingAvailability                                poim
 #.END
 
 #.PDU
@@ -148,6 +150,8 @@ VehicleMovementControlContainer
 PimPayload
 MIM
 MVM
+WrappedPoiInformationBlocks
+ParkingAvailabilityBlock
 #.TYPE_RENAME
 
 # GicPart
@@ -530,6 +534,12 @@ CauseCodeType
   col_set_str(actx->pinfo->cinfo, COL_INFO, "IMZM");
 #.END
 
+#.FN_HDR WrappedPoiInformationBlocks
+  actx->private_data = (void*)wmem_new0(actx->pinfo->pool, its_private_data_t);
+  col_set_str(actx->pinfo->cinfo, COL_PROTOCOL, "POIM");
+  col_set_str(actx->pinfo->cinfo, COL_INFO, "POIM");
+#.END
+
 #.FN_HDR VruAwareness
   actx->private_data = (void*)wmem_new0(actx->pinfo->pool, its_private_data_t);
   col_set_str(actx->pinfo->cinfo, COL_PROTOCOL, "VAM");
@@ -814,6 +824,12 @@ CauseCodeType
     its_header_t *its_hdr = its_get_private_data(actx->pinfo);
     its_hdr->CpmContainerId = CpmContainerId;
 
+#.FN_BODY PoiType VAL_PTR = &PoiType
+    uint32_t PoiType;
+%(DEFAULT_BODY)s
+    its_header_t *its_hdr = its_get_private_data(actx->pinfo);
+    its_hdr->PoiType = PoiType;
+
 #.FN_BODY ItsPduHeader
   uint8_t version = tvb_get_uint8(tvb, 0);
   int test_offset = offset;
@@ -871,6 +887,8 @@ addGrpC      RegionId
 #.FN_PARS RegionalExtension/regExtValue FN_VARIANT=_pdu_new  TYPE_REF_FN=dissect_regextval_pdu
 
 #.FN_PARS WrappedCpmContainer/containerData FN_VARIANT=_pdu_new  TYPE_REF_FN=dissect_cpmcontainers_pdu
+
+#.FN_PARS WrappedPoiInformationBlock/poiBlock FN_VARIANT=_pdu_new  TYPE_REF_FN=dissect_poiblock_pdu
 
 
 #.FN_BODY TypeOfReceptacle VAL_PTR=&parameter_tvb LEN_PTR=&len

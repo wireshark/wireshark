@@ -51,6 +51,9 @@ set( ASN_FILE_LIST
 	AVM-Commons.asn
 	MIM-PDU-Descriptions.asn
 	MVM-PDU-Descriptions.asn
+	POIM-PDU-Description.asn
+	POIM-CommonContainers.asn
+	POIM-ParkingAvailability.asn
 )
 
 set( EXTRA_DIST

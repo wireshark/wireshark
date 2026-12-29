@@ -1,7 +1,7 @@
 /* Do not modify this file. Changes will be overwritten.                      */
 /* Generated automatically by the ASN.1 to Wireshark dissector compiler       */
 /* packet-its.c                                                               */
-/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ISO_TS_14816.asn ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn */
+/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ISO_TS_14816.asn ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn POIM-PDU-Description.asn POIM-CommonContainers.asn POIM-ParkingAvailability.asn */
 
 /* packet-its-template.c
  *
@@ -92,6 +92,7 @@
  * 2016       Certificate request     ETSI TS 102 941
  * 2017       MCD (MCDM)              ETSI TS 103 152
  * 2018       VA (VAM)                ETSI TS 103 300-3   V2.2.1 (2023-02)
+ * 2025       PAS (POIM-PA)           ETSI TS 103 916     V2.1.1 (2024-01)
  */
 
 // Applications Well Known Ports
@@ -113,6 +114,7 @@
 #define ITS_WKP_CERTIF_REQ 2016
 #define ITS_WKP_MCD        2017
 #define ITS_WKP_VA         2018
+#define ITS_WKP_PAS        2025
 
 /*
  * Prototypes
@@ -154,6 +156,7 @@ static int proto_its_imzm;
 static int proto_its_vam;
 static int proto_addgrpc;
 static int proto_its_pim;
+static int proto_its_poim;
 static int proto_its_mim;
 static int proto_its_mvm;
 
@@ -219,6 +222,7 @@ static dissector_table_t its_version_subdissector_table;
 static dissector_table_t its_msgid_subdissector_table;
 static dissector_table_t regionid_subdissector_table;
 static dissector_table_t cpmcontainer_subdissector_table;
+static dissector_table_t poiblock_subdissector_table;
 static dissector_table_t cam_pt_activation_table;
 
 typedef struct its_private_data {
@@ -258,6 +262,13 @@ static int dissect_cpmcontainers_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tr
 {
     // XXX What to do when region_id = noRegion? Test length is zero?
     if (!dissector_try_uint_with_data(cpmcontainer_subdissector_table, its_get_private_data(pinfo)->CpmContainerId, tvb, pinfo, tree, false, NULL))
+        call_data_dissector(tvb, pinfo, tree);
+    return tvb_captured_length(tvb);
+}
+
+static int dissect_poiblock_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
+{
+    if (!dissector_try_uint_with_data(poiblock_subdissector_table, its_get_private_data(pinfo)->PoiType, tvb, pinfo, tree, false, NULL))
         call_data_dissector(tvb, pinfo, tree);
     return tvb_captured_length(tvb);
 }
@@ -658,6 +669,8 @@ static int hf_its_limitedDuration;                /* INTEGER */
 static int hf_its_onlyWhileChargingLimitedDuration;  /* INTEGER */
 static int hf_its_parkingAllowedUntil;            /* TimestampIts */
 static int hf_its_forcedParkingUntil;             /* TimestampIts */
+static int hf_its_location;                       /* DeltaReferencePosition */
+static int hf_its_status;                         /* ParkingSpaceStatus */
 static int hf_its_free;                           /* NULL */
 static int hf_its_freeUntil;                      /* TimestampIts */
 static int hf_its_fullyOccupied;                  /* NULL */
@@ -821,6 +834,16 @@ static int hf_its_yawRateValue;                   /* YawRateValue */
 static int hf_its_yawRateConfidence;              /* YawRateConfidence */
 static int hf_its_distanceToLeftBorder;           /* StandardLength9b */
 static int hf_its_distanceToRightBorder;          /* StandardLength9b */
+static int hf_its_arrangementType;                /* ParkingAreaArrangementType */
+static int hf_its_boundary;                       /* DeltaPositions */
+static int hf_its_orientation_01;                 /* Wgs84Angle */
+static int hf_its_occupancyRule;                  /* ParkingOccupancyInfo */
+static int hf_its_chargingStationId;              /* Identifier2B */
+static int hf_its_accessViaLane;                  /* Identifier2B */
+static int hf_its_accessViaParkingSpaces;         /* SEQUENCE_SIZE_0_7_OF_Identifier2B */
+static int hf_its_accessViaParkingSpaces_item;    /* Identifier2B */
+static int hf_its_reservationType;                /* SEQUENCE_SIZE_1_4__OF_ParkingReservationType */
+static int hf_its_reservationType_item;           /* ParkingReservationType */
 /* named bits */
 static int hf_its_AccelerationControl_brakePedalEngaged;
 static int hf_its_AccelerationControl_gasPedalEngaged;
@@ -2748,6 +2771,107 @@ static int hf_mvm_vehicleSpeedLimit;              /* VelocityComponentValue */
 static int hf_mvm_vehicleCuvatureLimit;           /* HighResCurvature */
 static int hf_mvm_vehicleMaxAngularSteeringRate;  /* RadPerSecond */
 
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+static int hf_poim_poim_WrappedPoiInformationBlocks_PDU;  /* WrappedPoiInformationBlocks */
+static int hf_poim_WrappedPoiInformationBlocks_item;  /* WrappedPoiInformationBlock */
+static int hf_poim_poiType;                       /* PoiType */
+static int hf_poim_poiBlock;                      /* T_poiBlock */
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+static int hf_poim_serviceProviderId;             /* ProviderId */
+static int hf_poim_blockIdentificationNumber;     /* Identifier2B */
+static int hf_poim_timestamp;                     /* TimestampIts */
+static int hf_poim_linkedIvims;                   /* IvimReferences */
+static int hf_poim_linkedMapems;                  /* MapReferences */
+static int hf_poim_poiInfoBlockType;              /* PoiType */
+static int hf_poim_RelatedPoiInfoBlockContainer_item;  /* RelatedPoiInfoBlock */
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+static int hf_poim_poim_ParkingAvailabilityBlock_PDU;  /* ParkingAvailabilityBlock */
+static int hf_poim_managementContainer;           /* PoiBlockManagementContainer */
+static int hf_poim_placeInfo;                     /* GeneralParkingPlaceContainer */
+static int hf_poim_aggregatedstatus;              /* ParkingStatusContainer */
+static int hf_poim_detailedstatus;                /* ParkingSupplyCapabilitiesContainer */
+static int hf_poim_relatedPoi;                    /* RelatedPoiInfoBlockContainer */
+static int hf_poim_position;                      /* GeoPosition */
+static int hf_poim_name;                          /* UTF8String_SIZE_1_31 */
+static int hf_poim_openingPeriods;                /* Periods */
+static int hf_poim_address;                       /* UTF8String_SIZE_1_255 */
+static int hf_poim_phoneNumber;                   /* UTF8String_SIZE_1_31 */
+static int hf_poim_website;                       /* UTF8String_SIZE_1_31 */
+static int hf_poim_currentFacilityStatus;         /* OpeningStatus */
+static int hf_poim_currentOccupancy;              /* OccupancyInformation */
+static int hf_poim_detailedStatus;                /* ParkingStatusList */
+static int hf_poim_ParkingSupplyCapabilitiesContainer_item;  /* ParkingAreas */
+static int hf_poim_goodsType;                     /* GoodsType */
+static int hf_poim_dangerousGoodsType;            /* DangerousGoodsBasic */
+static int hf_poim_specialTransportType;          /* SpecialTransportType */
+static int hf_poim_rate;                          /* OccupancyRate */
+static int hf_poim_trend;                         /* OccupancyTrend */
+static int hf_poim_freeSpaces;                    /* NumberOfSpaces */
+static int hf_poim_totalSpaces;                   /* NumberOfSpaces */
+static int hf_poim_confidence;                    /* ConfidenceLevel */
+static int hf_poim_id;                            /* Identifier2B */
+static int hf_poim_location;                      /* GeoPosition */
+static int hf_poim_level;                         /* INTEGER_M8_16_ */
+static int hf_poim_arrangementType;               /* ParkingAreaArrangementType */
+static int hf_poim_boundary;                      /* DeltaPositions */
+static int hf_poim_orientation;                   /* Wgs84Angle */
+static int hf_poim_accessViaLane;                 /* Identifier2B */
+static int hf_poim_allowedVehicleCategories;      /* SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode */
+static int hf_poim_allowedVehicleCategories_item;  /* EuVehicleCategoryCode */
+static int hf_poim_notAllowedEngineCharacteristics;  /* SEQUENCE_SIZE_1_4__OF_EngineCharacteristics */
+static int hf_poim_notAllowedEngineCharacteristics_item;  /* EngineCharacteristics */
+static int hf_poim_allowedLoadTypes;              /* SEQUENCE_SIZE_1_4__OF_LoadType */
+static int hf_poim_allowedLoadTypes_item;         /* LoadType */
+static int hf_poim_notAllowedLoadTypes;           /* SEQUENCE_SIZE_1_4__OF_LoadType */
+static int hf_poim_notAllowedLoadTypes_item;      /* LoadType */
+static int hf_poim_heightRestriction;             /* VehicleHeight */
+static int hf_poim_reservationType;               /* SEQUENCE_SIZE_1_4__OF_ParkingReservationType */
+static int hf_poim_reservationType_item;          /* ParkingReservationType */
+static int hf_poim_pricingInformation;            /* UTF8String */
+static int hf_poim_paymentInformation;            /* UTF8String */
+static int hf_poim_bookingContactInfo;            /* UTF8String */
+static int hf_poim_accessCharachteristics;        /* UTF8String */
+static int hf_poim_freeSpacesPosition;            /* SEQUENCE_OF_DeltaPosition */
+static int hf_poim_freeSpacesPosition_item;       /* DeltaPosition */
+static int hf_poim_freespacesId;                  /* SEQUENCE_OF_Identifier2B */
+static int hf_poim_freespacesId_item;             /* Identifier2B */
+static int hf_poim_spacesBasic;                   /* ParkingSpacesBasic */
+static int hf_poim_spacesDetailed;                /* ParkingSpacesDetailed */
+static int hf_poim_ParkingAreas_item;             /* ParkingArea */
+static int hf_poim_ParkingSpacesBasic_item;       /* ParkingSpaceDetailed */
+static int hf_poim_ParkingSpacesDetailed_item;    /* ParkingSpaceDetailed */
+static int hf_poim_vehicleTypes;                  /* SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode */
+static int hf_poim_vehicleTypes_item;             /* EuVehicleCategoryCode */
+static int hf_poim_reservationTypes;              /* SEQUENCE_SIZE_1_4__OF_ParkingReservationType */
+static int hf_poim_reservationTypes_item;         /* ParkingReservationType */
+static int hf_poim_loadTypes;                     /* SEQUENCE_SIZE_1_4__OF_LoadType */
+static int hf_poim_loadTypes_item;                /* LoadType */
+static int hf_poim_parkingFeeTypes;               /* SEQUENCE_SIZE_1_4__OF_ParkingFeeType */
+static int hf_poim_parkingFeeTypes_item;          /* ParkingFeeType */
+static int hf_poim_occupancyTypes;                /* SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo */
+static int hf_poim_occupancyTypes_item;           /* ParkingOccupancyInfo */
+static int hf_poim_ParkingStatusList_item;        /* ParkingStatus */
+static int hf_poim_days;                          /* DayOfWeek */
+static int hf_poim_opening;                       /* TimeOfDay */
+static int hf_poim_closing;                       /* TimeOfDay */
+static int hf_poim_Periods_item;                  /* Period */
+static int hf_poim_hours;                         /* INTEGER_0_23 */
+static int hf_poim_mins;                          /* INTEGER_0_59 */
+/* named bits */
+static int hf_poim_DayOfWeek_unused;
+static int hf_poim_DayOfWeek_monday;
+static int hf_poim_DayOfWeek_tuesday;
+static int hf_poim_DayOfWeek_wednesday;
+static int hf_poim_DayOfWeek_thursday;
+static int hf_poim_DayOfWeek_friday;
+static int hf_poim_DayOfWeek_saturday;
+static int hf_poim_DayOfWeek_sunday;
+
 static int ett_its;
 
 
@@ -2858,6 +2982,8 @@ static int ett_its_OccupiedLanesWithConfidence;
 static int ett_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions;
 static int ett_its_SEQUENCE_SIZE_1_4_OF_MapPosition;
 static int ett_its_ParkingOccupancyInfo;
+static int ett_its_ParkingSpaceBasic;
+static int ett_its_ParkingSpaceDetailed;
 static int ett_its_ParkingSpaceStatus;
 static int ett_its_Path;
 static int ett_its_PathDeltaTimeChoice;
@@ -2922,6 +3048,8 @@ static int ett_its_VruExteriorLights;
 static int ett_its_VruProfileAndSubprofile;
 static int ett_its_Wgs84Angle;
 static int ett_its_YawRate;
+static int ett_its_SEQUENCE_SIZE_0_7_OF_Identifier2B;
+static int ett_its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType;
 
 /* --- Module ITS-ContainerV1 --- --- ---                                     */
 
@@ -3555,6 +3683,44 @@ static int ett_mvm_VehicleSafetyFeedback;
 static int ett_mvm_VehicleSafetyFeedbackContainer;
 static int ett_mvm_SafetyViolationsContainer;
 static int ett_mvm_VehicleProperties;
+
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+static int ett_poim_WrappedPoiInformationBlocks;
+static int ett_poim_WrappedPoiInformationBlock;
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+static int ett_poim_PoiBlockManagementContainer;
+static int ett_poim_RelatedPoiInfoBlock;
+static int ett_poim_RelatedPoiInfoBlockContainer;
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+static int ett_poim_ParkingAvailabilityBlock;
+static int ett_poim_GeneralParkingPlaceContainer;
+static int ett_poim_ParkingStatusContainer;
+static int ett_poim_ParkingSupplyCapabilitiesContainer;
+static int ett_poim_LoadType;
+static int ett_poim_OccupancyInformation;
+static int ett_poim_ParkingArea;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_LoadType;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType;
+static int ett_poim_SEQUENCE_OF_DeltaPosition;
+static int ett_poim_SEQUENCE_OF_Identifier2B;
+static int ett_poim_ParkingAreas;
+static int ett_poim_ParkingSpacesBasic;
+static int ett_poim_ParkingSpacesDetailed;
+static int ett_poim_ParkingStatus;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType;
+static int ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo;
+static int ett_poim_ParkingStatusList;
+static int ett_poim_Period;
+static int ett_poim_Periods;
+static int ett_poim_TimeOfDay;
+static int ett_poim_DayOfWeek;
 
 // Deal with cause/subcause code management
 static struct { CauseCodeType_enum cause; int* hf; } cause_to_subcause[] = {
@@ -6547,6 +6713,22 @@ dissect_its_VehicleBreakdownSubCauseCode(tvbuff_t *tvb _U_, uint32_t offset _U_,
 }
 
 
+static const value_string its_VehicleHeight_vals[] = {
+  { 126, "outOfRange" },
+  { 127, "unavailable" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_VehicleHeight(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            1U, 128U, NULL, false);
+
+  return offset;
+}
+
+
 static const value_string its_VehicleHeight2_vals[] = {
   {  61, "outOfRange" },
   {  62, "unavailable" },
@@ -9243,6 +9425,74 @@ dissect_its_ParkingSpaceStatus(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_
 }
 
 
+
+static const per_sequence_t its_Wgs84Angle_sequence[] = {
+  { &hf_its_value_06        , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Wgs84AngleValue },
+  { &hf_its_confidence_08   , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Wgs84AngleConfidence },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_Wgs84Angle(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_Wgs84Angle, its_Wgs84Angle_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_SEQUENCE_SIZE_0_7_OF_Identifier2B_sequence_of[1] = {
+  { &hf_its_accessViaParkingSpaces_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+};
+
+static unsigned
+dissect_its_SEQUENCE_SIZE_0_7_OF_Identifier2B(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_SEQUENCE_SIZE_0_7_OF_Identifier2B, its_SEQUENCE_SIZE_0_7_OF_Identifier2B_sequence_of,
+                                                  0, 7, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType_sequence_of[1] = {
+  { &hf_its_reservationType_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ParkingReservationType },
+};
+
+static unsigned
+dissect_its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType, its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t its_ParkingSpaceDetailed_sequence[] = {
+  { &hf_its_id              , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+  { &hf_its_location        , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaReferencePosition },
+  { &hf_its_status          , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ParkingSpaceStatus },
+  { &hf_its_arrangementType , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_ParkingAreaArrangementType },
+  { &hf_its_boundary        , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaPositions },
+  { &hf_its_orientation_01  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Wgs84Angle },
+  { &hf_its_occupancyRule   , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ParkingOccupancyInfo },
+  { &hf_its_chargingStationId, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Identifier2B },
+  { &hf_its_accessViaLane   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Identifier2B },
+  { &hf_its_accessViaParkingSpaces, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_SEQUENCE_SIZE_0_7_OF_Identifier2B },
+  { &hf_its_reservationType , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_its_ParkingSpaceDetailed(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_its_ParkingSpaceDetailed, its_ParkingSpaceDetailed_sequence);
+
+  return offset;
+}
+
+
 static const per_sequence_t its_PathPoint_sequence[] = {
   { &hf_its_pathPosition    , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_DeltaReferencePosition },
   { &hf_its_pathDeltaTime   , ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_its_PathDeltaTime },
@@ -10042,21 +10292,6 @@ static unsigned
 dissect_its_VruExteriorLights(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
                                    ett_its_VruExteriorLights, its_VruExteriorLights_sequence);
-
-  return offset;
-}
-
-
-static const per_sequence_t its_Wgs84Angle_sequence[] = {
-  { &hf_its_value_06        , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Wgs84AngleValue },
-  { &hf_its_confidence_08   , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Wgs84AngleConfidence },
-  { NULL, 0, 0, NULL }
-};
-
-static unsigned
-dissect_its_Wgs84Angle(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
-                                   ett_its_Wgs84Angle, its_Wgs84Angle_sequence);
 
   return offset;
 }
@@ -25978,6 +26213,716 @@ static int dissect_mvm_MVM_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_
 }
 
 
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+/*--- Cyclic dependencies ---*/
+
+/* WrappedPoiInformationBlock/poiBlock -> WrappedPoiInformationBlock/poiBlock */
+static unsigned dissect_poim_T_poiBlock(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_);
+
+
+
+static const value_string poim_PoiType_vals[] = {
+  {   1, "parkingAvailability" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_PoiType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+    uint32_t PoiType;
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            1U, 128U, &PoiType, true);
+
+    its_header_t *its_hdr = its_get_private_data(actx->pinfo);
+    its_hdr->PoiType = PoiType;
+
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_T_poiBlock(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  // WrappedPoiInformationBlock/poiBlock -> WrappedPoiInformationBlock/poiBlock
+  increment_dissection_depth_by_n(actx->pinfo, 1);
+  offset = dissect_per_open_type_pdu_new(tvb, offset, actx, tree, hf_index, dissect_poiblock_pdu);
+
+  decrement_dissection_depth_by_n(actx->pinfo, 1);
+  return offset;
+}
+
+
+static const per_sequence_t poim_WrappedPoiInformationBlock_sequence[] = {
+  { &hf_poim_poiType        , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_PoiType },
+  { &hf_poim_poiBlock       , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_T_poiBlock },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_WrappedPoiInformationBlock(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_WrappedPoiInformationBlock, poim_WrappedPoiInformationBlock_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_WrappedPoiInformationBlocks_sequence_of[1] = {
+  { &hf_poim_WrappedPoiInformationBlocks_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_WrappedPoiInformationBlock },
+};
+
+static unsigned
+dissect_poim_WrappedPoiInformationBlocks(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  actx->private_data = (void*)wmem_new0(actx->pinfo->pool, its_private_data_t);
+  col_set_str(actx->pinfo->cinfo, COL_PROTOCOL, "POIM");
+  col_set_str(actx->pinfo->cinfo, COL_INFO, "POIM");
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_WrappedPoiInformationBlocks, poim_WrappedPoiInformationBlocks_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+/*--- PDUs ---*/
+
+static int dissect_poim_WrappedPoiInformationBlocks_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_) {
+  unsigned offset = 0;
+  asn1_ctx_t asn1_ctx;
+  asn1_ctx_init(&asn1_ctx, ASN1_ENC_PER, false, pinfo);
+  offset = dissect_poim_WrappedPoiInformationBlocks(tvb, offset, &asn1_ctx, tree, hf_poim_poim_WrappedPoiInformationBlocks_PDU);
+  offset += 7; offset >>= 3;
+  return offset;
+}
+
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+
+static const per_sequence_t poim_PoiBlockManagementContainer_sequence[] = {
+  { &hf_poim_serviceProviderId, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ProviderId },
+  { &hf_poim_blockIdentificationNumber, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+  { &hf_poim_timestamp      , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_TimestampIts },
+  { &hf_poim_linkedIvims    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_IvimReferences },
+  { &hf_poim_linkedMapems   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_MapReferences },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_PoiBlockManagementContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_PoiBlockManagementContainer, poim_PoiBlockManagementContainer_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_RelatedPoiInfoBlock_sequence[] = {
+  { &hf_poim_poiInfoBlockType, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_PoiType },
+  { &hf_poim_serviceProviderId, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ProviderId },
+  { &hf_poim_blockIdentificationNumber, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+  { &hf_poim_timestamp      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_TimestampIts },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_RelatedPoiInfoBlock(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_RelatedPoiInfoBlock, poim_RelatedPoiInfoBlock_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_RelatedPoiInfoBlockContainer_sequence_of[1] = {
+  { &hf_poim_RelatedPoiInfoBlockContainer_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_RelatedPoiInfoBlock },
+};
+
+static unsigned
+dissect_poim_RelatedPoiInfoBlockContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_RelatedPoiInfoBlockContainer, poim_RelatedPoiInfoBlockContainer_sequence_of);
+
+  return offset;
+}
+
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+
+
+static unsigned
+dissect_poim_UTF8String_SIZE_1_31(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_UTF8String(tvb, offset, actx, tree, hf_index,
+                                          1, 31, false);
+
+  return offset;
+}
+
+
+static int * const poim_DayOfWeek_bits[] = {
+  &hf_poim_DayOfWeek_unused,
+  &hf_poim_DayOfWeek_monday,
+  &hf_poim_DayOfWeek_tuesday,
+  &hf_poim_DayOfWeek_wednesday,
+  &hf_poim_DayOfWeek_thursday,
+  &hf_poim_DayOfWeek_friday,
+  &hf_poim_DayOfWeek_saturday,
+  &hf_poim_DayOfWeek_sunday,
+  NULL
+};
+
+static unsigned
+dissect_poim_DayOfWeek(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_bit_string(tvb, offset, actx, tree, hf_index,
+                                     8, 8, false, poim_DayOfWeek_bits, 8, NULL, NULL);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_INTEGER_0_23(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 23U, NULL, false);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_INTEGER_0_59(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 59U, NULL, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_TimeOfDay_sequence[] = {
+  { &hf_poim_hours          , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_INTEGER_0_23 },
+  { &hf_poim_mins           , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_INTEGER_0_59 },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_TimeOfDay(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_TimeOfDay, poim_TimeOfDay_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_Period_sequence[] = {
+  { &hf_poim_days           , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_DayOfWeek },
+  { &hf_poim_opening        , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_TimeOfDay },
+  { &hf_poim_closing        , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_TimeOfDay },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_Period(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_Period, poim_Period_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_Periods_sequence_of[1] = {
+  { &hf_poim_Periods_item   , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_Period },
+};
+
+static unsigned
+dissect_poim_Periods(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_Periods, poim_Periods_sequence_of,
+                                                  1, 8, true);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_UTF8String_SIZE_1_255(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_UTF8String(tvb, offset, actx, tree, hf_index,
+                                          1, 255, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_GeneralParkingPlaceContainer_sequence[] = {
+  { &hf_poim_position       , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_GeoPosition },
+  { &hf_poim_name           , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_UTF8String_SIZE_1_31 },
+  { &hf_poim_openingPeriods , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_Periods },
+  { &hf_poim_address        , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String_SIZE_1_255 },
+  { &hf_poim_phoneNumber    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String_SIZE_1_31 },
+  { &hf_poim_website        , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String_SIZE_1_31 },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_GeneralParkingPlaceContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_GeneralParkingPlaceContainer, poim_GeneralParkingPlaceContainer_sequence);
+
+  return offset;
+}
+
+
+static const value_string poim_OpeningStatus_vals[] = {
+  {   0, "closed" },
+  {   1, "open" },
+  {   2, "subscribersOnly" },
+  {   3, "full" },
+  {  15, "unknown" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_OpeningStatus(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 15U, NULL, false);
+
+  return offset;
+}
+
+
+static const value_string poim_OccupancyRate_vals[] = {
+  { 101, "unavailable" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_OccupancyRate(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            1U, 101U, NULL, false);
+
+  return offset;
+}
+
+
+static const value_string poim_OccupancyTrend_vals[] = {
+  {   0, "decreasing" },
+  {   1, "decreasingQuickly" },
+  {   2, "decreasingSlowly" },
+  {   3, "increasing" },
+  {   4, "increasingQuickly" },
+  {   5, "increasingSlowly" },
+  {   6, "stable" },
+  {   7, "variable" },
+  {  15, "unknown" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_OccupancyTrend(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 15U, NULL, false);
+
+  return offset;
+}
+
+
+static const value_string poim_NumberOfSpaces_vals[] = {
+  { 101, "unavailable" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_NumberOfSpaces(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            1U, 16383U, NULL, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_OccupancyInformation_sequence[] = {
+  { &hf_poim_rate           , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_OccupancyRate },
+  { &hf_poim_trend          , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_OccupancyTrend },
+  { &hf_poim_freeSpaces     , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_NumberOfSpaces },
+  { &hf_poim_totalSpaces    , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_NumberOfSpaces },
+  { &hf_poim_confidence     , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ConfidenceLevel },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_OccupancyInformation(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_OccupancyInformation, poim_OccupancyInformation_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode_sequence_of[1] = {
+  { &hf_poim_allowedVehicleCategories_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_EuVehicleCategoryCode },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode, poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType_sequence_of[1] = {
+  { &hf_poim_reservationType_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ParkingReservationType },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType, poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const value_string poim_GoodsType_vals[] = {
+  {   0, "ammunition" },
+  {   1, "chemicals" },
+  {   2, "empty" },
+  {   3, "fuel" },
+  {   4, "glass" },
+  {   5, "dangerous" },
+  {   6, "liquid" },
+  {   7, "liveStock" },
+  {   8, "dangerousForPeople" },
+  {   9, "dangerousForTheEnvironment" },
+  {  10, "dangerousForWater" },
+  {  11, "perishableProducts" },
+  {  12, "pharmaceutical" },
+  {  13, "vehicles" },
+  {  14, "refrigerated" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_GoodsType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 15U, NULL, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_LoadType_sequence[] = {
+  { &hf_poim_goodsType      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_GoodsType },
+  { &hf_poim_dangerousGoodsType, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DangerousGoodsBasic },
+  { &hf_poim_specialTransportType, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_SpecialTransportType },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_LoadType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_LoadType, poim_LoadType_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_LoadType_sequence_of[1] = {
+  { &hf_poim_allowedLoadTypes_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_LoadType },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_LoadType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_LoadType, poim_SEQUENCE_SIZE_1_4__OF_LoadType_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const value_string poim_ParkingFeeType_vals[] = {
+  {   0, "timeDependentFee" },
+  {   1, "flatFee" },
+  {   2, "subscription" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_poim_ParkingFeeType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 7U, NULL, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType_sequence_of[1] = {
+  { &hf_poim_parkingFeeTypes_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_ParkingFeeType },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType, poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo_sequence_of[1] = {
+  { &hf_poim_occupancyTypes_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ParkingOccupancyInfo },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo, poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingStatus_sequence[] = {
+  { &hf_poim_vehicleTypes   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode },
+  { &hf_poim_reservationTypes, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType },
+  { &hf_poim_loadTypes      , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_LoadType },
+  { &hf_poim_parkingFeeTypes, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType },
+  { &hf_poim_occupancyTypes , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo },
+  { &hf_poim_currentOccupancy, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_OccupancyInformation },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_ParkingStatus(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_ParkingStatus, poim_ParkingStatus_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingStatusList_sequence_of[1] = {
+  { &hf_poim_ParkingStatusList_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_ParkingStatus },
+};
+
+static unsigned
+dissect_poim_ParkingStatusList(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_ParkingStatusList, poim_ParkingStatusList_sequence_of,
+                                                  1, 16, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingStatusContainer_sequence[] = {
+  { &hf_poim_currentFacilityStatus, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_OpeningStatus },
+  { &hf_poim_currentOccupancy, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_OccupancyInformation },
+  { &hf_poim_detailedStatus , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_ParkingStatusList },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_ParkingStatusContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_ParkingStatusContainer, poim_ParkingStatusContainer_sequence);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_INTEGER_M8_16_(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            -8, 16U, NULL, true);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics_sequence_of[1] = {
+  { &hf_poim_notAllowedEngineCharacteristics_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_dsrc_app_EngineCharacteristics },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_sequence_of(tvb, offset, actx, tree, hf_index,
+                                                  ett_poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics, poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics_sequence_of,
+                                                  1, 4, true);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_poim_UTF8String(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_UTF8String(tvb, offset, actx, tree, hf_index,
+                                          NO_BOUND, NO_BOUND, false);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_OF_DeltaPosition_sequence_of[1] = {
+  { &hf_poim_freeSpacesPosition_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_DeltaPosition },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_OF_DeltaPosition(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_SEQUENCE_OF_DeltaPosition, poim_SEQUENCE_OF_DeltaPosition_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_SEQUENCE_OF_Identifier2B_sequence_of[1] = {
+  { &hf_poim_freespacesId_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+};
+
+static unsigned
+dissect_poim_SEQUENCE_OF_Identifier2B(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_SEQUENCE_OF_Identifier2B, poim_SEQUENCE_OF_Identifier2B_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingSpacesBasic_sequence_of[1] = {
+  { &hf_poim_ParkingSpacesBasic_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ParkingSpaceDetailed },
+};
+
+static unsigned
+dissect_poim_ParkingSpacesBasic(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_ParkingSpacesBasic, poim_ParkingSpacesBasic_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingSpacesDetailed_sequence_of[1] = {
+  { &hf_poim_ParkingSpacesDetailed_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_ParkingSpaceDetailed },
+};
+
+static unsigned
+dissect_poim_ParkingSpacesDetailed(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_ParkingSpacesDetailed, poim_ParkingSpacesDetailed_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingArea_sequence[] = {
+  { &hf_poim_id             , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_Identifier2B },
+  { &hf_poim_currentOccupancy, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_OccupancyInformation },
+  { &hf_poim_location       , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_GeoPosition },
+  { &hf_poim_level          , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_INTEGER_M8_16_ },
+  { &hf_poim_arrangementType, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_its_ParkingAreaArrangementType },
+  { &hf_poim_boundary       , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_DeltaPositions },
+  { &hf_poim_orientation    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Wgs84Angle },
+  { &hf_poim_accessViaLane  , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_Identifier2B },
+  { &hf_poim_allowedVehicleCategories, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode },
+  { &hf_poim_notAllowedEngineCharacteristics, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics },
+  { &hf_poim_allowedLoadTypes, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_LoadType },
+  { &hf_poim_notAllowedLoadTypes, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_LoadType },
+  { &hf_poim_heightRestriction, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_its_VehicleHeight },
+  { &hf_poim_reservationType, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType },
+  { &hf_poim_pricingInformation, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String },
+  { &hf_poim_paymentInformation, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String },
+  { &hf_poim_bookingContactInfo, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String },
+  { &hf_poim_accessCharachteristics, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_UTF8String },
+  { &hf_poim_freeSpacesPosition, ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_OF_DeltaPosition },
+  { &hf_poim_freespacesId   , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_SEQUENCE_OF_Identifier2B },
+  { &hf_poim_spacesBasic    , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_ParkingSpacesBasic },
+  { &hf_poim_spacesDetailed , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_ParkingSpacesDetailed },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_ParkingArea(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_ParkingArea, poim_ParkingArea_sequence);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingAreas_sequence_of[1] = {
+  { &hf_poim_ParkingAreas_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_ParkingArea },
+};
+
+static unsigned
+dissect_poim_ParkingAreas(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_ParkingAreas, poim_ParkingAreas_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingSupplyCapabilitiesContainer_sequence_of[1] = {
+  { &hf_poim_ParkingSupplyCapabilitiesContainer_item, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_poim_ParkingAreas },
+};
+
+static unsigned
+dissect_poim_ParkingSupplyCapabilitiesContainer(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence_of(tvb, offset, actx, tree, hf_index,
+                                      ett_poim_ParkingSupplyCapabilitiesContainer, poim_ParkingSupplyCapabilitiesContainer_sequence_of);
+
+  return offset;
+}
+
+
+static const per_sequence_t poim_ParkingAvailabilityBlock_sequence[] = {
+  { &hf_poim_managementContainer, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_PoiBlockManagementContainer },
+  { &hf_poim_placeInfo      , ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_GeneralParkingPlaceContainer },
+  { &hf_poim_aggregatedstatus, ASN1_EXTENSION_ROOT    , ASN1_NOT_OPTIONAL, dissect_poim_ParkingStatusContainer },
+  { &hf_poim_detailedstatus , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_ParkingSupplyCapabilitiesContainer },
+  { &hf_poim_relatedPoi     , ASN1_EXTENSION_ROOT    , ASN1_OPTIONAL    , dissect_poim_RelatedPoiInfoBlockContainer },
+  { NULL, 0, 0, NULL }
+};
+
+static unsigned
+dissect_poim_ParkingAvailabilityBlock(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_sequence(tvb, offset, actx, tree, hf_index,
+                                   ett_poim_ParkingAvailabilityBlock, poim_ParkingAvailabilityBlock_sequence);
+
+  return offset;
+}
+
+/*--- PDUs ---*/
+
+static int dissect_poim_ParkingAvailabilityBlock_PDU(tvbuff_t *tvb _U_, packet_info *pinfo _U_, proto_tree *tree _U_, void *data _U_) {
+  unsigned offset = 0;
+  asn1_ctx_t asn1_ctx;
+  asn1_ctx_init(&asn1_ctx, ASN1_ENC_PER, false, pinfo);
+  offset = dissect_poim_ParkingAvailabilityBlock(tvb, offset, &asn1_ctx, tree, hf_poim_poim_ParkingAvailabilityBlock_PDU);
+  offset += 7; offset >>= 3;
+  return offset;
+}
+
+
 static int
 dissect_cam_WrappedExtensionContainerData(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
 {
@@ -27795,6 +28740,14 @@ void proto_register_its(void)
       { "forcedParkingUntil", "its.forcedParkingUntil",
         FT_UINT64, BASE_CUSTOM, CF_FUNC(its_timestamp_fmt), 0,
         "TimestampIts", HFILL }},
+    { &hf_its_location,
+      { "location", "its.location_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "DeltaReferencePosition", HFILL }},
+    { &hf_its_status,
+      { "status", "its.status",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingSpaceStatus_vals), 0,
+        "ParkingSpaceStatus", HFILL }},
     { &hf_its_free,
       { "free", "its.free_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -28447,6 +29400,46 @@ void proto_register_its(void)
       { "distanceToRightBorder", "its.distanceToRightBorder",
         FT_UINT32, BASE_DEC, NULL, 0,
         "StandardLength9b", HFILL }},
+    { &hf_its_arrangementType,
+      { "arrangementType", "its.arrangementType",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingAreaArrangementType_vals), 0,
+        "ParkingAreaArrangementType", HFILL }},
+    { &hf_its_boundary,
+      { "boundary", "its.boundary",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "DeltaPositions", HFILL }},
+    { &hf_its_orientation_01,
+      { "orientation", "its.orientation_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "Wgs84Angle", HFILL }},
+    { &hf_its_occupancyRule,
+      { "occupancyRule", "its.occupancyRule",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingOccupancyInfo_vals), 0,
+        "ParkingOccupancyInfo", HFILL }},
+    { &hf_its_chargingStationId,
+      { "chargingStationId", "its.chargingStationId",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Identifier2B", HFILL }},
+    { &hf_its_accessViaLane,
+      { "accessViaLane", "its.accessViaLane",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Identifier2B", HFILL }},
+    { &hf_its_accessViaParkingSpaces,
+      { "accessViaParkingSpaces", "its.accessViaParkingSpaces",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_0_7_OF_Identifier2B", HFILL }},
+    { &hf_its_accessViaParkingSpaces_item,
+      { "Identifier2B", "its.Identifier2B",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_its_reservationType,
+      { "reservationType", "its.reservationType",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_ParkingReservationType", HFILL }},
+    { &hf_its_reservationType_item,
+      { "ParkingReservationType", "its.ParkingReservationType",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingReservationType_vals), 0,
+        NULL, HFILL }},
     { &hf_its_AccelerationControl_brakePedalEngaged,
       { "brakePedalEngaged", "its.AccelerationControl.brakePedalEngaged",
         FT_BOOLEAN, 8, NULL, 0x80,
@@ -35891,6 +36884,379 @@ void proto_register_its(void)
         FT_INT32, BASE_DEC, VALS(avm_RadPerSecond_vals), 0,
         "RadPerSecond", HFILL }},
 
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+    { &hf_poim_poim_WrappedPoiInformationBlocks_PDU,
+      { "WrappedPoiInformationBlocks", "poim.WrappedPoiInformationBlocks",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_WrappedPoiInformationBlocks_item,
+      { "WrappedPoiInformationBlock", "poim.WrappedPoiInformationBlock_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_poiType,
+      { "poiType", "poim.poiType",
+        FT_UINT32, BASE_DEC, VALS(poim_PoiType_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_poiBlock,
+      { "poiBlock", "poim.poiBlock_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+    { &hf_poim_serviceProviderId,
+      { "serviceProviderId", "poim.serviceProviderId_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "ProviderId", HFILL }},
+    { &hf_poim_blockIdentificationNumber,
+      { "blockIdentificationNumber", "poim.blockIdentificationNumber",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Identifier2B", HFILL }},
+    { &hf_poim_timestamp,
+      { "timestamp", "poim.timestamp",
+        FT_UINT64, BASE_CUSTOM, CF_FUNC(its_timestamp_fmt), 0,
+        "TimestampIts", HFILL }},
+    { &hf_poim_linkedIvims,
+      { "linkedIvims", "poim.linkedIvims",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "IvimReferences", HFILL }},
+    { &hf_poim_linkedMapems,
+      { "linkedMapems", "poim.linkedMapems",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "MapReferences", HFILL }},
+    { &hf_poim_poiInfoBlockType,
+      { "poiInfoBlockType", "poim.poiInfoBlockType",
+        FT_UINT32, BASE_DEC, VALS(poim_PoiType_vals), 0,
+        "PoiType", HFILL }},
+    { &hf_poim_RelatedPoiInfoBlockContainer_item,
+      { "RelatedPoiInfoBlock", "poim.RelatedPoiInfoBlock_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+    { &hf_poim_poim_ParkingAvailabilityBlock_PDU,
+      { "ParkingAvailabilityBlock", "poim.ParkingAvailabilityBlock_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_managementContainer,
+      { "managementContainer", "poim.managementContainer_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "PoiBlockManagementContainer", HFILL }},
+    { &hf_poim_placeInfo,
+      { "placeInfo", "poim.placeInfo_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "GeneralParkingPlaceContainer", HFILL }},
+    { &hf_poim_aggregatedstatus,
+      { "aggregatedstatus", "poim.aggregatedstatus_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "ParkingStatusContainer", HFILL }},
+    { &hf_poim_detailedstatus,
+      { "detailedstatus", "poim.detailedstatus",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "ParkingSupplyCapabilitiesContainer", HFILL }},
+    { &hf_poim_relatedPoi,
+      { "relatedPoi", "poim.relatedPoi",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "RelatedPoiInfoBlockContainer", HFILL }},
+    { &hf_poim_position,
+      { "position", "poim.position_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "GeoPosition", HFILL }},
+    { &hf_poim_name,
+      { "name", "poim.name",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String_SIZE_1_31", HFILL }},
+    { &hf_poim_openingPeriods,
+      { "openingPeriods", "poim.openingPeriods",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Periods", HFILL }},
+    { &hf_poim_address,
+      { "address", "poim.address",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String_SIZE_1_255", HFILL }},
+    { &hf_poim_phoneNumber,
+      { "phoneNumber", "poim.phoneNumber",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String_SIZE_1_31", HFILL }},
+    { &hf_poim_website,
+      { "website", "poim.website",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String_SIZE_1_31", HFILL }},
+    { &hf_poim_currentFacilityStatus,
+      { "currentFacilityStatus", "poim.currentFacilityStatus",
+        FT_UINT32, BASE_DEC, VALS(poim_OpeningStatus_vals), 0,
+        "OpeningStatus", HFILL }},
+    { &hf_poim_currentOccupancy,
+      { "currentOccupancy", "poim.currentOccupancy_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "OccupancyInformation", HFILL }},
+    { &hf_poim_detailedStatus,
+      { "detailedStatus", "poim.detailedStatus",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "ParkingStatusList", HFILL }},
+    { &hf_poim_ParkingSupplyCapabilitiesContainer_item,
+      { "ParkingAreas", "poim.ParkingAreas",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_goodsType,
+      { "goodsType", "poim.goodsType",
+        FT_UINT32, BASE_DEC, VALS(poim_GoodsType_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_dangerousGoodsType,
+      { "dangerousGoodsType", "poim.dangerousGoodsType",
+        FT_UINT32, BASE_DEC, VALS(its_DangerousGoodsBasic_vals), 0,
+        "DangerousGoodsBasic", HFILL }},
+    { &hf_poim_specialTransportType,
+      { "specialTransportType", "poim.specialTransportType",
+        FT_BYTES, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_rate,
+      { "rate", "poim.rate",
+        FT_UINT32, BASE_DEC, VALS(poim_OccupancyRate_vals), 0,
+        "OccupancyRate", HFILL }},
+    { &hf_poim_trend,
+      { "trend", "poim.trend",
+        FT_UINT32, BASE_DEC, VALS(poim_OccupancyTrend_vals), 0,
+        "OccupancyTrend", HFILL }},
+    { &hf_poim_freeSpaces,
+      { "freeSpaces", "poim.freeSpaces",
+        FT_UINT32, BASE_DEC, VALS(poim_NumberOfSpaces_vals), 0,
+        "NumberOfSpaces", HFILL }},
+    { &hf_poim_totalSpaces,
+      { "totalSpaces", "poim.totalSpaces",
+        FT_UINT32, BASE_DEC, VALS(poim_NumberOfSpaces_vals), 0,
+        "NumberOfSpaces", HFILL }},
+    { &hf_poim_confidence,
+      { "confidence", "poim.confidence",
+        FT_UINT32, BASE_DEC, VALS(its_ConfidenceLevel_vals), 0,
+        "ConfidenceLevel", HFILL }},
+    { &hf_poim_id,
+      { "id", "poim.id",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Identifier2B", HFILL }},
+    { &hf_poim_location,
+      { "location", "poim.location_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "GeoPosition", HFILL }},
+    { &hf_poim_level,
+      { "level", "poim.level",
+        FT_INT32, BASE_DEC, NULL, 0,
+        "INTEGER_M8_16_", HFILL }},
+    { &hf_poim_arrangementType,
+      { "arrangementType", "poim.arrangementType",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingAreaArrangementType_vals), 0,
+        "ParkingAreaArrangementType", HFILL }},
+    { &hf_poim_boundary,
+      { "boundary", "poim.boundary",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "DeltaPositions", HFILL }},
+    { &hf_poim_orientation,
+      { "orientation", "poim.orientation_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "Wgs84Angle", HFILL }},
+    { &hf_poim_accessViaLane,
+      { "accessViaLane", "poim.accessViaLane",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "Identifier2B", HFILL }},
+    { &hf_poim_allowedVehicleCategories,
+      { "allowedVehicleCategories", "poim.allowedVehicleCategories",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode", HFILL }},
+    { &hf_poim_allowedVehicleCategories_item,
+      { "EuVehicleCategoryCode", "poim.EuVehicleCategoryCode",
+        FT_UINT32, BASE_DEC, VALS(its_EuVehicleCategoryCode_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_notAllowedEngineCharacteristics,
+      { "notAllowedEngineCharacteristics", "poim.notAllowedEngineCharacteristics",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_EngineCharacteristics", HFILL }},
+    { &hf_poim_notAllowedEngineCharacteristics_item,
+      { "EngineCharacteristics", "poim.EngineCharacteristics",
+        FT_UINT32, BASE_DEC, VALS(dsrc_app_EngineCharacteristics_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_allowedLoadTypes,
+      { "allowedLoadTypes", "poim.allowedLoadTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_LoadType", HFILL }},
+    { &hf_poim_allowedLoadTypes_item,
+      { "LoadType", "poim.LoadType_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_notAllowedLoadTypes,
+      { "notAllowedLoadTypes", "poim.notAllowedLoadTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_LoadType", HFILL }},
+    { &hf_poim_notAllowedLoadTypes_item,
+      { "LoadType", "poim.LoadType_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_heightRestriction,
+      { "heightRestriction", "poim.heightRestriction",
+        FT_UINT32, BASE_DEC, VALS(its_VehicleHeight_vals), 0,
+        "VehicleHeight", HFILL }},
+    { &hf_poim_reservationType,
+      { "reservationType", "poim.reservationType",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_ParkingReservationType", HFILL }},
+    { &hf_poim_reservationType_item,
+      { "ParkingReservationType", "poim.ParkingReservationType",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingReservationType_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_pricingInformation,
+      { "pricingInformation", "poim.pricingInformation",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String", HFILL }},
+    { &hf_poim_paymentInformation,
+      { "paymentInformation", "poim.paymentInformation",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String", HFILL }},
+    { &hf_poim_bookingContactInfo,
+      { "bookingContactInfo", "poim.bookingContactInfo",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String", HFILL }},
+    { &hf_poim_accessCharachteristics,
+      { "accessCharachteristics", "poim.accessCharachteristics",
+        FT_STRING, BASE_NONE, NULL, 0,
+        "UTF8String", HFILL }},
+    { &hf_poim_freeSpacesPosition,
+      { "freeSpacesPosition", "poim.freeSpacesPosition",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_OF_DeltaPosition", HFILL }},
+    { &hf_poim_freeSpacesPosition_item,
+      { "DeltaPosition", "poim.DeltaPosition_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_freespacesId,
+      { "freespacesId", "poim.freespacesId",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_OF_Identifier2B", HFILL }},
+    { &hf_poim_freespacesId_item,
+      { "Identifier2B", "poim.Identifier2B",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_spacesBasic,
+      { "spacesBasic", "poim.spacesBasic",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "ParkingSpacesBasic", HFILL }},
+    { &hf_poim_spacesDetailed,
+      { "spacesDetailed", "poim.spacesDetailed",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "ParkingSpacesDetailed", HFILL }},
+    { &hf_poim_ParkingAreas_item,
+      { "ParkingArea", "poim.ParkingArea_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_ParkingSpacesBasic_item,
+      { "ParkingSpaceDetailed", "poim.ParkingSpaceDetailed_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_ParkingSpacesDetailed_item,
+      { "ParkingSpaceDetailed", "poim.ParkingSpaceDetailed_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_vehicleTypes,
+      { "vehicleTypes", "poim.vehicleTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode", HFILL }},
+    { &hf_poim_vehicleTypes_item,
+      { "EuVehicleCategoryCode", "poim.EuVehicleCategoryCode",
+        FT_UINT32, BASE_DEC, VALS(its_EuVehicleCategoryCode_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_reservationTypes,
+      { "reservationTypes", "poim.reservationTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_ParkingReservationType", HFILL }},
+    { &hf_poim_reservationTypes_item,
+      { "ParkingReservationType", "poim.ParkingReservationType",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingReservationType_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_loadTypes,
+      { "loadTypes", "poim.loadTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_LoadType", HFILL }},
+    { &hf_poim_loadTypes_item,
+      { "LoadType", "poim.LoadType_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_parkingFeeTypes,
+      { "parkingFeeTypes", "poim.parkingFeeTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_ParkingFeeType", HFILL }},
+    { &hf_poim_parkingFeeTypes_item,
+      { "ParkingFeeType", "poim.ParkingFeeType",
+        FT_UINT32, BASE_DEC, VALS(poim_ParkingFeeType_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_occupancyTypes,
+      { "occupancyTypes", "poim.occupancyTypes",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo", HFILL }},
+    { &hf_poim_occupancyTypes_item,
+      { "ParkingOccupancyInfo", "poim.ParkingOccupancyInfo",
+        FT_UINT32, BASE_DEC, VALS(its_ParkingOccupancyInfo_vals), 0,
+        NULL, HFILL }},
+    { &hf_poim_ParkingStatusList_item,
+      { "ParkingStatus", "poim.ParkingStatus_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_days,
+      { "days", "poim.days",
+        FT_BYTES, BASE_NONE, NULL, 0,
+        "DayOfWeek", HFILL }},
+    { &hf_poim_opening,
+      { "opening", "poim.opening_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "TimeOfDay", HFILL }},
+    { &hf_poim_closing,
+      { "closing", "poim.closing_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        "TimeOfDay", HFILL }},
+    { &hf_poim_Periods_item,
+      { "Period", "poim.Period_element",
+        FT_NONE, BASE_NONE, NULL, 0,
+        NULL, HFILL }},
+    { &hf_poim_hours,
+      { "hours", "poim.hours",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "INTEGER_0_23", HFILL }},
+    { &hf_poim_mins,
+      { "mins", "poim.mins",
+        FT_UINT32, BASE_DEC, NULL, 0,
+        "INTEGER_0_59", HFILL }},
+    { &hf_poim_DayOfWeek_unused,
+      { "unused", "poim.DayOfWeek.unused",
+        FT_BOOLEAN, 8, NULL, 0x80,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_monday,
+      { "monday", "poim.DayOfWeek.monday",
+        FT_BOOLEAN, 8, NULL, 0x40,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_tuesday,
+      { "tuesday", "poim.DayOfWeek.tuesday",
+        FT_BOOLEAN, 8, NULL, 0x20,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_wednesday,
+      { "wednesday", "poim.DayOfWeek.wednesday",
+        FT_BOOLEAN, 8, NULL, 0x10,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_thursday,
+      { "thursday", "poim.DayOfWeek.thursday",
+        FT_BOOLEAN, 8, NULL, 0x08,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_friday,
+      { "friday", "poim.DayOfWeek.friday",
+        FT_BOOLEAN, 8, NULL, 0x04,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_saturday,
+      { "saturday", "poim.DayOfWeek.saturday",
+        FT_BOOLEAN, 8, NULL, 0x02,
+        NULL, HFILL }},
+    { &hf_poim_DayOfWeek_sunday,
+      { "sunday", "poim.DayOfWeek.sunday",
+        FT_BOOLEAN, 8, NULL, 0x01,
+        NULL, HFILL }},
+
 
     /*
      * DENM SSP
@@ -36104,6 +37470,8 @@ void proto_register_its(void)
     &ett_its_SEQUENCE_SIZE_1_4_OF_LanePositionOptions,
     &ett_its_SEQUENCE_SIZE_1_4_OF_MapPosition,
     &ett_its_ParkingOccupancyInfo,
+    &ett_its_ParkingSpaceBasic,
+    &ett_its_ParkingSpaceDetailed,
     &ett_its_ParkingSpaceStatus,
     &ett_its_Path,
     &ett_its_PathDeltaTimeChoice,
@@ -36168,6 +37536,8 @@ void proto_register_its(void)
     &ett_its_VruProfileAndSubprofile,
     &ett_its_Wgs84Angle,
     &ett_its_YawRate,
+    &ett_its_SEQUENCE_SIZE_0_7_OF_Identifier2B,
+    &ett_its_SEQUENCE_SIZE_1_4__OF_ParkingReservationType,
 
 /* --- Module ITS-ContainerV1 --- --- ---                                     */
 
@@ -36801,6 +38171,44 @@ void proto_register_its(void)
     &ett_mvm_VehicleSafetyFeedbackContainer,
     &ett_mvm_SafetyViolationsContainer,
     &ett_mvm_VehicleProperties,
+
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+    &ett_poim_WrappedPoiInformationBlocks,
+    &ett_poim_WrappedPoiInformationBlock,
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+    &ett_poim_PoiBlockManagementContainer,
+    &ett_poim_RelatedPoiInfoBlock,
+    &ett_poim_RelatedPoiInfoBlockContainer,
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+    &ett_poim_ParkingAvailabilityBlock,
+    &ett_poim_GeneralParkingPlaceContainer,
+    &ett_poim_ParkingStatusContainer,
+    &ett_poim_ParkingSupplyCapabilitiesContainer,
+    &ett_poim_LoadType,
+    &ett_poim_OccupancyInformation,
+    &ett_poim_ParkingArea,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_EuVehicleCategoryCode,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_EngineCharacteristics,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_LoadType,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingReservationType,
+    &ett_poim_SEQUENCE_OF_DeltaPosition,
+    &ett_poim_SEQUENCE_OF_Identifier2B,
+    &ett_poim_ParkingAreas,
+    &ett_poim_ParkingSpacesBasic,
+    &ett_poim_ParkingSpacesDetailed,
+    &ett_poim_ParkingStatus,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingFeeType,
+    &ett_poim_SEQUENCE_SIZE_1_4__OF_ParkingOccupancyInfo,
+    &ett_poim_ParkingStatusList,
+    &ett_poim_Period,
+    &ett_poim_Periods,
+    &ett_poim_TimeOfDay,
+    &ett_poim_DayOfWeek,
     };
 
     static ei_register_info ei[] = {
@@ -36827,6 +38235,7 @@ void proto_register_its(void)
     its_msgid_subdissector_table = register_dissector_table("its.msg_id", "ITS message id", proto_its, FT_UINT32, BASE_DEC);
     regionid_subdissector_table = register_dissector_table("dsrc.regionid", "DSRC RegionId", proto_its, FT_UINT32, BASE_DEC);
     cpmcontainer_subdissector_table = register_dissector_table("cpm.container", "CPM Containers id", proto_its, FT_UINT32, BASE_DEC);
+    poiblock_subdissector_table = register_dissector_table("poim.block", "POIM PoiType", proto_its, FT_UINT32, BASE_DEC);
     cam_pt_activation_table = register_dissector_table("cam.ptat", "CAM PtActivationType", proto_its, FT_UINT32, BASE_DEC);
 
     proto_its_denm = proto_register_protocol_in_name_only("ITS message - DENM", "DENM", "its.message.denm", proto_its, FT_BYTES);
@@ -36851,6 +38260,7 @@ void proto_register_its(void)
     proto_its_vam = proto_register_protocol_in_name_only("ITS message - VAM", "VAM", "its.message.vam", proto_its, FT_BYTES);
     proto_its_imzm = proto_register_protocol_in_name_only("ITS message - IMZM", "IMZM", "its.message.imzm", proto_its, FT_BYTES);
     proto_its_pim = proto_register_protocol_in_name_only("ITS message - PIM", "PIM", "its.message.pim", proto_its, FT_BYTES);
+    proto_its_poim = proto_register_protocol_in_name_only("ITS message - POIM", "POIM", "its.message.poim", proto_its, FT_BYTES);
     proto_its_mim = proto_register_protocol_in_name_only("ITS message - MIM", "MIM", "its.message.mim", proto_its, FT_BYTES);
     proto_its_mvm = proto_register_protocol_in_name_only("ITS message - MVM", "MVM", "its.message.mvm", proto_its, FT_BYTES);
 
@@ -36876,7 +38286,7 @@ void proto_register_its(void)
 }
 
 #define BTP_SUBDISS_SZ 2
-#define BTP_PORTS_SZ   13
+#define BTP_PORTS_SZ   14
 
 #define ITS_CAM_PROT_VER 2
 #define ITS_CAM_PROT_VERv1 1
@@ -36900,11 +38310,12 @@ void proto_register_its(void)
 #define ITS_MIM_PROT_VER 1
 #define ITS_PIM_PROT_VER 2
 #define ITS_MVM_PROT_VER 1
+#define ITS_POIM_PROT_VER 1
 
 void proto_reg_handoff_its(void)
 {
     static const char *subdissector[BTP_SUBDISS_SZ] = { "btpa.port", "btpb.port" };
-    static const uint16_t ports[BTP_PORTS_SZ] = { ITS_WKP_DEN, ITS_WKP_CA, ITS_WKP_EVCSN, ITS_WKP_CHARGING, ITS_WKP_IVI, ITS_WKP_TPG, ITS_WKP_TLC_SSEM, ITS_WKP_GPC, ITS_WKP_TLC_SREM, ITS_WKP_RLT, ITS_WKP_TLM, ITS_WKP_CPS, ITS_WKP_VA };
+    static const uint16_t ports[BTP_PORTS_SZ] = { ITS_WKP_DEN, ITS_WKP_CA, ITS_WKP_EVCSN, ITS_WKP_CHARGING, ITS_WKP_IVI, ITS_WKP_TPG, ITS_WKP_TLC_SSEM, ITS_WKP_GPC, ITS_WKP_TLC_SREM, ITS_WKP_RLT, ITS_WKP_TLM, ITS_WKP_CPS, ITS_WKP_VA, ITS_WKP_PAS };
     int sdIdx, pIdx;
 
     // Register well known ports to btp subdissector table (BTP A and B)
@@ -36921,7 +38332,7 @@ void proto_reg_handoff_its(void)
     dissector_add_uint("its.msg_id", (ITS_DENM_PROT_VERv1 << 16) + ITS_DENM,        /* denm    (1) */create_dissector_handle(dissect_denmv1_DecentralizedEnvironmentalNotificationMessageV1_PDU, proto_its_denmv1));
     dissector_add_uint("its.msg_id", (ITS_CAM_PROT_VER << 16) + ITS_CAM,            /* cam     (2) */create_dissector_handle( dissect_cam_CamPayload_PDU, proto_its_cam ));
     dissector_add_uint("its.msg_id", (ITS_CAM_PROT_VERv1 << 16) + ITS_CAM,          /* cam     (2) */create_dissector_handle( dissect_camv1_CoopAwarenessV1_PDU, proto_its_camv1));
-                                                                                    /* poim    (3) */
+    dissector_add_uint("its.msg_id", (ITS_POIM_PROT_VER << 16) + ITS_POIM,          /* poim    (3) */create_dissector_handle(dissect_poim_WrappedPoiInformationBlocks_PDU, proto_its_poim));
     dissector_add_uint("its.msg_id", (ITS_SPATEM_PROT_VERv1 << 16) + ITS_SPATEM,    /*spatem   (4) */create_dissector_handle(dissect_dsrc_SPAT_PDU, proto_its_spatemv1));
     dissector_add_uint("its.msg_id", (ITS_SPATEM_PROT_VER << 16) + ITS_SPATEM,      /*spatem   (4) */create_dissector_handle( dissect_dsrc_SPAT_PDU, proto_its_spatem ));
     dissector_add_uint("its.msg_id", (ITS_MAPEM_PROT_VERv1 << 16) + ITS_MAPEM,      /* mapem   (5) */create_dissector_handle(dissect_dsrc_MapData_PDU, proto_its_mapemv1));
@@ -36949,7 +38360,7 @@ void proto_reg_handoff_its(void)
 
     dissector_add_uint("its.msg_id", (ITS_PIM_PROT_VER << 16) + ITS_PIM,            /* pim    (21) */create_dissector_handle(dissect_pim_PimPayload_PDU, proto_its_pim));
 
-    /* Missing definitions: ITS_POI, ITS_SAEM */
+    /* Missing definitions: ITS_SAEM */
 
     dissector_add_uint("dsrc.regionid", (addGrpC<<16)+Reg_ConnectionManeuverAssist, create_dissector_handle(dissect_AddGrpC_ConnectionManeuverAssist_addGrpC_PDU, proto_addgrpc ));
     dissector_add_uint("dsrc.regionid", (addGrpC<<16)+Reg_GenericLane, create_dissector_handle(dissect_AddGrpC_ConnectionTrajectory_addGrpC_PDU, proto_addgrpc ));
@@ -36973,6 +38384,8 @@ void proto_reg_handoff_its(void)
     dissector_add_uint("cpm.container", 3, create_dissector_handle(dissect_cpm_SensorInformationContainer_PDU, proto_its_cpm));
     dissector_add_uint("cpm.container", 4, create_dissector_handle(dissect_cpm_PerceptionRegionContainer_PDU, proto_its_cpm));
     dissector_add_uint("cpm.container", 5, create_dissector_handle(dissect_cpm_PerceivedObjectContainer_PDU, proto_its_cpm));
+
+    dissector_add_uint("poim.block", 1, create_dissector_handle(dissect_poim_ParkingAvailabilityBlock_PDU, proto_its_poim));
 }
 
 /*

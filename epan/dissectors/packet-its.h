@@ -1,7 +1,7 @@
 /* Do not modify this file. Changes will be overwritten.                      */
 /* Generated automatically by the ASN.1 to Wireshark dissector compiler       */
 /* packet-its.h                                                               */
-/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ISO_TS_14816.asn ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn */
+/* asn2wrs.py -q -L -o its -c ./its.cnf -s ./packet-its-template -D . -O ../.. ISO_TS_14816.asn ETSI-ITS-CDD.asn ITS-ContainerV1.asn ISO_TS_14906_Application.asn DSRC.asn DSRC-region.asn DSRC-addgrp-C.asn GDD.asn ISO19321IVIv2.asn ETSI_TS_103301.asn CAMv1.asn CAM-PDU-Descriptions.asn DENMv1.asn DENM-PDU-Descriptions.asn TIS_TPG_Transactions_Descriptions.asn EVCSN-PDU-Descriptions.asn EV-RSR-PDU-Descriptions.asn CPM-OriginatingStationContainers.asn CPM-PDU-Descriptionsv1.asn CPM-PDU-Descriptions.asn CPM-PerceivedObjectContainer.asn CPM-PerceptionRegionContainer.asn CPM-SensorInformationContainer.asn VAM-PDU-Descriptions.asn IMZM-PDU-Descriptions.asn PIM-PDU-Descriptions.asn AVM-Commons.asn MIM-PDU-Descriptions.asn MVM-PDU-Descriptions.asn POIM-PDU-Description.asn POIM-CommonContainers.asn POIM-ParkingAvailability.asn */
 
 /* packet-its-template.h
  *
@@ -121,6 +121,15 @@
 
 
 /* --- Module MVM-PDU-Descriptions --- --- ---                                */
+
+
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
 
 
 
@@ -291,12 +300,22 @@ typedef enum _RegionId_enum {
 /* --- Module MVM-PDU-Descriptions --- --- ---                                */
 
 
+/* --- Module POIM-PDU-Description --- --- ---                                */
+
+
+/* --- Module POIM-CommonContainers --- --- ---                               */
+
+
+/* --- Module POIM-ParkingAvailability --- --- ---                            */
+
+
 typedef struct its_header {
     uint32_t version;
     uint32_t msgId;
     uint32_t stationId;
     uint32_t CpmContainerId;
     uint32_t CamExtensionContainerId;
+    uint32_t PoiType;
 } its_header_t;
 
 

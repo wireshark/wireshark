@@ -23,6 +23,7 @@ typedef struct its_header {
     uint32_t stationId;
     uint32_t CpmContainerId;
     uint32_t CamExtensionContainerId;
+    uint32_t PoiType;
 } its_header_t;
 
 
