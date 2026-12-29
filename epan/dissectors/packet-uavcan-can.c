@@ -196,8 +196,8 @@ dissect_uavcan(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data)
         if (UAVCAN_IS_MESSAGE(can_info.id)) { /* Message */
             lookup_id  = 0; // Bit 0 false indicates message
             lookup_id |= UAVCAN_SUBJECT_ID(can_info.id) << 1;
-            lookup_id |= UAVCAN_SOURCE_ID(can_info.id)  << 11;
-            lookup_id |= (tail_byte & TRANSFER_ID)      << 18;
+            lookup_id |= UAVCAN_SOURCE_ID(can_info.id)  << 14;
+            lookup_id |= (tail_byte & TRANSFER_ID)      << 21;
         } else { /* Service */
             lookup_id = 1; // Bit 0 true indicates service
             lookup_id |= ((can_info.id & 0x01000000) >> 24) << 1;

@@ -171919,6 +171919,26 @@ class TestDissectUavcanCan:
         lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'uavcan_can.multiframe.crc', '-eframe.number', passes=())
         assert lines == ['28', '35', '36', '38', '41', '44', '46']
 
+    def test_uavcan_can_reassembly_two_nodes(self, cmd_tshark, result_file, test_env):
+        '''Nodes 10 and 11 send a Record message with the same transfer ID
+        at the same time. Each one is reassembled (fixed: both used the same
+        entry of the lookup table, and neither message was decoded).'''
+        pcap = result_file('uavcan_can_two_nodes.pcap')
+        cid10 = (4 << 26) | (3 << 21) | (8184 << 8) | 10
+        cid11 = (4 << 26) | (3 << 21) | (8184 << 8) | 11
+        self.write_pcap(pcap, [
+            (cid10, b'\0\0\0\0\0\0\0\xa0'), (cid11, b'\0\0\0\0\0\0\0\xa0'),
+            (cid10, b'\x02\x0dGNSS \x00'),    (cid11, b'\x02\x0dIMU t\x00'),
+            (cid10, b'fix los\x20'),          (cid11, b'emp hig\x20'),
+            (cid10, b't\x6c\x0d\x40'),        (cid11, b'h\x82\x7b\x40'),
+        ])
+        for passes in ((), ('-2',)):
+            lines = subprocess.check_output((cmd_tshark, *self.OPTS, *passes, '-r', pcap,
+                    '-Y', 'uavcan_dsdl.primitive.String', '-Tfields', '-eframe.number',
+                    '-euavcan_can.src_addr', '-euavcan_dsdl.primitive.String'),
+                    encoding='utf-8', env=test_env).splitlines()
+            assert lines == ['7\t10\tGNSS fix lost', '8\t11\tIMU temp high']
+
     def test_uavcan_can_pnp_allocation(self, cmd_tshark, capture_file, test_env):
         '''The allocation type of the plug and play messages follows the
         anonymous bit of the source (fixed: it used to be always 1).'''
