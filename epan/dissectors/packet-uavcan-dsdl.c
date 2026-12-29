@@ -231,24 +231,28 @@ dissect_access_service_data(tvbuff_t *tvb, int tvb_offset, proto_tree *tree, boo
                                  tvb, 0, 0, ENC_NA);
     } else if (tag == 1) { /* String */
         proto_tree_add_item(tree, hf_register_value_size,
-                                 tvb, offset, 1, ENC_NA);
-        /* FT_UINT_STRING counted string, with count being the first byte */
-        proto_tree_add_item(tree, hf_register_name,
-                                 tvb, offset, 1, ENC_ASCII|ENC_BIG_ENDIAN);
+                                 tvb, offset, 2, ENC_LITTLE_ENDIAN);
+        /* FT_UINT_STRING counted string, with count being the first two bytes */
+        proto_tree_add_item(tree, hf_uavcan_primitive_String,
+                                 tvb, offset, 2, ENC_UTF_8|ENC_LITTLE_ENDIAN);
     } else if (tag == 2 || tag == 3) {
         return; // Raw data do nothing
     } else {
-        uint8_t array_len = tvb_get_uint8(tvb, offset);
+        /* The length takes two bytes if an array can have more than 255
+         * elements: up to 256 for the 8-bit types, 128 or less for the others */
+        const int size_len = (tag == 7 || tag == 11) ? 2 : 1;
+        const unsigned array_len = (size_len == 2) ?
+            tvb_get_uint16(tvb, offset, ENC_LITTLE_ENDIAN) : tvb_get_uint8(tvb, offset);
 
         if (array_len == 0) {
             proto_tree_add_item(tree, hf_uavcan_primitive_Empty,
                                      tvb, 0, 0, ENC_NA);
         } else {
             proto_tree_add_item(tree, hf_register_value_size,
-                                     tvb, offset, 1, ENC_NA);
-            offset += 1;
+                                     tvb, offset, size_len, ENC_LITTLE_ENDIAN);
+            offset += size_len;
 
-            for (uint8_t i = 0; i < array_len; i++) {
+            for (unsigned i = 0; i < array_len; i++) {
                 switch (tag) {
                 case 4:     /*Integer64*/
                     proto_tree_add_item(tree, hf_uavcan_primitive_array_Integer64,
@@ -541,7 +545,7 @@ proto_register_dsdl(void)
           FT_UINT8, BASE_DEC, VALS(uavcan_value_tag_vals), 0x0, NULL, HFILL}},
         {&hf_register_value_size,
           {"Array size",                            "uavcan_dsdl.primitive.array.size",
-          FT_UINT8, BASE_DEC, NULL, 0x0, NULL, HFILL}},
+          FT_UINT16, BASE_DEC, NULL, 0x0, NULL, HFILL}},
         {&hf_uavcan_primitive_Empty,
           {"Empty",                                 "uavcan_dsdl.primitive.Empty",
           FT_NONE, BASE_NONE, NULL, 0x0, NULL, HFILL}},

@@ -172819,7 +172819,14 @@ class TestDissectUavcanDsdl:
                 '-euavcan_dsdl.primitive.array.size')
         tags = {int(l.split('\t')[0]): l.split('\t')[1] for l in lines}
         assert [tags[n] for n in range(19, 36)] == [str(t) for t in (0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)]
-        assert lines[1].split('\t')[2] == 'uavcan.node.id,a string value'
+        # the length takes two bytes for strings and 8-bit integers (up to 256
+        # elements), one byte for the other types
+        sizes = {int(l.split('\t')[0]): l.split('\t')[3] for l in lines}
+        assert [sizes[n] for n in (20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34)] == [
+            '14', '2', '3', '3', '4', '2', '3', '3', '5', '2', '3', '2']
+        lines = self.fields(cmd_tshark, capture_file, test_env, '-Y', 'uavcan_dsdl.register.Value.tag == 1',
+                '-eframe.number', '-euavcan_dsdl.register.Name', '-euavcan_dsdl.primitive.String')
+        assert lines == ['20\tuavcan.node.id\ta string value', '37\t\ttext']
         lines = self.fields(cmd_tshark, capture_file, test_env,
                 '-Y', 'frame.number >= 24 && frame.number <= 31',
                 '-eframe.number', '-euavcan_dsdl.primitive.array.Integer64',

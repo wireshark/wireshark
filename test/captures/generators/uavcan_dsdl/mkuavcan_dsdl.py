@@ -101,6 +101,11 @@ def main():
     def pstr(b):
         return bytes([len(b)]) + b
 
+    # Strings and arrays of 8-bit values in a register Value can have 256
+    # elements, so their length takes two octets
+    def pstr16(b):
+        return S('<H', len(b)) + b
+
     # ---- messages ----
     for health, mode in ((0, 0), (1, 1), (2, 2), (3, 3)):                       # 1-4 Heartbeat
         sf(msg_id(7509, 5 + health), S('<IBBB', 1000 * (health + 1), health, mode, health * 17), fd=False)
@@ -122,25 +127,25 @@ def main():
     # Access.1.0 request: register name then a Value
     name = pstr(b'uavcan.node.id')
     rq(384, name + b'\x00')                                                        # 19 empty
-    rq(384, name + b'\x01' + pstr(b'a string value'))                              # 20 string
+    rq(384, name + b'\x01' + pstr16(b'a string value'))                            # 20 string
     rq(384, name + b'\x02')                                                        # 21 unstructured
     rq(384, name + b'\x03')                                                        # 22 bit array
     rq(384, name + b'\x04\x00')                                                    # 23 int64 array, size 0 (Empty)
     rq(384, name + b'\x04\x02' + S('<qq', -5, 1 << 40))                            # 24 Integer64
     rq(384, name + b'\x05\x03' + S('<iii', -1, 2, 3))                              # 25 Integer32
     rq(384, name + b'\x06\x03' + S('<hhh', -1, 2, 3))                              # 26 Integer16
-    rq(384, name + b'\x07\x04' + S('<bbbb', -1, 2, 3, 4))                          # 27 Integer8
+    rq(384, name + b'\x07' + pstr16(S('<bbbb', -1, 2, 3, 4)))                      # 27 Integer8
     rq(384, name + b'\x08\x02' + S('<QQ', 1, 1 << 63))                             # 28 Natural64
     rq(384, name + b'\x09\x03' + S('<III', 1, 2, 3))                               # 29 Natural32
     rq(384, name + b'\x0a\x03' + S('<HHH', 1, 2, 3))                               # 30 Natural16
-    rq(384, name + b'\x0b\x05' + bytes([1, 2, 3, 4, 5]))                           # 31 Natural8
+    rq(384, name + b'\x0b' + pstr16(bytes([1, 2, 3, 4, 5])))                       # 31 Natural8
     rq(384, name + b'\x0c\x02' + S('<dd', 1.5, -2.25))                             # 32 Real64
     rq(384, name + b'\x0d\x03' + S('<fff', 1.5, -2.25, 0.0))                       # 33 Real32
     rq(384, name + b'\x0e\x02' + S('<HH', 0x3c00, 0x4000))                         # 34 Real16
     rq(384, name + b'\x0f\x01\x00')                                                # 35 tag outside the table (Empty)
     # Access.1.0 response: timestamp, flags, value
     rs(384, S('<Q', 1700000000000000)[:7] + b'\x03' + b'\x04\x01' + S('<q', -7))   # 36 mutable, persistent, Integer64
-    rs(384, bytes(7) + b'\x00' + b'\x01' + pstr(b'text'))                           # 37 string, not mutable
+    rs(384, bytes(7) + b'\x00' + b'\x01' + pstr16(b'text'))                         # 37 string, not mutable
     rs(384, bytes(7) + b'\x01' + b'\x00')                                           # 38 empty
     # List.1.0
     rq(385, S('<H', 7))                                                             # 39
@@ -191,6 +196,9 @@ def main():
                            (407, False, b''), (408, True, b'\x01'), (408, False, b''),
                            (409, True, b'\x01'), (409, False, b'')):
         M.append(single(svc_id(svc, 5, 6, req), body, 2))
+    # The two-octet length of a string and of an Integer8 array cut after the first octet
+    M.append(single(svc_id(384, 5, 6, True), b'\x03abc\x01\x05', 3))
+    M.append(single(svc_id(384, 6, 5, False), bytes(7) + b'\x01\x07\x05', 3, fd=True))
     # Access request with a string longer than the frame, array larger than the data
     M.append(single(svc_id(384, 5, 6, True), b'\x10abc', 3))
     M.append(single(svc_id(384, 5, 6, True), b'\x01a\x04\x05' + S('<q', 1), 3, fd=True))
