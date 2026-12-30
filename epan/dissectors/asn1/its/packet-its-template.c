@@ -120,6 +120,7 @@ void proto_register_its(void);
 static dissector_handle_t its_handle;
 
 static expert_field ei_its_no_sub_dis;
+static expert_field ei_its_poim_trailing_data;
 
 static bool wrappedcontainers_as_extended;
 
@@ -261,10 +262,14 @@ static int dissect_cpmcontainers_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tr
     return tvb_captured_length(tvb);
 }
 
+// V2.2.1 keeps protocolVersion and PoiType, and its blocks read as V2.1.1 often leave trailing data.
 static int dissect_poiblock_pdu(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree, void* data _U_)
 {
-    if (!dissector_try_uint_with_data(poiblock_subdissector_table, its_get_private_data(pinfo)->PoiType, tvb, pinfo, tree, false, NULL))
+    unsigned consumed = dissector_try_uint_with_data(poiblock_subdissector_table, its_get_private_data(pinfo)->PoiType, tvb, pinfo, tree, false, NULL);
+    if (!consumed)
         call_data_dissector(tvb, pinfo, tree);
+    else if (consumed < tvb_reported_length(tvb))
+        proto_tree_add_expert_remaining(tree, pinfo, &ei_its_poim_trailing_data, tvb, consumed);
     return tvb_captured_length(tvb);
 }
 
@@ -1058,6 +1063,7 @@ void proto_register_its(void)
 
     static ei_register_info ei[] = {
     { &ei_its_no_sub_dis, { "its.no_subdissector", PI_PROTOCOL, PI_NOTE, "No subdissector found for this Message id/protocol version combination", EXPFILL }},
+    { &ei_its_poim_trailing_data, { "its.poim.trailing_data", PI_MALFORMED, PI_WARN, "Trailing data after the POI information block", EXPFILL }},
     };
 
     expert_module_t* expert_its;
