@@ -1378,15 +1378,29 @@ static const value_string ptpv2_majorsdoid_vals[] = {
 /* END PTPv2 MajorSdoId values */
 
 /**********************************************************/
+/* transportSpecific values for PTPv2 (IEEE 1588-2008)    */
+/**********************************************************/
+static const value_string ptpv2_transportspecific_vals[] = {
+    {0x0, "Default PTP profile"},
+    {0x1, "aPTP (IEEE 802.1AS)"},
+    {0,   NULL}
+};
+
+/* END PTPv2 transportSpecific values */
+
+/**********************************************************/
 /* Initialize the protocol and registered fields          */
 /**********************************************************/
 
 static int hf_ptp_v2_majorsdoid;
+static int hf_ptp_v2_transportspecific;
 static int hf_ptp_v2_messagetype;
 static int hf_ptp_v2_minorversionptp;
+static int hf_ptp_v2_reserved;
 static int hf_ptp_v2_versionptp;
 static int hf_ptp_v2_messagelength;
 static int hf_ptp_v2_minorsdoid;
+static int hf_ptp_v2_reserved2;
 static int hf_ptp_v2_domainnumber;
 static int hf_ptp_v2_flags;
 static int hf_ptp_v2_flags_alternatemaster;
@@ -1863,10 +1877,22 @@ static expert_field ei_ptp_v2_mmUnuTblPad;
  *
  */
 
+/* Selection of the PTPv2 common header layout.*/
+#define PTP_HEADER_VERSION_AUTOMATIC 0
+#define PTP_HEADER_VERSION_1588_2008 1
+#define PTP_HEADER_VERSION_1588_2019 2
+static const enum_val_t ptp_header_version_enums[] = {
+    { "automatic", "Automatic (from minorVersionPTP)", PTP_HEADER_VERSION_AUTOMATIC },
+    { "1588_2008", "IEEE 1588-2008 (PTPv2.0)",         PTP_HEADER_VERSION_1588_2008 },
+    { "1588_2019", "IEEE 1588-2019 (PTPv2.1)",         PTP_HEADER_VERSION_1588_2019 },
+    { NULL, NULL, 0 }
+};
+
 /* Config for Analysis features */
 static bool ptp_analyze_messages = true;
 static bool ptp_analyze_messages_with_minor_version = false;
 static unsigned ptp_analysis_max_consecutive_delta = 10;
+static int ptp_header_version = PTP_HEADER_VERSION_AUTOMATIC;
 
 /* Definitions for Analysis features */
 
@@ -4300,6 +4326,25 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
     /* Get majorSdoId bit to determine whether this is an AS packet or not */
     uint8_t ptp_v2_majorsdoid = 0xF0 & tvb_get_uint8 (tvb, PTP_V2_MAJORSDOID_MESSAGE_TYPE_OFFSET);
 
+    /* Get minorVersionPTP (upper nibble of the second header byte). In
+     * IEEE 1588-2008 (PTPv2.0) those bits are reserved and set to 0; in
+     * IEEE 1588-2019 (PTPv2.1) they carry the minor edition. IEEE 1588-2019
+     * redefined the common header field names, so select the layout to use. */
+    ptp_v2_minorver = 0xF0 & tvb_get_uint8(tvb, PTP_V2_MINORVERSIONPTP_OFFSET);
+
+    bool is_1588_2008;
+    switch (ptp_header_version) {
+    case PTP_HEADER_VERSION_1588_2008:
+        is_1588_2008 = true;
+        break;
+    case PTP_HEADER_VERSION_1588_2019:
+        is_1588_2008 = false;
+        break;
+    default:
+        is_1588_2008 = (ptp_v2_minorver == 0);
+        break;
+    }
+
     /* 802.1AS is indicated by majorSdoId = 1 and Ethernet, WIFI, EPON, or CSN transport */
     bool is_802_1as = (ptp_v2_majorsdoid & PTP_V2_MAJORSDOID_ASPACKET_BITMASK) && (ptpv2_oE == true);
 
@@ -4313,7 +4358,6 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
     if (ptp_analyze_messages)
     {
         ptp_v2_ver = 0x0F & tvb_get_uint8(tvb, PTP_V2_VERSIONPTP_OFFSET);
-        ptp_v2_minorver = 0xF0 & tvb_get_uint8(tvb, PTP_V2_MINORVERSIONPTP_OFFSET);
         ptp_v2_domain = tvb_get_uint8(tvb, PTP_V2_DOMAIN_NUMBER_OFFSET);
         ptp_v2_minorsdoid = tvb_get_uint8(tvb, PTP_V2_MINORSDOID_OFFSET);
         ptp_v2_clockid = tvb_get_uint64(tvb, PTP_V2_CLOCKIDENTITY_OFFSET, ENC_BIG_ENDIAN);
@@ -4529,13 +4573,24 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
     ti_root = proto_tree_add_item(tree, proto_ptp, tvb, offset, -1, ENC_NA);
     ptp_tree = proto_item_add_subtree(ti_root, ett_ptp_v2);
 
-    proto_tree_add_item(ptp_tree, hf_ptp_v2_majorsdoid, tvb, offset, 1, ENC_NA);
-    proto_tree_add_item(ptp_tree, hf_ptp_v2_messagetype, tvb, offset, 1, ENC_NA);
-    offset += 1;
+    if (is_1588_2008) {
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_transportspecific, tvb, offset, 1, ENC_NA);
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_messagetype, tvb, offset, 1, ENC_NA);
+        offset += 1;
 
-    proto_tree_add_item(ptp_tree, hf_ptp_v2_minorversionptp, tvb, offset, 1, ENC_NA);
-    proto_tree_add_item(ptp_tree, hf_ptp_v2_versionptp, tvb, offset, 1, ENC_NA);
-    offset += 1;
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_reserved, tvb, offset, 1, ENC_NA);
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_versionptp, tvb, offset, 1, ENC_NA);
+        offset += 1;
+    } else {
+        /* IEEE 1588-2019 */
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_majorsdoid, tvb, offset, 1, ENC_NA);
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_messagetype, tvb, offset, 1, ENC_NA);
+        offset += 1;
+
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_minorversionptp, tvb, offset, 1, ENC_NA);
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_versionptp, tvb, offset, 1, ENC_NA);
+        offset += 1;
+    }
 
     msg_len_item = proto_tree_add_item(ptp_tree, hf_ptp_v2_messagelength, tvb, offset, 2, ENC_BIG_ENDIAN);
     offset += 2;
@@ -4576,15 +4631,36 @@ dissect_ptp_v2(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, bool ptpv2_o
         NULL
     };
 
+    /* IEEE 1588-2008 Table 20 */
+    static int * const ptp_flags_2008[] = {
+        &hf_ptp_v2_flags_security,
+        &hf_ptp_v2_flags_specific2,
+        &hf_ptp_v2_flags_specific1,
+        &hf_ptp_v2_flags_unicast,
+        &hf_ptp_v2_flags_twostep,
+        &hf_ptp_v2_flags_alternatemaster,
+        &hf_ptp_v2_flags_frequencytraceable,
+        &hf_ptp_v2_flags_timetraceable,
+        &hf_ptp_v2_flags_ptptimescale,
+        &hf_ptp_v2_flags_utcoffsetvalid,
+        &hf_ptp_v2_flags_li59,
+        &hf_ptp_v2_flags_li61,
+        NULL
+    };
+
     ptp_frame_info_t *frame_info = (ptp_frame_info_t *)p_get_proto_data(wmem_file_scope(), pinfo, proto_ptp, 0);
 
     proto_tree_add_item(ptp_tree, hf_ptp_v2_domainnumber, tvb, offset, 1, ENC_NA);
     offset += 1;
 
-    proto_tree_add_item(ptp_tree, hf_ptp_v2_minorsdoid, tvb, offset, 1, ENC_NA);
+    if (is_1588_2008) {
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_reserved2, tvb, offset, 1, ENC_NA);
+    } else {
+        proto_tree_add_item(ptp_tree, hf_ptp_v2_minorsdoid, tvb, offset, 1, ENC_NA);
+    }
     offset += 1;
 
-    proto_tree_add_bitmask(ptp_tree, tvb, offset, hf_ptp_v2_flags, ett_ptp_v2_flags, ptp_flags, ENC_BIG_ENDIAN);
+    proto_tree_add_bitmask(ptp_tree, tvb, offset, hf_ptp_v2_flags, ett_ptp_v2_flags, is_1588_2008 ? ptp_flags_2008 : ptp_flags, ENC_BIG_ENDIAN);
     offset += 2;
 
     dissect_ptp_v2_timeInterval(tvb, &offset, ptp_tree, "correctionField", hf_ptp_v2_correction, hf_ptp_v2_correctionsubns, NULL, NULL);
@@ -5785,6 +5861,11 @@ proto_register_ptp(void) {
             FT_UINT8, BASE_HEX, VALS(ptpv2_majorsdoid_vals), 0xF0,
             NULL, HFILL }
         },
+        { &hf_ptp_v2_transportspecific,
+          { "transportSpecific",           "ptp.v2.transportspecific",
+            FT_UINT8, BASE_HEX, VALS(ptpv2_transportspecific_vals), 0xF0,
+            NULL, HFILL }
+        },
         { &hf_ptp_v2_messagetype,
           { "messageType",           "ptp.v2.messagetype",
             FT_UINT8, BASE_HEX | BASE_EXT_STRING, & ptp_v2_messagetype_vals_ext, 0x0F,
@@ -5793,6 +5874,11 @@ proto_register_ptp(void) {
         { &hf_ptp_v2_minorversionptp,
           { "minorVersionPTP",             "ptp.v2.minorversionptp",
             FT_UINT8, BASE_DEC, NULL, 0xF0,
+            NULL, HFILL }
+        },
+        { &hf_ptp_v2_reserved,
+          { "reserved",             "ptp.v2.reserved",
+            FT_UINT8, BASE_HEX, NULL, 0xF0,
             NULL, HFILL }
         },
         { &hf_ptp_v2_versionptp,
@@ -5808,6 +5894,11 @@ proto_register_ptp(void) {
         { &hf_ptp_v2_minorsdoid,
           { "minorSdoId",               "ptp.v2.minorsdoid",
             FT_UINT8, BASE_DEC, NULL, 0x00,
+            NULL, HFILL }
+        },
+        { &hf_ptp_v2_reserved2,
+          { "reserved",             "ptp.v2.reserved2",
+            FT_UINT8, BASE_HEX, NULL, 0x00,
             NULL, HFILL }
         },
         { &hf_ptp_v2_domainnumber,
@@ -7688,6 +7779,13 @@ proto_register_ptp(void) {
                                    "Maximum allowed time between messages of same type when finding "
                                    "consecutive messages for analysis calculations.",
                                    10, &ptp_analysis_max_consecutive_delta);
+
+    prefs_register_enum_preference(ptp_module, "v2_header_version", "PTPv2 header version",
+                                   "IEEE 1588-2019 (PTPv2.1) redefined parts of the common message header "
+                                   "With \"Automatic\" the correct field names are selected per message "
+                                   "based on the minorVersionPTP field; otherwise the selected edition "
+                                   "is used for all messages.",
+                                   &ptp_header_version, ptp_header_version_enums, true);
 
     /* Setup analysis data structures */
     ptp_clocks = wmem_map_new_autoreset(wmem_epan_scope(), wmem_file_scope(), g_int64_hash, g_int64_equal);
