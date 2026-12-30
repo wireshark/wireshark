@@ -279,7 +279,9 @@ This menu shows MTP3 Statistics and MTP3 Summary windows.
 
 [#ChTelOran]
 
-=== O-RAN FH Windows
+=== O-RAN Windows
+
+==== O-RAN FH Windows
 
 O-RAN FH is a protocol for transfer of L1 data and control between RU
 and DU in a 3GPP basestation.  The O-RAN menu items open windows that
@@ -292,6 +294,13 @@ as section types and beam IDs per eAxC.  This is equivalent to tshark -z oran_fh
 
 The second option shows statistics based on measured power per section (provided IQ display is
 enabled) per eAxC, and is roughly equivalent to tshark -z oran_fh_cus,tree.
+
+==== #ChTelE2APMessages]
+
+==== E2AP Messages Window
+
+E2AP is used to configure and query nodes in an O-RAN network.  This window counts how many messages of each type are seen.
+
 
 [#ChTelOsmux]
 

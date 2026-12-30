@@ -3954,6 +3954,7 @@ void WiresharkMainWindow::connectTelephonyMenuActions()
     connect(main_ui_->actionTelephonyORANStatistics,      &QAction::triggered, this, [=]() { statCommandOranStatistics("oran_fh_cus",NULL); });
     connect(main_ui_->actionTelephonyORANPowerStatistics,      &QAction::triggered, this, [=]() { statCommandOranPowerStatistics("oran_fh_cus",NULL); });
     //    connect(main_ui_->actionTelephonyORANStatTreeStatistics, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("oran-fh-cus"); });
+    connect(main_ui_->actionTelephonyORANE2APMessages, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("e2ap"); });
 
     connect(main_ui_->actionTelephonyOsmuxPacketCounter, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("osmux"); });
 
@@ -3970,8 +3971,6 @@ void WiresharkMainWindow::connectTelephonyMenuActions()
     connect(main_ui_->actionTelephonyF1APMessages, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("f1ap"); });
 
     connect(main_ui_->actionTelephonyNGAPMessages, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("ngap"); });
-
-    connect(main_ui_->actionTelephonyE2APMessages, &QAction::triggered, this, [=]() { openStatisticsTreeDialog("e2ap"); });
 
     connect(main_ui_->actionTelephonySipFlows, &QAction::triggered, this, [=]() {
         VoipCallsDialog *dialog = VoipCallsDialog::openVoipCallsDialogSip(*this, capture_file_, packet_list_);
