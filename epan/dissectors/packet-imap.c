@@ -472,7 +472,8 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
        * Extract the first token, and, if there is a first
        * token, add it as the request or reply tag.
        */
-      if (tvb_get_token_len_length(tvb, offset, linelen, &tokenlen, &next_token)) {
+      tvb_get_token_len_length(tvb, offset, linelen, &tokenlen, &next_token);
+      if (tokenlen != 0) {
         const char* tag = (const char*)tvb_get_string_enc(pinfo->pool, tvb, offset, tokenlen, ENC_ASCII);
         request_key.tag = wmem_ascii_strdown(pinfo->pool, tag, strlen(tag));
 
@@ -488,7 +489,8 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
        * Extract second token, and, if there is a second
        * token, and it's not uid, add it as the request or reply command.
        */
-      if (tvb_get_token_len_length(tvb, offset, linelen, &tokenlen, &next_token)) {
+      tvb_get_token_len_length(tvb, offset, linelen, &tokenlen, &next_token);
+      if (tokenlen != 0) {
 
         tokenbuf = (const char*)tvb_get_string_enc(pinfo->pool, tvb, offset, tokenlen, ENC_ASCII);
         tokenbuf = wmem_ascii_strdown(pinfo->pool, tokenbuf, tokenlen);
@@ -501,7 +503,8 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
            */
           uidlen = linelen - (next_token - offset);
           uid_offset = next_token;
-          if (tvb_get_token_len_length(tvb, next_token, uidlen, &uid_tokenlen, &uid_next_token)) {
+          tvb_get_token_len_length(tvb, next_token, uidlen, &uid_tokenlen, &uid_next_token);
+          if (uid_tokenlen != 0) {
             proto_tree_add_item(reqresp_tree, hf_imap_request_command, tvb, uid_offset, uid_tokenlen, ENC_ASCII);
             hidden_item = proto_tree_add_item(reqresp_tree, hf_imap_command, tvb, offset, tokenlen, ENC_ASCII);
             proto_item_set_hidden(hidden_item);
@@ -574,7 +577,7 @@ dissect_imap(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_
             /* If next response is OK, then TLS should be commenced. */
             session_state->ssl_requested = true;
           }
-          else if (strcmp(command_token, "login") == 0) {
+          else if (strcmp(command_token, "login") == 0 && linelen > next_token - offset) {
             unsigned usernamelen = linelen - (next_token - offset);
             unsigned username_offset = next_token;
             unsigned username_next_token;

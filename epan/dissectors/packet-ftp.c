@@ -1192,7 +1192,8 @@ dissect_ftp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
          * tvb_get_token_len_length() does not skip trailing spaces, which is
          * what we want. (get_token_len() _does_ skip extra spaces.)
          */
-        if (tvb_get_token_len_length(tvb, 0, linelen, &tokenlen, &next_token)) {
+        tvb_get_token_len_length(tvb, 0, linelen, &tokenlen, &next_token);
+        if (tokenlen != 0) {
             proto_tree_add_item(reqresp_tree, hf_ftp_request_command, tvb, 0, tokenlen, ENC_UTF_8);
             if (tvb_strneql(tvb, 0, "PORT", tokenlen) == 0)
                 is_port_request = true;

@@ -67717,6 +67717,13 @@ class TestDissectFtp:
                         'frame.number', passes=('-2',))
         assert len(bad) == 17
 
+    def test_ftp_command_without_argument(self, cmd_tshark, capture_file, test_env):
+        '''A command with no argument, such as SYST, FEAT or PWD, has a
+        request command field (issue #21909).'''
+        rows = self.rows(cmd_tshark, capture_file, test_env, 'frame.number in {13, 15, 17}',
+                         'frame.number', 'ftp.request.command')
+        assert rows == [['13', 'SYST'], ['15', 'FEAT'], ['17', 'PWD']]
+
     def test_ftp_working_directory(self, cmd_tshark, capture_file, test_env):
         '''The working directory follows CWD, CDUP and PWD; ".", ".." and
         repeated slashes are normalised and a failed CWD changes nothing.'''
@@ -86980,6 +86987,16 @@ class TestDissectImap:
                     '-Tfields', '-eframe.number',
                 ), encoding='utf-8', env=test_env)
             assert count_output(stdout) == 0
+
+    def test_imap_command_without_argument(self, cmd_tshark, capture_file, test_env):
+        '''A command with no argument, such as CAPABILITY or NOOP, has a
+        request command field (issue #21909).'''
+        stdout = subprocess.check_output((cmd_tshark,
+                '-r', capture_file('imap_coverage.pcap.gz'),
+                '-Y', 'frame.number in {5, 37}',
+                '-Tfields', '-eframe.number', '-eimap.request.command', '-eimap.command',
+            ), encoding='utf-8', env=test_env)
+        assert stdout.split() == ['5', 'CAPABILITY', 'CAPABILITY', '37', 'NOOP', 'NOOP']
 
     def test_imap_login(self, cmd_tshark, capture_file, test_env):
         '''LOGIN shows the user name and password and feeds the
