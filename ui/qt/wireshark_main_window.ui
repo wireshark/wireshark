@@ -78,6 +78,9 @@
          <property name="text">
           <string>Packet:</string>
          </property>
+         <property name="buddy">
+          <cstring>goToLineEdit</cstring>
+         </property>
         </widget>
        </item>
        <item>

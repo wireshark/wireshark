@@ -67,6 +67,9 @@
            <property name="text">
             <string>Label:</string>
            </property>
+           <property name="buddy">
+            <cstring>labelLineEdit</cstring>
+           </property>
           </widget>
          </item>
          <item>
@@ -97,10 +100,16 @@
            <property name="text">
             <string>Filter:</string>
            </property>
+           <property name="buddy">
+            <cstring>displayFilterLineEdit</cstring>
+           </property>
           </widget>
          </item>
          <item>
           <widget class="DisplayFilterEdit" name="displayFilterLineEdit">
+           <property name="accessibleName">
+            <string notr="true"/>
+           </property>
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
              <horstretch>1</horstretch>
@@ -128,6 +137,9 @@
         <widget class="QLabel" name="commentLabel">
          <property name="text">
           <string>Comment:</string>
+         </property>
+         <property name="buddy">
+          <cstring>commentLineEdit</cstring>
          </property>
         </widget>
        </item>
