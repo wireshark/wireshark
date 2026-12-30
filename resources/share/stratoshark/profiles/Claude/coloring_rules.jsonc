@@ -34,7 +34,7 @@
   },
   {
     "Tool Use": {
-      "filter": "claude.type == \"assistant\" && claude.message.content.type == \"tool_use\"",
+      "filter": "claude.type == \"assistant\" && claude.message.content.type == \"tool_use\" || claude.type == \"call-started\"",
       "foreground": "#000000",
       "background": "#eabb92",
       "enabled": true
@@ -114,7 +114,7 @@
   },
   {
     "API Requests": {
-      "filter": "claude.type matches \"^(api-request|atis-latch)\"",
+      "filter": "claude.type matches \"^(api-request|atis-latch|data-flow-records)\"",
       "foreground": "#4a4a4a",
       "background": "#e6e6e6",
       "enabled": true
@@ -122,7 +122,7 @@
   },
   {
     "Session Metadata": {
-      "filter": "claude.type in {\"custom-title\", \"agent-name\", \"ai-title\", \"mode\", \"relocated\", \"queue-operation\", \"file-history-snapshot\", \"file-history-delta\"}",
+      "filter": "claude.type in {\"custom-title\", \"agent-name\", \"ai-title\", \"mode\", \"relocated\", \"queue-operation\", \"derived-from\", \"file-history-snapshot\", \"file-history-delta\"}",
       "foreground": "#000000",
       "background": "#c8c8c8",
       "enabled": true

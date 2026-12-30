@@ -63,7 +63,8 @@ static bool json_log_seek_read(wtap* wth, int64_t seek_off, wtap_rec* rec, int* 
 static void json_log_close(wtap *wth);
 
 // Maximum size of a log entry
-#define MAX_JSON_LOG_ENTRY_SIZE (100 * 1024)
+// The largest packet that can be saved in other capture file formats.
+#define MAX_JSON_LOG_ENTRY_SIZE WTAP_MAX_PACKET_SIZE_STANDARD
 #define JSON_LOG_READ_CHUNK_SIZE 4096
 #define START_TOKENS 25
 

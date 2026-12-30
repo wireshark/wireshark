@@ -75,17 +75,26 @@ typedef struct {
  */
 
 static const claude_field_def_t claude_scalar_field_defs[] = {
+    { "account", "claude.account", "Account", FT_STRING, BASE_NONE, NULL },
     { "advisorModel", "claude.advisor_model", "Advisor model", FT_STRING, BASE_NONE, NULL },
     { "agentId", "claude.agent_id", "Agent ID", FT_STRING, BASE_NONE, NULL },
     { "agentName", "claude.agent_name", "Agent name", FT_STRING, BASE_NONE, NULL },
     { "aiTitle", "claude.ai_title", "AI title", FT_STRING, BASE_NONE, NULL },
     { "apiBlockIndex", "claude.api_block_index", "API block index", FT_INT64, BASE_DEC, NULL },
     { "atis", "claude.atis", "ATIS", FT_STRING, BASE_NONE, NULL },
+    { "attachment.accountMemoryBatch", "claude.attachment.account_memory_batch", "Account memory batch", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.accountUuid", "claude.attachment.account_uuid", "Account UUID", FT_STRING, BASE_NONE, NULL },
     { "attachment.addedBlocks", "claude.attachment.added_blocks", "Added blocks", FT_STRING, BASE_NONE, NULL },
     { "attachment.addedLines", "claude.attachment.added_lines", "Added lines", FT_STRING, BASE_NONE, NULL },
     { "attachment.addedNames", "claude.attachment.added_names", "Added names", FT_STRING, BASE_NONE, NULL },
+    { "attachment.addedServerInstructions", "claude.attachment.added_server_instructions", "Added server instructions", FT_STRING, BASE_NONE, NULL },
     { "attachment.addedTypes", "claude.attachment.added_types", "Added types", FT_STRING, BASE_NONE, NULL },
+    { "attachment.approvalWording", "claude.attachment.approval_wording", "Approval wording", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.autoModeConsentFlow", "claude.attachment.auto_mode_consent_flow", "Auto mode consent flow", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.bashFirst", "claude.attachment.bash_first", "Bash first", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.bashFirstSteer", "claude.attachment.bash_first_steer", "Bash first steer", FT_STRING, BASE_NONE, NULL },
     { "attachment.builtInTypes", "claude.attachment.built_in_types", "Built-in types", FT_STRING, BASE_NONE, NULL },
+    { "attachment.bypass", "claude.attachment.bypass", "Bypass", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.changed", "claude.attachment.changed", "Changed", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.changes.field", "claude.attachment.changes.field", "Field", FT_STRING, BASE_NONE, NULL },
     { "attachment.changes.from", "claude.attachment.changes.from", "From", FT_STRING, BASE_NONE, NULL },
@@ -96,9 +105,11 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "attachment.context.gitStatus", "claude.attachment.context.git_status", "Git status", FT_STRING, BASE_NONE, NULL },
     { "attachment.context.userEmail", "claude.attachment.context.user_email", "User email", FT_STRING, BASE_NONE, NULL },
     { "attachment.contextRendering", "claude.attachment.context_rendering", "Context rendering", FT_STRING, BASE_NONE, NULL },
+    { "attachment.cutAtBoundary", "claude.attachment.cut_at_boundary", "Cut at boundary", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.date", "claude.attachment.date", "Date", FT_STRING, BASE_NONE, NULL },
     { "attachment.delivery_id", "claude.attachment.delivery_id", "Delivery ID", FT_STRING, BASE_NONE, NULL },
     { "attachment.digests", "claude.attachment.digests", "Digests", FT_STRING, BASE_NONE, NULL },
+    { "attachment.displayPath", "claude.attachment.display_path", "Display path", FT_STRING, BASE_NONE, NULL },
     { "attachment.echoWireToolInputs", "claude.attachment.echo_wire_tool_inputs", "Echo wire tool inputs", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.entries.defer_loading", "claude.attachment.entries.defer_loading", "Defer loading", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.entries.description", "claude.attachment.entries.description", "Description", FT_STRING, BASE_NONE, NULL },
@@ -108,6 +119,10 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "attachment.files.content", "claude.attachment.files.content", "Content", FT_STRING, BASE_NONE, NULL },
     { "attachment.files.path", "claude.attachment.files.path", "Path", FT_STRING, BASE_NONE, NULL },
     { "attachment.files.type", "claude.attachment.files.type", "Type", FT_STRING, BASE_NONE, NULL },
+    { "attachment.finishExposedWork", "claude.attachment.finish_exposed_work", "Finish exposed work", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.hookEvent", "claude.attachment.hook_event", "Hook event", FT_STRING, BASE_NONE, NULL },
+    { "attachment.hookKinds", "claude.attachment.hook_kinds", "Hook kinds", FT_STRING, BASE_NONE, NULL },
+    { "attachment.hookName", "claude.attachment.hook_name", "Hook name", FT_STRING, BASE_NONE, NULL },
     { "attachment.humanTurn", "claude.attachment.human_turn", "Human turn", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.identity.knowledgeCutoff", "claude.attachment.identity.knowledge_cutoff", "Knowledge cutoff", FT_STRING, BASE_NONE, NULL },
     { "attachment.identity.marketingName", "claude.attachment.identity.marketing_name", "Marketing name", FT_STRING, BASE_NONE, NULL },
@@ -115,6 +130,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "attachment.inlineTools", "claude.attachment.inline_tools", "Inline tools", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.isInitial", "claude.attachment.is_initial", "Is initial", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.keptReminders", "claude.attachment.kept_reminders", "Kept reminders", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.leadingTools", "claude.attachment.leading_tools", "Leading tools", FT_STRING, BASE_NONE, NULL },
     { "attachment.managedCommit", "claude.attachment.managed_commit", "Managed commit", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.managedPr", "claude.attachment.managed_pr", "Managed PR", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.names", "claude.attachment.names", "Names", FT_STRING, BASE_NONE, NULL },
@@ -142,6 +158,9 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "attachment.snapshot.workingDirectory", "claude.attachment.snapshot.working_directory", "Working directory", FT_STRING, BASE_NONE, NULL },
     { "attachment.snippet", "claude.attachment.snippet", "Snippet", FT_STRING, BASE_NONE, NULL },
     { "attachment.source_uuid", "claude.attachment.source_uuid", "Source UUID", FT_STRING, BASE_NONE, NULL },
+    { "attachment.steerOnly", "claude.attachment.steer_only", "Steer only", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.stopOwnProgramsOnly", "claude.attachment.stop_own_programs_only", "Stop own programs only", FT_BOOLEAN, BASE_NONE, NULL },
+    { "attachment.surfacedNames", "claude.attachment.surfaced_names", "Surfaced names", FT_STRING, BASE_NONE, NULL },
     { "attachment.systemPrompt", "claude.attachment.system_prompt", "System prompt", FT_STRING, BASE_NONE, NULL },
     { "attachment.systemTurns", "claude.attachment.system_turns", "System turns", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.systemTurnsAnsweredBy", "claude.attachment.system_turns_answered_by", "System turns answered by", FT_STRING, BASE_NONE, NULL },
@@ -150,6 +169,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "attachment.toolChangeHeader", "claude.attachment.tool_change_header", "Tool change header", FT_BOOLEAN, BASE_NONE, NULL },
     { "attachment.toolInputCopies.copy", "claude.attachment.tool_input_copies.copy", "Copy", FT_STRING, BASE_NONE, NULL },
     { "attachment.toolInputCopies.id", "claude.attachment.tool_input_copies.id", "ID", FT_STRING, BASE_NONE, NULL },
+    { "attachment.toolUseID", "claude.attachment.tool_use", "Tool use ID", FT_STRING, BASE_NONE, NULL },
     { "attachment.tools.description", "claude.attachment.tools.description", "Description", FT_STRING, BASE_NONE, NULL },
     { "attachment.tools.name", "claude.attachment.tools.name", "Name", FT_STRING, BASE_NONE, NULL },
     { "attachment.tools.schema.description", "claude.attachment.tools.schema.description", "Description", FT_STRING, BASE_NONE, NULL },
@@ -165,11 +185,24 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "backup.realParentDir", "claude.backup.real_parent_dir", "Real parent dir", FT_STRING, BASE_NONE, NULL },
     { "backup.version", "claude.backup.version", "Version", FT_INT64, BASE_DEC, NULL },
     { "base", "claude.base", "Base", FT_STRING, BASE_NONE, NULL },
+    { "bashEditDiff.changedFiles", "claude.bash_edit_diff.changed_files", "Changed files", FT_STRING, BASE_NONE, NULL },
+    { "bashEditDiff.changedLines.added", "claude.bash_edit_diff.changed_lines.added", "Added", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.changedLines.removed", "claude.bash_edit_diff.changed_lines.removed", "Removed", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.files.filePath", "claude.bash_edit_diff.files.file_path", "File path", FT_STRING, BASE_NONE, NULL },
+    { "bashEditDiff.files.hunks.lines", "claude.bash_edit_diff.files.hunks.lines", "Lines", FT_STRING, BASE_NONE, NULL },
+    { "bashEditDiff.files.hunks.newLines", "claude.bash_edit_diff.files.hunks.new_lines", "New lines", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.files.hunks.newStart", "claude.bash_edit_diff.files.hunks.new_start", "New start", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.files.hunks.oldLines", "claude.bash_edit_diff.files.hunks.old_lines", "Old lines", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.files.hunks.oldStart", "claude.bash_edit_diff.files.hunks.old_start", "Old start", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.moreFiles", "claude.bash_edit_diff.more_files", "More files", FT_INT64, BASE_DEC, NULL },
+    { "bashEditDiff.screened", "claude.bash_edit_diff.screened", "Screened", FT_BOOLEAN, BASE_NONE, NULL },
     { "cacheControl.path", "claude.cache_control.path", "Path", FT_INT64, BASE_DEC, NULL },
     { "cacheControl.value.scope", "claude.cache_control.value.scope", "Scope", FT_STRING, BASE_NONE, NULL },
     { "cacheControl.value.ttl", "claude.cache_control.value.ttl", "TTL", FT_STRING, BASE_NONE, NULL },
     { "cacheControl.value.type", "claude.cache_control.value.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "clientPlatform", "claude.client_platform", "Client platform", FT_STRING, BASE_NONE, NULL },
+    { "commandRun.args", "claude.command_run.args", "Args", FT_STRING, BASE_NONE, NULL },
+    { "commandRun.command", "claude.command_run.command", "Command", FT_STRING, BASE_NONE, NULL },
     { "commandUuid", "claude.command_uuid", "Command UUID", FT_STRING, BASE_NONE, NULL },
     { "compactMetadata.cumulativeDroppedTokens", "claude.compact_metadata.cumulative_dropped_tokens", "Cumulative dropped tokens", FT_INT64, BASE_DEC, NULL },
     { "compactMetadata.durationMs", "claude.compact_metadata.duration_ms", "Duration", FT_INT64, BASE_DEC | BASE_UNIT_STRING, UNS(&units_milliseconds) },
@@ -179,8 +212,10 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "compactMetadata.precomputed", "claude.compact_metadata.precomputed", "Precomputed", FT_BOOLEAN, BASE_NONE, NULL },
     { "compactMetadata.trigger", "claude.compact_metadata.trigger", "Trigger", FT_STRING, BASE_NONE, NULL },
     { "content", "claude.content", "Content", FT_STRING, BASE_NONE, NULL },
+    { "credential", "claude.credential", "Credential", FT_STRING, BASE_NONE, NULL },
     { "customTitle", "claude.custom_title", "Custom title", FT_STRING, BASE_NONE, NULL },
     { "cwd", "claude.cwd", "CWD", FT_STRING, BASE_NONE, NULL },
+    { "dataFlowOn", "claude.data_flow_on", "Data flow on", FT_BOOLEAN, BASE_NONE, NULL },
     { "deliveryId", "claude.delivery_id", "Delivery ID", FT_STRING, BASE_NONE, NULL },
     { "echoWireToolInputs", "claude.echo_wire_tool_inputs", "Echo wire tool inputs", FT_BOOLEAN, BASE_NONE, NULL },
     { "effort", "claude.effort", "Effort", FT_STRING, BASE_NONE, NULL },
@@ -193,15 +228,19 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "hookInfos.command", "claude.hook_infos.command", "Command", FT_STRING, BASE_NONE, NULL },
     { "hookInfos.durationMs", "claude.hook_infos.duration_ms", "Duration ms", FT_INT64, BASE_DEC | BASE_UNIT_STRING, UNS(&units_milliseconds) },
     { "id", "claude.id", "ID", FT_STRING, BASE_NONE, NULL },
+    { "input.command", "claude.input.command", "Command", FT_STRING, BASE_NONE, NULL },
+    { "input.description", "claude.input.description", "Description", FT_STRING, BASE_NONE, NULL },
     { "isApiErrorMessage", "claude.is_api_error_message", "Is API error message", FT_BOOLEAN, BASE_NONE, NULL },
     { "isMeta", "claude.is_meta", "Is meta", FT_BOOLEAN, BASE_NONE, NULL },
     { "isSidechain", "claude.is_sidechain", "Is sidechain", FT_BOOLEAN, BASE_NONE, NULL },
     { "isSnapshotUpdate", "claude.is_snapshot_update", "Is snapshot update", FT_BOOLEAN, BASE_NONE, NULL },
     { "keep", "claude.keep", "Keep", FT_INT64, BASE_DEC, NULL },
     { "lastPrompt", "claude.last_prompt", "Last prompt", FT_STRING, BASE_NONE, NULL },
+    { "lastRowUuid", "claude.last_row_uuid", "Last row UUID", FT_STRING, BASE_NONE, NULL },
     { "leafUuid", "claude.leaf_uuid", "Leaf UUID", FT_STRING, BASE_NONE, NULL },
     { "level", "claude.level", "Level", FT_STRING, BASE_NONE, NULL },
     { "madeBy", "claude.made_by", "Made by", FT_STRING, BASE_NONE, NULL },
+    { "mayBeFromLink", "claude.may_be_from_link", "May be from link", FT_BOOLEAN, BASE_NONE, NULL },
     { "mcpMeta._meta.claude/endTurn", "claude.mcp_meta.meta.claude_end_turn", "Claude end turn", FT_BOOLEAN, BASE_NONE, NULL },
     { "message.content", "claude.message.content", "Content", FT_STRING, BASE_NONE, NULL },
     { "message.content.caller.type", "claude.message.content.caller.type", "Type", FT_STRING, BASE_NONE, NULL },
@@ -259,6 +298,8 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "message.content.signature", "claude.message.content.signature", "Signature", FT_STRING, BASE_NONE, NULL },
     { "message.content.text", "claude.message.content.text", "Text", FT_STRING, BASE_NONE, NULL },
     { "message.content.thinking", "claude.message.content.thinking", "Thinking", FT_STRING, BASE_NONE, NULL },
+    { "message.content.tool.name", "claude.message.content.tool.name", "Name", FT_STRING, BASE_NONE, NULL },
+    { "message.content.tool.type", "claude.message.content.tool.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "message.content.tool_use_id", "claude.message.content.tool_use_id", "Tool use ID", FT_STRING, BASE_NONE, NULL },
     { "message.content.type", "claude.message.content.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "message.diagnostics.cache_miss_reason.cache_missed_input_tokens", "claude.message.diagnostics.cache_miss_reason.cache_missed_input_tokens", "Cache missed input tokens", FT_INT64, BASE_DEC, NULL },
@@ -300,6 +341,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "modelUsage.*.outputTokens", "claude.model_usage.model.output_tokens", "Output tokens", FT_INT64, BASE_DEC, NULL },
     { "modelUsage.*.thinkingTokens", "claude.model_usage.model.thinking_tokens", "Thinking tokens", FT_INT64, BASE_DEC, NULL },
     { "modelUsage.*.webSearchRequests", "claude.model_usage.model.web_search_requests", "Web search requests", FT_INT64, BASE_DEC, NULL },
+    { "name", "claude.name", "Name", FT_STRING, BASE_NONE, NULL },
     { "operation", "claude.operation", "Operation", FT_STRING, BASE_NONE, NULL },
     { "origin.kind", "claude.origin.kind", "Kind", FT_STRING, BASE_NONE, NULL },
     { "origin.producer", "claude.origin.producer", "Producer", FT_STRING, BASE_NONE, NULL },
@@ -327,9 +369,19 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "promptCacheRequested", "claude.prompt_cache_requested", "Prompt cache requested", FT_STRING, BASE_NONE, NULL },
     { "promptId", "claude.prompt_id", "Prompt ID", FT_STRING, BASE_NONE, NULL },
     { "promptSource", "claude.prompt_source", "Prompt source", FT_STRING, BASE_NONE, NULL },
+    { "promptUuid", "claude.prompt_uuid", "Prompt UUID", FT_STRING, BASE_NONE, NULL },
+    { "provider", "claude.provider", "Provider", FT_STRING, BASE_NONE, NULL },
     { "querySource", "claude.query_source", "Query source", FT_STRING, BASE_NONE, NULL },
     { "queueSkipAttachments", "claude.queue_skip_attachments", "Queue skip attachments", FT_BOOLEAN, BASE_NONE, NULL },
     { "reason", "claude.reason", "Reason", FT_STRING, BASE_NONE, NULL },
+    { "records.event_id", "claude.records.event_id", "Event ID", FT_STRING, BASE_NONE, NULL },
+    { "records.listed", "claude.records.listed", "Listed", FT_STRING, BASE_NONE, NULL },
+    { "records.mcp_tool_name", "claude.records.mcp_tool_name", "MCP tool name", FT_STRING, BASE_NONE, NULL },
+    { "records.response_id", "claude.records.response_id", "Response ID", FT_STRING, BASE_NONE, NULL },
+    { "records.server.id", "claude.records.server.id", "ID", FT_STRING, BASE_NONE, NULL },
+    { "records.server.type", "claude.records.server.type", "Type", FT_STRING, BASE_NONE, NULL },
+    { "records.tool_name", "claude.records.tool_name", "Tool name", FT_STRING, BASE_NONE, NULL },
+    { "records.tool_use_id", "claude.records.tool_use_id", "Tool use ID", FT_STRING, BASE_NONE, NULL },
     { "relocatedCwd", "claude.relocated_cwd", "Relocated CWD", FT_STRING, BASE_NONE, NULL },
     { "rendered.content", "claude.rendered.content", "Content", FT_STRING, BASE_NONE, NULL },
     { "renderedBesideToolResult", "claude.rendered_beside_tool_result", "Rendered beside tool result", FT_BOOLEAN, BASE_NONE, NULL },
@@ -338,7 +390,9 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "requestDigest", "claude.request_digest", "Request digest", FT_STRING, BASE_NONE, NULL },
     { "requestId", "claude.request_id", "Request ID", FT_STRING, BASE_NONE, NULL },
     { "requestRef", "claude.request_ref", "Request ref", FT_STRING, BASE_NONE, NULL },
+    { "requestSessionId", "claude.request_session_id", "Request session ID", FT_STRING, BASE_NONE, NULL },
     { "requestedModel", "claude.requested_model", "Requested model", FT_STRING, BASE_NONE, NULL },
+    { "rowSource", "claude.row_source", "Row source", FT_STRING, BASE_NONE, NULL },
     { "sandboxed", "claude.sandboxed", "Sandboxed", FT_BOOLEAN, BASE_NONE, NULL },
     { "sentAtMs", "claude.sent_at_ms", "Sent at ms", FT_ABSOLUTE_TIME, ABSOLUTE_TIME_UTC, NULL },
     { "serverClassifierContext.context.git_state.branch", "claude.server_classifier_context.context.git_state.branch", "Branch", FT_STRING, BASE_NONE, NULL },
@@ -367,6 +421,10 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "serverClassifierContext.request", "claude.server_classifier_context.request", "Request", FT_STRING, BASE_NONE, NULL },
     { "serverClassifierRequest", "claude.server_classifier_request", "Server classifier request", FT_STRING, BASE_NONE, NULL },
     { "sessionId", "claude.session_id", "Session ID", FT_STRING, BASE_NONE, NULL },
+    { "sessions.id", "claude.sessions.id", "ID", FT_STRING, BASE_NONE, NULL },
+    { "sessions.started", "claude.sessions.started", "Started", FT_STRING, BASE_NONE, NULL },
+    { "sessions.type", "claude.sessions.type", "Type", FT_STRING, BASE_NONE, NULL },
+    { "sessions.via", "claude.sessions.via", "Via", FT_STRING, BASE_NONE, NULL },
     { "shape.system.text", "claude.shape.system.text", "Text", FT_STRING, BASE_NONE, NULL },
     { "shape.system.type", "claude.shape.system.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "shape.tools.defer_loading", "claude.shape.tools.defer_loading", "Defer loading", FT_BOOLEAN, BASE_NONE, NULL },
@@ -381,17 +439,21 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "snapshotMessageId", "claude.snapshot_message_id", "Snapshot message ID", FT_STRING, BASE_NONE, NULL },
     { "sourceToolAssistantUUID", "claude.source_tool_assistant_uuid", "Source tool assistant UUID", FT_STRING, BASE_NONE, NULL },
     { "startTime", "claude.start_time", "Start time", FT_ABSOLUTE_TIME, ABSOLUTE_TIME_UTC, NULL },
+    { "staysIfReplyIsCut", "claude.stays_if_reply_is_cut", "Stays if reply is cut", FT_BOOLEAN, BASE_NONE, NULL },
     { "stopReason", "claude.stop_reason", "Stop reason", FT_STRING, BASE_NONE, NULL },
     { "subtype", "claude.subtype", "Subtype", FT_STRING, BASE_NONE, NULL },
     { "tail", "claude.tail", "Tail", FT_STRING, BASE_NONE, NULL },
     { "thinkingDisplay", "claude.thinking_display", "Thinking display", FT_STRING, BASE_NONE, NULL },
     { "thinkingDurationMs", "claude.thinking_duration_ms", "Thinking duration ms", FT_INT64, BASE_DEC | BASE_UNIT_STRING, UNS(&units_milliseconds) },
+    { "thread.previous_message_id", "claude.thread.previous_message_id", "Previous message ID", FT_STRING, BASE_NONE, NULL },
     { "thread.type", "claude.thread.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "timestamp", "claude.timestamp", "Timestamp", FT_ABSOLUTE_TIME, ABSOLUTE_TIME_UTC, NULL },
     { "toolDenialKind", "claude.tool_denial_kind", "Tool denial kind", FT_STRING, BASE_NONE, NULL },
     { "toolInputStreamMs", "claude.tool_input_stream_ms", "Tool input stream ms", FT_INT64, BASE_DEC | BASE_UNIT_STRING, UNS(&units_milliseconds) },
+    { "toolResultFileRefusal.reason", "claude.tool_result_file_refusal.reason", "Reason", FT_STRING, BASE_NONE, NULL },
     { "toolResultScreened", "claude.tool_result_screened", "Tool result screened", FT_BOOLEAN, BASE_NONE, NULL },
     { "toolUseID", "claude.tool_use_id", "Tool use ID", FT_STRING, BASE_NONE, NULL },
+    { "toolUseId", "claude.called_tool_use_id", "Tool use ID", FT_STRING, BASE_NONE, NULL },
     { "toolUseResult", "claude.tool_use_result", "Tool use result", FT_STRING, BASE_NONE, NULL },
     { "toolUseResult.agentId", "claude.tool_use_result.agent_id", "Agent ID", FT_STRING, BASE_NONE, NULL },
     { "toolUseResult.backgroundCwdHint", "claude.tool_use_result.background_cwd_hint", "Background CWD hint", FT_STRING, BASE_NONE, NULL },
@@ -482,6 +544,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "type", "claude.type", "Type", FT_STRING, BASE_NONE, NULL },
     { "userType", "claude.user_type", "User type", FT_STRING, BASE_NONE, NULL },
     { "uuid", "claude.uuid", "UUID", FT_STRING, BASE_NONE, NULL },
+    { "v", "claude.format_version", "Format version", FT_INT64, BASE_DEC, NULL },
     { "version", "claude.version", "Version", FT_STRING, BASE_NONE, NULL },
     { "wireIngestContext.toolu_*", "claude.wire_ingest_context.tool_use", "Tool use", FT_STRING, BASE_NONE, NULL },
     { "wireIngestContext.toolu_*.cwd", "claude.wire_ingest_context.tool_use.cwd", "CWD", FT_STRING, BASE_NONE, NULL },
@@ -489,6 +552,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "wireToolInputs.toolu_*.actions.action", "claude.wire_tool_inputs.tool_use.actions.action", "Action", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.actions.label", "claude.wire_tool_inputs.tool_use.actions.label", "Label", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.actions.message", "claude.wire_tool_inputs.tool_use.actions.message", "Message", FT_STRING, BASE_NONE, NULL },
+    { "wireToolInputs.toolu_*.advance", "claude.wire_tool_inputs.tool_use.advance", "Advance", FT_BOOLEAN, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.ask", "claude.wire_tool_inputs.tool_use.ask", "Ask", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.blocked", "claude.wire_tool_inputs.tool_use.blocked", "Blocked", FT_BOOLEAN, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.command", "claude.wire_tool_inputs.tool_use.command", "Command", FT_STRING, BASE_NONE, NULL },
@@ -496,7 +560,9 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "wireToolInputs.toolu_*.cwd", "claude.wire_tool_inputs.tool_use.cwd", "CWD", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.delaySeconds", "claude.wire_tool_inputs.tool_use.delay_seconds", "Delay seconds", FT_INT64, BASE_DEC | BASE_UNIT_STRING, UNS(&units_seconds) },
     { "wireToolInputs.toolu_*.description", "claude.wire_tool_inputs.tool_use.description", "Description", FT_STRING, BASE_NONE, NULL },
+    { "wireToolInputs.toolu_*.done", "claude.wire_tool_inputs.tool_use.done", "Done", FT_INT64, BASE_DEC, NULL },
     { "wireToolInputs.toolu_*.file_path", "claude.wire_tool_inputs.tool_use.file_path", "File path", FT_STRING, BASE_NONE, NULL },
+    { "wireToolInputs.toolu_*.intro", "claude.wire_tool_inputs.tool_use.intro", "Intro", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.items.content", "claude.wire_tool_inputs.tool_use.items.content", "Content", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.items.status", "claude.wire_tool_inputs.tool_use.items.status", "Status", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.limit", "claude.wire_tool_inputs.tool_use.limit", "Limit", FT_INT64, BASE_DEC, NULL },
@@ -518,6 +584,7 @@ static const claude_field_def_t claude_scalar_field_defs[] = {
     { "wireToolInputs.toolu_*.replace_all", "claude.wire_tool_inputs.tool_use.replace_all", "Replace all", FT_BOOLEAN, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.run_in_background", "claude.wire_tool_inputs.tool_use.run_in_background", "Run in background", FT_BOOLEAN, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.scope", "claude.wire_tool_inputs.tool_use.scope", "Scope", FT_STRING, BASE_NONE, NULL },
+    { "wireToolInputs.toolu_*.start", "claude.wire_tool_inputs.tool_use.start", "Start", FT_INT64, BASE_DEC, NULL },
     { "wireToolInputs.toolu_*.subagent_type", "claude.wire_tool_inputs.tool_use.subagent_type", "Subagent type", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.tab_id", "claude.wire_tool_inputs.tool_use.tab_id", "Tab ID", FT_STRING, BASE_NONE, NULL },
     { "wireToolInputs.toolu_*.timeout", "claude.wire_tool_inputs.tool_use.timeout", "Timeout", FT_INT64, BASE_DEC, NULL },
@@ -549,13 +616,19 @@ static const claude_field_def_t claude_group_field_defs[] = {
     { "attachment.tools.schema", "claude.attachment.tools.schema", "Schema", FT_NONE, BASE_NONE, NULL },
     { "attachment.wireHiddenNames", "claude.attachment.wire_hidden_names", "Wire hidden names", FT_NONE, BASE_NONE, NULL },
     { "backup", "claude.backup", "Backup", FT_NONE, BASE_NONE, NULL },
+    { "bashEditDiff", "claude.bash_edit_diff", "Bash edit diff", FT_NONE, BASE_NONE, NULL },
+    { "bashEditDiff.changedLines", "claude.bash_edit_diff.changed_lines", "Changed lines", FT_NONE, BASE_NONE, NULL },
+    { "bashEditDiff.files", "claude.bash_edit_diff.files", "Files", FT_NONE, BASE_NONE, NULL },
+    { "bashEditDiff.files.hunks", "claude.bash_edit_diff.files.hunks", "Hunks", FT_NONE, BASE_NONE, NULL },
     { "cacheControl", "claude.cache_control", "Cache control", FT_NONE, BASE_NONE, NULL },
     { "cacheControl.value", "claude.cache_control.value", "Value", FT_NONE, BASE_NONE, NULL },
+    { "commandRun", "claude.command_run", "Command run", FT_NONE, BASE_NONE, NULL },
     { "compactMetadata", "claude.compact_metadata", "Compact metadata", FT_NONE, BASE_NONE, NULL },
     { "failedHookErrorIndexes", "claude.failed_hook_error_indexes", "Failed hook error indexes", FT_NONE, BASE_NONE, NULL },
     { "hookAdditionalContext", "claude.hook_additional_context", "Hook additional context", FT_NONE, BASE_NONE, NULL },
     { "hookErrors", "claude.hook_errors", "Hook errors", FT_NONE, BASE_NONE, NULL },
     { "hookInfos", "claude.hook_infos", "Hook infos", FT_NONE, BASE_NONE, NULL },
+    { "input", "claude.input", "Input", FT_NONE, BASE_NONE, NULL },
     { "mcpMeta", "claude.mcp_meta", "MCP meta", FT_NONE, BASE_NONE, NULL },
     { "mcpMeta._meta", "claude.mcp_meta.meta", "Meta", FT_NONE, BASE_NONE, NULL },
     { "message", "claude.message", "Message", FT_NONE, BASE_NONE, NULL },
@@ -569,6 +642,7 @@ static const claude_field_def_t claude_group_field_defs[] = {
     { "message.content.input.items", "claude.message.content.input.items", "Items", FT_NONE, BASE_NONE, NULL },
     { "message.content.input.questions", "claude.message.content.input.questions", "Questions", FT_NONE, BASE_NONE, NULL },
     { "message.content.input.questions.options", "claude.message.content.input.questions.options", "Options", FT_NONE, BASE_NONE, NULL },
+    { "message.content.tool", "claude.message.content.tool", "Tool", FT_NONE, BASE_NONE, NULL },
     { "message.diagnostics", "claude.message.diagnostics", "Diagnostics", FT_NONE, BASE_NONE, NULL },
     { "message.diagnostics.cache_miss_reason", "claude.message.diagnostics.cache_miss_reason", "Cache miss reason", FT_NONE, BASE_NONE, NULL },
     { "message.input_transformations", "claude.message.input_transformations", "Input transformations", FT_NONE, BASE_NONE, NULL },
@@ -588,6 +662,8 @@ static const claude_field_def_t claude_group_field_defs[] = {
     { "params.output_config", "claude.params.output_config", "Output config", FT_NONE, BASE_NONE, NULL },
     { "params.thinking", "claude.params.thinking", "Thinking", FT_NONE, BASE_NONE, NULL },
     { "permissionDecision", "claude.permission_decision", "Permission decision", FT_NONE, BASE_NONE, NULL },
+    { "records", "claude.records", "Records", FT_NONE, BASE_NONE, NULL },
+    { "records.server", "claude.records.server", "Server", FT_NONE, BASE_NONE, NULL },
     { "rendered", "claude.rendered", "Rendered", FT_NONE, BASE_NONE, NULL },
     { "renderedInHumanTurn", "claude.rendered_in_human_turn", "Rendered in human turn", FT_NONE, BASE_NONE, NULL },
     { "serverClassifierContext", "claude.server_classifier_context", "Server classifier context", FT_NONE, BASE_NONE, NULL },
@@ -599,6 +675,7 @@ static const claude_field_def_t claude_group_field_defs[] = {
     { "serverClassifierContext.context.git_state.visibility.origin", "claude.server_classifier_context.context.git_state.visibility.origin", "Origin", FT_NONE, BASE_NONE, NULL },
     { "serverClassifierContext.context.git_state.visibility.remotes", "claude.server_classifier_context.context.git_state.visibility.remotes", "Remotes", FT_NONE, BASE_NONE, NULL },
     { "serverClassifierContext.context.git_state.visibility.visibility_cache", "claude.server_classifier_context.context.git_state.visibility.visibility_cache", "Visibility cache", FT_NONE, BASE_NONE, NULL },
+    { "sessions", "claude.sessions", "Sessions", FT_NONE, BASE_NONE, NULL },
     { "shape", "claude.shape", "Shape", FT_NONE, BASE_NONE, NULL },
     { "shape.system", "claude.shape.system", "System", FT_NONE, BASE_NONE, NULL },
     { "shape.tools", "claude.shape.tools", "Tools", FT_NONE, BASE_NONE, NULL },
@@ -606,6 +683,7 @@ static const claude_field_def_t claude_group_field_defs[] = {
     { "snapshot.trackedFileBackups", "claude.snapshot.tracked_file_backups", "Tracked file backups", FT_NONE, BASE_NONE, NULL },
     { "tail", "claude.tail.container", "Tail", FT_NONE, BASE_NONE, NULL },
     { "thread", "claude.thread", "Thread", FT_NONE, BASE_NONE, NULL },
+    { "toolResultFileRefusal", "claude.tool_result_file_refusal", "Tool result file refusal", FT_NONE, BASE_NONE, NULL },
     { "toolUseResult", "claude.tool_use_result.container", "Tool use result", FT_NONE, BASE_NONE, NULL },
     { "toolUseResult.file", "claude.tool_use_result.file", "File", FT_NONE, BASE_NONE, NULL },
     { "toolUseResult.file.dimensions", "claude.tool_use_result.file.dimensions", "Dimensions", FT_NONE, BASE_NONE, NULL },
@@ -723,7 +801,7 @@ typedef struct {
     int64_t tokens;             /* New tokens used by the API request, once per request */
     bool has_tokens;
     int64_t session_tokens;     /* New tokens used in the session so far */
-    nstime_t session_time;      /* Time since the first event of the session */
+    nstime_t session_time;      /* Time since the oldest event of the session so far */
     bool has_session;
     nstime_t elapsed;           /* Time since the event this one follows */
     int elapsed_ms;
@@ -1240,7 +1318,7 @@ find_prompt_conversation(const claude_ctx_t *c, bool is_prompt, claude_tap_t *ta
             if (then != NULL) {
                 nstime_t delta;
                 nstime_delta(&delta, &pinfo->abs_ts, then);
-                if (delta.secs >= 0 && delta.secs < INT_MAX / 1000 - 1) {
+                if (!nstime_is_negative(&delta) && delta.secs < INT_MAX / 1000 - 1) {
                     tap->elapsed = delta;
                     tap->elapsed_ms = (int)(delta.secs * 1000 + delta.nsecs / 1000000);
                     tap->has_elapsed = true;
@@ -1386,6 +1464,11 @@ fill_tap(const claude_ctx_t *c, claude_tap_t *tap, const char *type, const char 
             session = wmem_new0(wmem_file_scope(), claude_session_t);
             session->start = pinfo->abs_ts;
             wmem_map_insert(sessions, wmem_strdup(wmem_file_scope(), session_id), session);
+        }
+        /* A resumed session replays records from earlier, so the first
+         * event is not necessarily the oldest. */
+        if (nstime_cmp(&pinfo->abs_ts, &session->start) < 0) {
+            session->start = pinfo->abs_ts;
         }
         session->tokens += tap->tokens;
         tap->session_tokens = session->tokens;
@@ -1953,6 +2036,34 @@ build_info(const claude_ctx_t *c, const char *type, const char *detail, const ch
     if (strcmp(type, "relocated") == 0 && (text = find_child_string(c, 0, "relocatedCwd")) != NULL) {
         return wmem_strdup_printf(pool, "Relocated: %s", text);
     }
+    if (strcmp(type, "data-flow-records") == 0) {
+        int records = find_child(c, 0, "records");
+        char *tools = array_member_values(c, records, "tool_name");
+        if (tools != NULL) {
+            return wmem_strdup_printf(pool, "Data flow: %s", one_line(tools));
+        }
+        return records >= 0 && c->tokens[records].type == JSMN_ARRAY ?
+            wmem_strdup_printf(pool, "Data flow: %d record%s", c->tokens[records].size,
+                c->tokens[records].size == 1 ? "" : "s") : wmem_strdup(pool, "Data flow");
+    }
+    if (strcmp(type, "call-started") == 0 && (text = find_child_string(c, 0, "name")) != NULL) {
+        int input = find_child(c, 0, "input");
+        const char *what = find_child_string(c, input, "command");
+        if (what == NULL) {
+            what = find_child_string(c, input, "description");
+        }
+        return wmem_strdup_printf(pool, "Call started: %s%s%s", text, what ? ": " : "",
+            what ? one_line(wmem_strdup(pool, what)) : "");
+    }
+    if (strcmp(type, "derived-from") == 0) {
+        int parents = find_child(c, 0, "sessions");
+        int first = first_element(c, parents);
+        const char *via = find_child_string(c, first, "via");
+        const char *id = find_child_string(c, first, "id");
+        if (id != NULL) {
+            return wmem_strdup_printf(pool, "Derived from: %s of %.8s", via ? via : "session", id);
+        }
+    }
     if (strcmp(type, "tools-used") == 0) {
         char *tools = join_strings(c, find_child(c, 0, "tools"));
         return wmem_strdup_printf(pool, "Tools used: %s", tools ? tools : "");
@@ -2059,7 +2170,8 @@ event_label(const claude_ctx_t *c, const char *type, const char *detail, const c
         { "file-history-delta", "File history" }, { "api-request", "API request" },
         { "api-request-route", "API route" }, { "api-request-shape", "API shape" },
         { "api-request-blob", "API blob" }, { "tools-used", "Tools used" }, { "mode", "Mode" },
-        { "atis-latch", "ATIS" }, { "relocated", "Relocated" },
+        { "atis-latch", "ATIS" }, { "relocated", "Relocated" }, { "data-flow-records", "Data flow" },
+        { "call-started", "Call started" }, { "derived-from", "Derived from" },
     };
     const char *text;
 

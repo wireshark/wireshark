@@ -13,6 +13,7 @@
 "TRUE","Tools // Web Access","claude.message.content.name in {\x22WebFetch\x22, \x22WebSearch\x22} || claude.message.content.name contains \x22web-search\x22 || claude.message.usage.server_tool_use.web_search_requests > 0 || claude.message.usage.server_tool_use.web_fetch_requests > 0","Web searches and downloads"
 "TRUE","Tools // Subagents","claude.message.content.name == \x22Agent\x22","Tasks handed to a subagent"
 "TRUE","Tools // MCP Calls","claude.mcp.server","Calls to MCP server tools"
+"TRUE","Tools // Data Flow","claude.type == \x22data-flow-records\x22","Tool and response data flow records"
 "TRUE","Tools // Tool Results","claude.type == \x22user\x22 && claude.message.content.type == \x22tool_result\x22","Output returned from tools"
 "TRUE","Problems // Tool Errors","claude.message.content.is_error == true","Tool calls that failed"
 "TRUE","Problems // Interrupts","claude.message.content.text contains \x22[Request interrupted\x22 || claude.message.content contains \x22[Request interrupted\x22","Requests the user interrupted"
@@ -27,3 +28,4 @@
 "TRUE","Session // Queued Prompts","claude.type == \x22queue-operation\x22","Prompts queued while the assistant was busy"
 "TRUE","Session // File History","claude.type in {\x22file-history-snapshot\x22, \x22file-history-delta\x22}","File backups for undo"
 "TRUE","Session // Mode and Location","claude.type in {\x22mode\x22, \x22relocated\x22}","Permission mode changes and moved sessions"
+"TRUE","Session // Forks","claude.type == \x22derived-from\x22","Sessions derived from another session"
