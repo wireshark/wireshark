@@ -2102,6 +2102,17 @@ main(int argc, char *argv[])
                 ret = WS_EXIT_INVALID_OPTION;
                 goto clean_exit;
             }
+
+            /*
+             * If the new link-layer type requires a pseudo-header,
+             * don't allow this, as the incoming pseudo-header will
+             * almost certainly be wrong.
+             */
+            if (wtap_encap_has_pseudo_header(out_frame_type)) {
+                cmdarg_err("The \"%s\" encapsulation type isn't supported for -T", ws_optarg);
+                ret = WS_EXIT_INVALID_OPTION;
+                goto clean_exit;
+            }
             break;
 
         case 'V':
