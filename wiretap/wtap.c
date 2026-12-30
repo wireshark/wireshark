@@ -1626,7 +1626,6 @@ wtap_encap_has_pseudo_header(int encap)
 	case WTAP_ENCAP_PROCMON:
 	case WTAP_ENCAP_BER:
 	case WTAP_ENCAP_MMODULE:
-	case WTAP_ENCAP_DEKTEC_SDI:
 		return true;
 
 	default:
