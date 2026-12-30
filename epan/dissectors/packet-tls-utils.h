@@ -445,6 +445,7 @@ typedef struct _SslRecordInfo {
                                  Can be NULL if this record type may not be fragmented. */
     uint64_t record_seq;    /**< Implicit (TLS) or explicit (DTLS) record sequence number. */
     uint32_t seq;            /**< Data offset within the flow. */
+    uint32_t skipped_records; /**< Number of missing records skipped to recover decryption. */
     struct _SslRecordInfo* next;
 } SslRecordInfo;
 
@@ -834,7 +835,7 @@ SslPacketInfo *
 tls_add_packet_info(int proto, packet_info *pinfo, uint8_t curr_layer_num_ssl);
 
 /* add to packet data a copy of the specified real data */
-extern void
+extern SslRecordInfo *
 ssl_add_record_info(int proto, packet_info *pinfo,
                     const unsigned char *plain_data, int plain_data_len, int content_len,
                     int record_id, SslFlow *flow, ContentType type, uint8_t curr_layer_num_ssl,

@@ -5931,7 +5931,7 @@ tls_add_packet_info(int proto, packet_info *pinfo, uint8_t curr_layer_num_ssl)
  * @param type TLS Content Type (such as handshake or application_data).
  * @param curr_layer_num_ssl The layer identifier for this TLS session.
  */
-void
+SslRecordInfo *
 ssl_add_record_info(int proto, packet_info *pinfo,
                     const unsigned char *plain_data, int plain_data_len, int content_len,
                     int record_id, SslFlow *flow, ContentType type, uint8_t curr_layer_num_ssl,
@@ -5950,6 +5950,7 @@ ssl_add_record_info(int proto, packet_info *pinfo,
     rec->type = type;
     rec->next = NULL;
     rec->record_seq = record_seq;
+    rec->skipped_records = 0;
 
     if (flow && type == SSL_ID_APP_DATA) {
         rec->seq = flow->byte_seq;
@@ -5963,6 +5964,8 @@ ssl_add_record_info(int proto, packet_info *pinfo,
     prec = &pi->records;
     while (*prec) prec = &(*prec)->next;
     *prec = rec;
+
+    return rec;
 }
 
 /* search in packet data for the specified id; return a newly created tvb for the associated data */

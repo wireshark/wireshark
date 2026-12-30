@@ -88,6 +88,8 @@ static unsigned ntlsdecrypt;
 static bool tls_desegment          = true;
 static bool tls_desegment_app_data = true;
 static bool tls_ignore_mac_failed;
+static unsigned tls_max_records_to_skip;
+#define TLS_MAX_RECORDS_TO_SKIP_LIMIT 1000
 
 #define PORT_HEUR_DEFAULT "443"
 /* Try heuristic dissectors before dissectors assigned to a port.
@@ -111,6 +113,7 @@ static int hf_tls_record_opaque_type;
 static int hf_tls_record_version;
 static int hf_tls_record_length;
 static int hf_tls_record_sequence_number;
+static int hf_tls_record_skipped_records;
 static int hf_tls_record_appdata;
 static int hf_tls_record_appdata_proto;
 static int hf_ssl2_record;
@@ -188,6 +191,7 @@ static expert_field ei_tls_unexpected_message;
 /* Generated from convert_proto_tree_add_text.pl */
 static expert_field ei_tls_ignored_unknown_record;
 static expert_field ei_tls_hs_too_many_fragments;
+static expert_field ei_tls_record_skipped_records;
 
 /* not all of the hf_fields below make sense for TLS but we have to provide
    them anyways to comply with the api (which was aimed for ip fragment
@@ -1499,10 +1503,26 @@ dissect_ssl_heur(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void *data
 
 static void
 tls_save_decrypted_record(packet_info *pinfo, int record_id, SslDecryptSession *ssl, uint8_t content_type,
-                          SslDecoder *decoder, bool allow_fragments, uint8_t curr_layer_num_ssl)
+                          SslDecoder *decoder, bool allow_fragments, uint8_t curr_layer_num_ssl,
+                          uint32_t skipped_records)
 {
     const unsigned char *data = ssl_decrypted_data.data;
     unsigned content_len = ssl_decrypted_data_avail;
+
+    if (skipped_records > 0) {
+        if (decoder == ssl->server) {
+            ssl->session.server_hs_reassembly_id = 0;
+        } else if (decoder == ssl->client) {
+            ssl->session.client_hs_reassembly_id = 0;
+        }
+        if (decoder->flow && decoder->flow->multisegment_pdus && decoder->flow->byte_seq > 0) {
+            struct tcp_multisegment_pdu *msp = (struct tcp_multisegment_pdu *)wmem_tree_lookup32_le(
+                decoder->flow->multisegment_pdus, decoder->flow->byte_seq - 1);
+            if (msp && msp->seq <= decoder->flow->byte_seq && msp->nxtpdu > decoder->flow->byte_seq) {
+                decoder->flow->byte_seq = msp->nxtpdu;
+            }
+        }
+    }
 
     if (content_len == 0) {
         return;
@@ -1534,9 +1554,21 @@ tls_save_decrypted_record(packet_info *pinfo, int record_id, SslDecryptSession *
     /* In TLS 1.3 only Handshake and Application Data can be fragmented.
      * Alert messages MUST NOT be fragmented across records, so do not
      * bother maintaining a flow for those. */
-    ssl_add_record_info(proto_tls, pinfo, data, ssl_decrypted_data_avail, content_len, record_id,
+    SslRecordInfo *rec = ssl_add_record_info(proto_tls, pinfo, data, ssl_decrypted_data_avail, content_len, record_id,
             allow_fragments ? decoder->flow : NULL, (ContentType)content_type,
             curr_layer_num_ssl, decoder->seq - 1); // decoder->seq has already been incremented
+    rec->skipped_records = skipped_records;
+}
+
+static bool
+tls_is_aead_cipher(const SslDecryptSession *ssl, const SslDecoder *decoder)
+{
+    return decoder->cipher_suite &&
+        (decoder->cipher_suite->mode == MODE_GCM ||
+         decoder->cipher_suite->mode == MODE_CCM ||
+         decoder->cipher_suite->mode == MODE_CCM_8 ||
+         decoder->cipher_suite->mode == MODE_POLY1305 ||
+         ssl->session.version == TLSV1DOT3_VERSION);
 }
 
 /**
@@ -1588,10 +1620,35 @@ decrypt_ssl3_record(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset, SslDecry
 
     /* run decryption and add decrypted payload to protocol data, if decryption
      * is successful*/
+    uint32_t skipped_records = 0;
     ssl_decrypted_data_avail = ssl_decrypted_data.data_len;
     success = ssl_decrypt_record(pinfo->pool, ssl, decoder, content_type, record_version, tls_ignore_mac_failed,
                            tvb_get_ptr(tvb, offset, record_length), record_length, NULL, 0,
                            &ssl_compressed_data, &ssl_decrypted_data, &ssl_decrypted_data_avail) == 0;
+    if (!success && tls_max_records_to_skip > 0 && !tls_ignore_mac_failed &&
+        decoder->compression == 0 && tls_is_aead_cipher(ssl, decoder)) {
+        uint64_t orig_seq = decoder->seq;
+        uint32_t max_skip = MIN(tls_max_records_to_skip, TLS_MAX_RECORDS_TO_SKIP_LIMIT);
+        for (uint32_t skip = 1; skip <= max_skip; skip++) {
+            if (orig_seq > UINT64_MAX - skip) {
+                break;
+            }
+            decoder->seq = orig_seq + skip;
+            ssl_decrypted_data_avail = ssl_decrypted_data.data_len;
+            if (ssl_decrypt_record(pinfo->pool, ssl, decoder, content_type, record_version, false,
+                                   tvb_get_ptr(tvb, offset, record_length), record_length, NULL, 0,
+                                   &ssl_compressed_data, &ssl_decrypted_data, &ssl_decrypted_data_avail) == 0) {
+                success = true;
+                skipped_records = skip;
+                ssl_debug_printf("decrypt_ssl3_record: recovered after skipping %u record(s) (seq %" PRIu64 ")\n",
+                                 skipped_records, orig_seq + skip);
+                break;
+            }
+        }
+        if (!success) {
+            decoder->seq = orig_seq;
+        }
+    }
     /*  */
     if (!success) {
         /* save data to update IV if valid session key is obtained later */
@@ -1600,7 +1657,7 @@ decrypt_ssl3_record(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset, SslDecry
         ssl_data_set(data_for_iv, (const unsigned char*)tvb_get_ptr(tvb, offset + record_length - data_for_iv_len, data_for_iv_len), data_for_iv_len);
     }
     if (success) {
-        tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, content_type, decoder, allow_fragments, curr_layer_num_ssl);
+        tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, content_type, decoder, allow_fragments, curr_layer_num_ssl, skipped_records);
     }
     return success;
 }
@@ -1631,7 +1688,7 @@ decrypt_tls13_early_data(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset,
                                      tvb_get_ptr(tvb, offset, record_length), record_length, NULL, 0,
                                      &ssl_compressed_data, &ssl_decrypted_data, &ssl_decrypted_data_avail) == 0;
         if (success) {
-            tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, SSL_ID_APP_DATA, ssl->client, true, curr_layer_num_ssl);
+            tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, SSL_ID_APP_DATA, ssl->client, true, curr_layer_num_ssl, 0);
         } else {
             ssl_debug_printf("early data decryption failed, end of early data?\n");
         }
@@ -1674,7 +1731,7 @@ decrypt_tls13_early_data(tvbuff_t *tvb, packet_info *pinfo, uint32_t offset,
                                      &ssl_compressed_data, &ssl_decrypted_data, &ssl_decrypted_data_avail) == 0;
         if (success) {
             ssl_debug_printf("Early data decryption succeeded, cipher = %#x\n", cipher);
-            tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, SSL_ID_APP_DATA, ssl->client, true, curr_layer_num_ssl);
+            tls_save_decrypted_record(pinfo, tvb_raw_offset(tvb)+offset, ssl, SSL_ID_APP_DATA, ssl->client, true, curr_layer_num_ssl, 0);
             break;
         }
     }
@@ -2603,6 +2660,14 @@ dissect_ssl3_record(tvbuff_t *tvb, packet_info *pinfo,
         ti = proto_tree_add_uint64(ssl_record_tree, hf_tls_record_sequence_number,
                                      tvb, 0, 0, record->record_seq);
         proto_item_set_generated(ti);
+        if (record->skipped_records > 0) {
+            ti = proto_tree_add_uint(ssl_record_tree, hf_tls_record_skipped_records,
+                                     tvb, 0, 0, record->skipped_records);
+            proto_item_set_generated(ti);
+            expert_add_info_format(pinfo, ti, &ei_tls_record_skipped_records,
+                                   "Decryption recovered after skipping %u missing record%s",
+                                   record->skipped_records, plurality(record->skipped_records, "", "s"));
+        }
     }
     ssl_check_record_length(&dissect_ssl3_hf, pinfo, (ContentType)content_type, record_length, length_pi, version, decrypted);
 
@@ -5014,6 +5079,11 @@ proto_register_tls(void)
             FT_UINT64, BASE_DEC, NULL, 0x0,
             NULL, HFILL}
         },
+        { &hf_tls_record_skipped_records,
+          { "Skipped Records", "tls.record.skipped_records",
+            FT_UINT32, BASE_DEC, NULL, 0x0,
+            "Number of missing TLS records skipped to recover decryption", HFILL }
+        },
         { &hf_tls_record_appdata,
           { "Encrypted Application Data", "tls.app_data",
             FT_BYTES, BASE_NONE, NULL, 0x0,
@@ -5304,6 +5374,7 @@ proto_register_tls(void)
       /* Generated from convert_proto_tree_add_text.pl */
       { &ei_tls_hs_too_many_fragments, { "tls.handshake.too_many_fragments", PI_PROTOCOL, PI_WARN, "Too many fragments in handshake message, reassembly stopped", EXPFILL }},
       { &ei_tls_ignored_unknown_record, { "tls.ignored_unknown_record", PI_PROTOCOL, PI_WARN, "Ignored Unknown Record", EXPFILL }},
+      { &ei_tls_record_skipped_records, { "tls.record.skipped_records.expert", PI_SEQUENCE, PI_NOTE, "TLS decryption recovered after skipping missing records", EXPFILL }},
 
         SSL_COMMON_EI_LIST(dissect_ssl3_hf, "tls")
     };
@@ -5389,6 +5460,13 @@ proto_register_tls(void)
              "Message Authentication Code (MAC), ignore \"mac failed\"",
              "For troubleshooting ignore the mac check result and decrypt also if the Message Authentication Code (MAC) fails.",
              &tls_ignore_mac_failed);
+        prefs_register_uint_preference(ssl_module,
+             "max_records_to_skip",
+             "Maximum number of missing TLS records to skip during decryption",
+             "When AEAD decryption authentication fails, try up to this many subsequent "
+             "record sequence numbers (capped at " G_STRINGIFY(TLS_MAX_RECORDS_TO_SKIP_LIMIT) ") "
+             "to recover decryption after missing records. Set to 0 to disable recovery.",
+             10, &tls_max_records_to_skip);
 
         /* Port 443 is too overloaded... */
         range_convert_str(wmem_epan_scope(), &tls_try_heuristic_first, PORT_HEUR_DEFAULT, MAX_TCP_PORT);

@@ -809,6 +809,60 @@ class TestDecryptTLS:
             fr'13|/second|{second_response}',
         ] == stdout.splitlines()
 
+    def test_tls13_rfc8446_missing_record_recovery(self, cmd_tshark, cmd_editcap, dirs, features, capture_file, result_file, test_env):
+        '''TLS 1.3 decryption recovery after a missing record.'''
+        key_file = os.path.join(dirs.key_dir, 'tls13-rfc8446.keys')
+        missing_pcap = result_file('tls13-rfc8446-missing-frame10.pcap')
+        subprocess.check_call((cmd_editcap,
+                capture_file('tls13-rfc8446.pcap'),
+                missing_pcap,
+                '10',
+            ), env=test_env)
+        first_response = binascii.hexlify(b'Request for /first, version TLSv1.3, Early data: no\n').decode("ascii")
+        second_response = binascii.hexlify(b'Request for /second, version TLSv1.3, Early data: yes\n').decode("ascii")
+
+        # Default (max_records_to_skip=0): frame after missing record fails to decrypt.
+        stdout_default = subprocess.check_output((cmd_tshark,
+                '-r', missing_pcap,
+                f'-otls.keylog_file:{key_file}',
+                '-Y', 'http',
+                '-Tfields',
+                '-e', 'frame.number',
+                '-e', 'http.request.uri',
+                '-e', 'http.file_data',
+                '-e', 'tls.record.skipped_records',
+                '-E', 'separator=|',
+            ), encoding='utf-8', env=test_env)
+        assert [
+            r'5|/first||',
+            fr'6|/first|{first_response}|',
+            r'8|/early||',
+            r'11|/second||',
+        ] == stdout_default.splitlines()
+
+        # With max_records_to_skip enabled, decryption recovers and annotates skipped count.
+        for extra_args in ((), ('-2',)):
+            stdout = subprocess.check_output((cmd_tshark,
+                    *extra_args,
+                    '-r', missing_pcap,
+                    f'-otls.keylog_file:{key_file}',
+                    '-otls.max_records_to_skip:5',
+                    '-Y', 'http',
+                    '-Tfields',
+                    '-e', 'frame.number',
+                    '-e', 'http.request.uri',
+                    '-e', 'http.file_data',
+                    '-e', 'tls.record.skipped_records',
+                    '-E', 'separator=|',
+                ), encoding='utf-8', env=test_env)
+            assert [
+                r'5|/first||',
+                fr'6|/first|{first_response}|',
+                r'8|/early||',
+                r'11|/second||',
+                fr'12|/second|{second_response}|1',
+            ] == stdout.splitlines()
+
     def test_tls12_dsb(self, cmd_tshark, capture_file, test_env):
         '''TLS 1.2 with master secrets in pcapng Decryption Secrets Blocks.'''
         output = subprocess.check_output((cmd_tshark,
