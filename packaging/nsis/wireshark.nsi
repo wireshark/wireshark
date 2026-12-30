@@ -902,6 +902,11 @@ File "${STAGING_DATAFILE_DIR}\qualcomm\logcode_wcdma.xml"
 SetOutPath $INSTDIR\trdp
 File "${STAGING_DATAFILE_DIR}\trdp\iec_61375-2-3.xml"
 
+; install the IPFIX enterprise-specific fields in the netflow subdirectory
+;
+SetOutPath $INSTDIR\netflow
+File "${STAGING_DATAFILE_DIR}\netflow\pen-30351.csv"
+
 SetOutPath $INSTDIR
 
 ; Write the installation path into the registry for InstallDirRegKey
@@ -1556,6 +1561,7 @@ Delete "$INSTDIR\snmp\pibs\*.*"
 Delete "$INSTDIR\snmp\yang\*.*"
 Delete "$INSTDIR\styles\translations\*.*"
 Delete "$INSTDIR\styles\*.*"
+Delete "$INSTDIR\netflow\*.*"
 Delete "$INSTDIR\protobuf\*.*"
 Delete "$INSTDIR\tls\*.*"
 Delete "$INSTDIR\tpncp\*.*"
@@ -1617,6 +1623,7 @@ RMDir "$INSTDIR\diameter"
 RMDir /r "$INSTDIR\snmp"
 RMDir "$INSTDIR\radius"
 RMDir "$INSTDIR\dtds"
+RMDir "$INSTDIR\netflow"
 RMDir "$INSTDIR\protobuf"
 RMDir "$INSTDIR\qualcomm"
 RMDir "$INSTDIR\tls"

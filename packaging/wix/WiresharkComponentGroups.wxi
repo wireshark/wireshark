@@ -240,6 +240,20 @@
         </ComponentGroup>
     </Fragment>
 
+  <!-- IPFIX enterprise-specific fields -->
+    <Fragment>
+        <DirectoryRef Id="dirNetflow">
+            <Component Id="cmpNetflow_pen_30351_csv">
+                <File Id="filNetflow_pen_30351_csv" KeyPath="yes" Source="$(var.Netflow.Dir)\pen-30351.csv" />
+            </Component>
+        </DirectoryRef>
+    </Fragment>
+    <Fragment>
+        <ComponentGroup Id="CG.Netflow">
+            <ComponentRef Id="cmpNetflow_pen_30351_csv" />
+        </ComponentGroup>
+    </Fragment>
+
   <!-- TRDP XML file -->
     <Fragment>
         <DirectoryRef Id="dirTrdp">

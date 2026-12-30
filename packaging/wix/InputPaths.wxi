@@ -13,6 +13,7 @@
   <?define WiresharkExtcap.Dir ="$(var.Staging.Dir)\extcap\wireshark" ?>
   <?define WiresharkQt.Dir ="$(var.Staging.Dir)" ?>
   <?define Dtds.Dir ="$(var.Staging.Datafile.Dir)\dtds" ?>
+  <?define Netflow.Dir ="$(var.Staging.Datafile.Dir)\netflow" ?>
   <?define Tpncp.Dir ="$(var.Staging.Datafile.Dir)\tpncp" ?>
   <?define Trdp.Dir ="$(var.Staging.Datafile.Dir)\trdp" ?>
   <?define Wimaxasncp.Dir ="$(var.Staging.Datafile.Dir)\wimaxasncp" ?>

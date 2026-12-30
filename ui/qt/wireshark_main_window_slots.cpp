@@ -1517,6 +1517,10 @@ void WiresharkMainWindow::redissectPackets()
         main_ui_->statusBar->expertUpdate();
     }
 
+    // Packet dialogs have their own dissection, which may use fields
+    // deregistered since: replace it before the fields are freed.
+    emit redissectPacketDialogs();
+
     proto_free_deregistered_fields();
 }
 
@@ -2996,6 +3000,7 @@ void WiresharkMainWindow::openPacketDialog(bool from_reference)
                 main_ui_->preferenceEditorFrame, SLOT(editPreference(pref_t*,module_t*)));
 
         connect(this, &WiresharkMainWindow::closePacketDialogs, packet_dialog, &PacketDialog::close);
+        connect(this, &WiresharkMainWindow::redissectPacketDialogs, packet_dialog, &PacketDialog::redissect);
 
         packet_dialog->show();
     }

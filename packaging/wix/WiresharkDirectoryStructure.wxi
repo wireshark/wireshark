@@ -30,6 +30,7 @@
             <Directory Id="dirSnmpPibs" Name="pibs" />
             <Directory Id="dirSnmpYang" Name="yang" />
           </Directory>
+          <Directory Id="dirNetflow" Name="netflow" />
           <Directory Id="dirTpncp" Name="tpncp" />
           <Directory Id="dirTranslations" Name="translations" />
           <Directory Id="dirTrdp" Name="trdp" />

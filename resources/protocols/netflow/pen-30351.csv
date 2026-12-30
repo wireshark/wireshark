@@ -1,0 +1,29 @@
+# IPFIX Information Elements of PSKReporter (https://pskreporter.info/),
+# Private Enterprise Number 30351.
+#
+# Wireshark reads every *.csv file in this folder at startup.  The records
+# have the format of the "IPFIX enterprise-specific fields" table in the
+# CFLOW protocol preferences, and a record of that table for an element,
+# or naming an enterprise, replaces the records of this folder for it.
+#
+#"PEN","Element ID","Name","Type","Scale","Units","Description"
+"30351","","pskreporter","","","","PSKReporter.info protocol"
+"30351","1","senderCallsign","string","","","The callsign of the sender of the transmission."
+"30351","2","receiverCallsign","string","","","The callsign of the receiver of the transmission."
+"30351","3","senderLocator","string","","","The locator of the sender of the transmission."
+"30351","4","receiverLocator","string","","","The locator of the receiver of the transmission."
+"30351","5","frequency","unsignedInteger","0.000001","MHz","The frequency of the transmission in Hertz."
+"30351","6","sNR","integer","","","The signal to noise ratio of the transmission. Normally 1 byte."
+"30351","7","iMD","integer","","","The intermodulation distortion of the transmission. Normally 1 byte."
+"30351","8","decoderSoftware","string","","","The name and version of the decoding software."
+"30351","9","antennaInformation","string","","","A freeform description of the receiving antenna."
+"30351","10","mode","string","","","The mode of the communication. One of the ADIF values for MODE or SUBMODE."
+"30351","11","informationSource","unsigned8","","","Flags"
+"30351","11","automatic","bit","7","","Automatically generated"
+"30351","11","qso","bit","6","","Generated from QSO"
+"30351","11","badfreq","bit","2","","Frequency is likely incorrect"
+"30351","12","persistentIdentifier","string","","","A random identifier for a stream"
+"30351","13","rigInformation","string","","","Identifies the rig in use"
+"30351","14","messageBits","octetArray","","","The actual message bits after error correction"
+"30351","15","deltaT","integer","0.0001","secs","Offset from start of slot"
+"30351","16","fractionalFrequency","fixedPoint","0","Hz","The fractional frequency (to be added to frequency)"

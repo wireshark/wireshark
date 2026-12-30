@@ -50,6 +50,14 @@ public:
      */
     ~PacketDialog();
 
+    /**
+     * @brief Dissects the packet again and shows the new dissection.
+     *
+     * Call this when packets have been redissected, before deregistered
+     * fields are freed: the old dissection may use those fields.
+     */
+    void redissect();
+
 protected:
     /**
      * @brief Called when the capture file is closing.
@@ -153,6 +161,9 @@ private:
 
     /** @brief The epan dissection state for the packet. */
     epan_dissect_t edt_;
+
+    /** @brief The frame shown. Valid until the capture file is closed. */
+    frame_data *fdata_;
 };
 
 #endif // PACKET_DIALOG_H

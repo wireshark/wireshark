@@ -54,7 +54,8 @@ PacketDialog::PacketDialog(QWidget &parent, CaptureFile &cf, frame_data *fdata) 
     case_action_(nullptr),
     regex_action_(nullptr),
     find_timer_(nullptr),
-    data_source_tab_(NULL)
+    data_source_tab_(NULL),
+    fdata_(fdata)
 {
     ui->setupUi(this);
     loadGeometry(parent.width() * 4 / 5, parent.height() * 4 / 5);
@@ -366,6 +367,36 @@ void PacketDialog::updateFindCounter()
         text = search_->countText();
     }
     find_controls_->setCountText(text);
+}
+
+void PacketDialog::redissect()
+{
+    if (!proto_tree_ || !data_source_tab_) {
+        return;
+    }
+
+    // The tree and the byte views point into the dissection.
+    proto_tree_->clear();
+    data_source_tab_->selectedFrameChanged(QList<int>());
+    // The matches index the old tree.
+    search_->clearMatches();
+
+    if (fileClosed()) {
+        // There is nothing to dissect again. Leave the views empty, as
+        // fields in the dissection may be freed.
+        return;
+    }
+
+    epan_dissect_cleanup(&edt_);
+    epan_dissect_init(&edt_, cap_file_.capFile()->epan, true, true);
+    col_custom_prime_edt(&edt_, &(cap_file_.capFile()->cinfo));
+    epan_dissect_run(&edt_, cap_file_.capFile()->cd_t, &rec_,
+                     fdata_, &(cap_file_.capFile()->cinfo));
+    epan_dissect_fill_in_columns(&edt_, true, true);
+
+    proto_tree_->setRootNode(edt_.tree);
+    data_source_tab_->selectedFrameChanged(QList<int>() << 0);
+    performSearch();
 }
 
 PacketDialog::~PacketDialog()

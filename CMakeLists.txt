@@ -2434,6 +2434,7 @@ set(INSTALL_DIRS
 	resources/protocols/diameter
 	resources/protocols/dtds
 	resources/protocols/json
+	resources/protocols/netflow
 	resources/protocols/qualcomm
 	resources/protocols/radius
 	resources/protocols/tpncp
@@ -2780,6 +2781,7 @@ function(COPY_PROTOCOL_DATA_FILES _dest)
 	# ${_dest} (including directory prefixes)
 	# TODO shouldn't this use full (relative) paths instead of glob patterns?
 	set(DATA_FILES_SRC
+		${_protocol_data_dir}/netflow/*.csv
 		${_protocol_data_dir}/tpncp/tpncp.dat
 		${_protocol_data_dir}/trdp/iec_61375-2-3.xml
 		${_protocol_data_dir}/wimaxasncp/*.dtd

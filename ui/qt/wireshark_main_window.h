@@ -520,6 +520,9 @@ signals:
     /** @brief Emitted to request that all packet-detail dialogs close themselves. */
     void closePacketDialogs();
 
+    /** @brief Emitted to request that all packet-detail dialogs dissect their packet again. */
+    void redissectPacketDialogs();
+
     /** @brief Emitted to request that all views reload their field definitions. */
     void reloadFields();
 
