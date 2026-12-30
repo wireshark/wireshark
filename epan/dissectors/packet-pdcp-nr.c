@@ -2271,7 +2271,7 @@ static int dissect_pdcp_nr(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, 
     pdu_security = (pdcp_nr_security_info_t*)wmem_map_lookup(pdcp_security_result_hash,
                                                              get_ueid_frame_hash_key(p_pdcp_info->ueid, pinfo->num, false));
     if (pdu_security != NULL) {
-        show_pdcp_security(pinfo, tvb, pdcp_tree, pdu_security);
+        security_tree = show_pdcp_security(pinfo, tvb, pdcp_tree, pdu_security);
 
         pdu_security_settings.ciphering = pdu_security->ciphering;
         pdu_security_settings.integrity = pdu_security->integrity;

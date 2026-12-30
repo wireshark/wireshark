@@ -128587,6 +128587,19 @@ class TestDissectPdcpNr:
         assert len(self.run(cmd_tshark, test_env, cap, '-Y', 'frame.number in {10, 11} && '
                             'nr-rrc', '-Tfields', '-eframe.number')) == 2
 
+    def test_pdcp_nr_security_count(self, cmd_tshark, capture_file, test_env):
+        '''With sequence analysis, the UE Security subtree of the PDUs after
+        the SecurityModeComplete shows the bearer, the direction and the
+        COUNT, in one pass and two passes (issue #21911).'''
+        cap = capture_file('pdcp_nr_coverage.pcap.gz')
+        for passes in ((), ('-2',)):
+            lines = self.run(cmd_tshark, test_env, cap, *passes, *self.PDCP_ONLY,
+                             '-Y', 'frame.number in {18, 19, 20, 21}', '-Tfields',
+                             '-eframe.number', '-epdcp-nr.security-config.bearer',
+                             '-epdcp-nr.security-config.direction',
+                             '-epdcp-nr.security-config.count')
+            assert lines == ['18\t0\t0\t1', '19\t0\t1\t2', '20\t0\t0\t2', '21\t0\t1\t3']
+
     def test_pdcp_nr_signalling_security(self, cmd_tshark, capture_file, test_env):
         '''UE 1: SecurityModeCommand with NEA2/NIA2 (frame 17), then
         SecurityModeComplete (18); the following PDUs show the UE security
