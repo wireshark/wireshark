@@ -1563,7 +1563,7 @@ wtap_encap_description(int encap)
 		return encap_table_entry(encap).description;
 }
 
-/* Translate a name to a capture file type. */
+/* Translate a name to an encapsulation type. */
 int
 wtap_name_to_encap(const char *name)
 {
@@ -1575,6 +1575,73 @@ wtap_name_to_encap(const char *name)
 			return encap;
 	}
 	return -1;	/* no such encapsulation type */
+}
+
+/* INdicate whether an encapsulation type has a pseudo-header. */
+bool
+wtap_encap_has_pseudo_header(int encap)
+{
+	/*
+	 * XXX - this shouldn't be encoded here, but this is part of a
+	 * quick fix for issue #21906.
+	 */
+	switch (encap) {
+
+	case WTAP_ENCAP_ETHERNET:
+	case WTAP_ENCAP_LAPB:
+	case WTAP_ENCAP_FRELAY_WITH_PHDR:
+	case WTAP_ENCAP_WFLEET_HDLC:
+	case WTAP_ENCAP_CHDLC_WITH_PHDR:
+	case WTAP_ENCAP_PPP_WITH_PHDR:
+	case WTAP_ENCAP_SDLC:
+	case WTAP_ENCAP_ISDN:
+	case WTAP_ENCAP_ATM_PDUS:
+	case WTAP_ENCAP_ATM_PDUS_UNTRUNCATED:
+	case WTAP_ENCAP_ASCEND:
+	case WTAP_ENCAP_BLUETOOTH_H4_WITH_PHDR:
+	case WTAP_ENCAP_IEEE_802_11:
+	case WTAP_ENCAP_IEEE_802_11_WITH_RADIO:
+	case WTAP_ENCAP_IEEE_802_11_NETMON:
+	case WTAP_ENCAP_IEEE_802_11_PRISM:
+	case WTAP_ENCAP_IEEE_802_11_RADIOTAP:
+	case WTAP_ENCAP_IEEE_802_11_AVS:
+	case WTAP_ENCAP_COSINE:
+	case WTAP_ENCAP_IRDA:
+	case WTAP_ENCAP_NETTL_RAW_ICMP:
+	case WTAP_ENCAP_NETTL_RAW_ICMPV6:
+	case WTAP_ENCAP_NETTL_RAW_IP:
+	case WTAP_ENCAP_NETTL_ETHERNET:
+	case WTAP_ENCAP_NETTL_TOKEN_RING:
+	case WTAP_ENCAP_NETTL_FDDI:
+	case WTAP_ENCAP_NETTL_UNKNOWN:
+	case WTAP_ENCAP_NETTL_X25:
+	case WTAP_ENCAP_NETTL_RAW_TELNET:
+	case WTAP_ENCAP_MTP2_WITH_PHDR:
+	case WTAP_ENCAP_K12:
+	case WTAP_ENCAP_LINUX_LAPD:
+	case WTAP_ENCAP_CATAPULT_DCT2000:
+	case WTAP_ENCAP_ERF:
+	case WTAP_ENCAP_SITA:
+	case WTAP_ENCAP_BLUETOOTH_HCI:
+	case WTAP_ENCAP_BLUETOOTH_LINUX_MONITOR:
+	case WTAP_ENCAP_LAYER1_EVENT:
+	case WTAP_ENCAP_I2C_LINUX:
+	case WTAP_ENCAP_GSM_UM:
+	case WTAP_ENCAP_NSTRACE_1_0:
+	case WTAP_ENCAP_NSTRACE_2_0:
+	case WTAP_ENCAP_NSTRACE_3_0:
+	case WTAP_ENCAP_NSTRACE_3_5:
+	case WTAP_ENCAP_NFC_LLCP:
+	case WTAP_ENCAP_LOGCAT:
+	case WTAP_ENCAP_PROCMON:
+	case WTAP_ENCAP_BER:
+	case WTAP_ENCAP_MMODULE:
+	case WTAP_ENCAP_DEKTEC_SDI:
+		return true;
+
+	default:
+		return false;
+	}
 }
 
 /*

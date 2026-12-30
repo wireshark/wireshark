@@ -484,6 +484,15 @@ parse_options(int argc, char *argv[], text_import_info_t * const info, wtap_dump
                 list_encap_types();
                 return WS_EXIT_INVALID_OPTION;
             }
+
+            /*
+             * If the link-layer type requires a pseudo-header, don't allow
+             * this, as we don't construct a pseudo-header.
+             */
+            if (wtap_encap_has_pseudo_header(wtap_encap_type)) {
+                cmdarg_err("The \"%s\" encapsulation type isn't supported for -E", ws_optarg);
+                return WS_EXIT_INVALID_OPTION;
+            }
             break;
 
         case 'F':

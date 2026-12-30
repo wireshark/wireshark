@@ -3444,6 +3444,18 @@ WS_DLL_PUBLIC
 int wtap_name_to_encap(const char *short_name);
 
 /**
+ * @brief check whether an encapsulation type has a pseudo-header.
+ *
+ * Returns true if it does, false if it doesn't.
+ *
+ * @param encap Encapsulation type (WTAP_ENCAP_...).
+ * @return true if the encapsulation type has a pseudo-header, false
+ *         if it doesn't
+ */
+WS_DLL_PUBLIC
+bool wtap_encap_has_pseudo_header(int encap);
+
+/**
  * @brief Convert a timestamp precision constant to a string.
  *
  * Returns a short string describing the timestamp precision (e.g., "microsecond", "nanosecond").
