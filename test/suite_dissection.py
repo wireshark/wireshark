@@ -152576,6 +152576,14 @@ class TestDissectSmb2:
         stdout = subprocess.check_output(args, encoding='utf-8', env=test_env, timeout=300)
         return stdout.splitlines()
 
+    def test_smb2_response_file_name(self, cmd_tshark, capture_file, test_env):
+        '''In two passes, a GetInfo or SetInfo response, which has no
+        FileId, shows the file name of its request (issue #21912).'''
+        rows = self.fields(cmd_tshark, capture_file, test_env, 'frame.number in {14, 60}',
+                           'frame.number', 'smb2.cmd', 'smb2.filename', passes=('-2',))
+        name = 'dir\\\\file.txt@Apr 17, 2019 18:40:00.000000900'
+        assert rows == ['14\t16\t' + name, '60\t17\t' + name]
+
     def test_smb2_share_redirect_ip_loop(self, cmd_tshark, capture_file, test_env):
         '''Share redirect errors with an IP address count of 2^32 - 1 or
         2^31 - 1 over addresses of known and unknown families, from

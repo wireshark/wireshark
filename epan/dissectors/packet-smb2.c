@@ -13750,6 +13750,10 @@ dissect_smb2_pdu(tvbuff_t *tvb, packet_info *pinfo, proto_tree *parent_tree, boo
 					si->saved = async->ssi_parent;
 				}
 			}
+
+			if (ssi) {
+				si->file = ssi->file;
+			}
 		}
 
 		if (ssi) {
