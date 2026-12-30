@@ -275,7 +275,7 @@ static dissector_handle_t bgp_handle;
 #define BGPTYPE_D_PATH              36 /* https://tools.ietf.org/html/draft-rabadan-sajassi-bess-evpn-ipvpn-interworking-02 */
 #define BGPTYPE_SFP_ATTRIBUTE       37 /* SFP Attribute [RFC9015] */
 #define BGPTYPE_BFD_DISCRIMINATOR   38 /* BFD Discriminator [RFC9026] */
-#define BGPTYPE_NEXT_HOP_DEP_CAP    39 /* BGP Next Hop Dependent Capabilities draft-ietf-idr-entropy-label-13 */
+#define BGPTYPE_NEXT_HOP_DEP_CHAR   39 /* BGP Next Hop-Dependent Characteristics [RFC10093] */
 #define BGPTYPE_BGP_PREFIX_SID      40 /* BGP Prefix-SID [RFC8669] */
 #define BGPTYPE_BGP_BIER            41 /* Bit Index Explicit Replication (BIER) [RFC9793] */
 #define BGPTYPE_LINK_STATE_OLD_ATTR 99 /* squatted value used by at least 2
@@ -1488,7 +1488,7 @@ static const value_string bgpattr_type[] = {
     { BGPTYPE_D_PATH,              "D_PATH" },
     { BGPTYPE_SFP_ATTRIBUTE,       "SFP Attribute" },
     { BGPTYPE_BFD_DISCRIMINATOR,   "BFD Discriminator" },
-    { BGPTYPE_NEXT_HOP_DEP_CAP,    "BGP Next Hop Dependent Capabilities" },
+    { BGPTYPE_NEXT_HOP_DEP_CHAR,   "BGP Next Hop-Dependent Characteristics" },
     { BGPTYPE_BGP_PREFIX_SID,      "BGP Prefix-SID" },
     { BGPTYPE_BGP_BIER,            "BIER" },
     { BGPTYPE_LINK_STATE_OLD_ATTR, "LINK_STATE (unofficial code point)" },
@@ -1543,6 +1543,23 @@ static const value_string bgp_bfd_discriminator_tlv_type_vals[] = {
     { BGP_BFD_DISCRIMINATOR_TLV_RESERVED_0,   "Reserved" },
     { BGP_BFD_DISCRIMINATOR_TLV_SOURCE_IP,    "Source IP Address" },
     { BGP_BFD_DISCRIMINATOR_TLV_RESERVED_255, "Reserved" },
+    { 0, NULL }
+};
+
+/* BGP Next Hop-Dependent Characteristics Attribute (RFC 10093) */
+#define BGP_NHC_CHARACTERISTIC_ELCV3    1
+#define BGP_NHC_CHARACTERISTIC_NNHN     2
+#define BGP_NHC_CHARACTERISTIC_BGPID    3
+#define BGP_NHC_CHARACTERISTIC_IFIT     4
+#define BGP_NHC_CHARACTERISTIC_AMETRIC  5
+
+static const value_string bgp_nhc_characteristic_type_vals[] = {
+    { 0,                              "Reserved" },
+    { BGP_NHC_CHARACTERISTIC_ELCV3,   "ELCv3" },
+    { BGP_NHC_CHARACTERISTIC_NNHN,    "NNHN" },
+    { BGP_NHC_CHARACTERISTIC_BGPID,   "BGPID" },
+    { BGP_NHC_CHARACTERISTIC_IFIT,    "IFIT" },
+    { BGP_NHC_CHARACTERISTIC_AMETRIC, "AMetric" },
     { 0, NULL }
 };
 
@@ -2664,6 +2681,16 @@ static int hf_bgp_bfd_discriminator_tlv_length;
 static int hf_bgp_bfd_discriminator_tlv_source_ipv4;
 static int hf_bgp_bfd_discriminator_tlv_source_ipv6;
 static int hf_bgp_bfd_discriminator_tlv_value;
+static int hf_bgp_nhc_afi;
+static int hf_bgp_nhc_safi;
+static int hf_bgp_nhc_next_hop_length;
+static int hf_bgp_nhc_next_hop;
+static int hf_bgp_nhc_characteristic;
+static int hf_bgp_nhc_characteristic_code;
+static int hf_bgp_nhc_characteristic_length;
+static int hf_bgp_nhc_characteristic_value;
+static int hf_bgp_nhc_bgp_identifier;
+static int hf_bgp_nhc_as_number;
 static int hf_bgp_evpn_nlri;
 static int hf_bgp_evpn_nlri_rt;
 static int hf_bgp_evpn_nlri_len;
@@ -3581,6 +3608,7 @@ static int ett_bgp_aigp_attr;
 static int ett_bgp_large_communities;
 static int ett_bgp_dpath;
 static int ett_bgp_bfd_discriminator_tlv;
+static int ett_bgp_nhc_characteristic;
 static int ett_bgp_prefix_sid_originator_srgb;
 static int ett_bgp_prefix_sid_originator_srgb_block;
 static int ett_bgp_prefix_sid_originator_srgb_blocks;
@@ -10448,6 +10476,110 @@ dissect_bgp_update_pmsi_attr(packet_info *pinfo, proto_tree *parent_tree, tvbuff
     return 0;
 }
 
+static void
+dissect_bgp_update_nhc_attr(packet_info *pinfo, proto_tree *tree,
+                            tvbuff_t *tvb, unsigned tvb_off, unsigned tlen)
+{
+    unsigned offset = tvb_off;
+    unsigned end = tvb_off + tlen;
+    uint8_t next_hop_len;
+
+    if (tlen < 4) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_bgp_length_invalid, tvb, tvb_off, tlen,
+                                     "NHC attribute has invalid length: %u byte%s (must be at least 4)",
+                                     tlen, plurality(tlen, "", "s"));
+        return;
+    }
+
+    proto_tree_add_item(tree, hf_bgp_nhc_afi, tvb, offset, 2, ENC_BIG_ENDIAN);
+    proto_tree_add_item(tree, hf_bgp_nhc_safi, tvb, offset + 2, 1, ENC_BIG_ENDIAN);
+    proto_tree_add_item_ret_uint8(tree, hf_bgp_nhc_next_hop_length, tvb, offset + 3, 1,
+                                  ENC_BIG_ENDIAN, &next_hop_len);
+    offset += 4;
+
+    if (next_hop_len > end - offset) {
+        proto_tree_add_expert_format(tree, pinfo, &ei_bgp_length_invalid, tvb, offset - 1, 1,
+                                     "NHC Next Hop Length %u exceeds attribute length", next_hop_len);
+        return;
+    }
+
+    if (next_hop_len > 0) {
+        proto_tree_add_item(tree, hf_bgp_nhc_next_hop, tvb, offset, next_hop_len, ENC_NA);
+    }
+    offset += next_hop_len;
+
+    while (offset < end) {
+        uint32_t characteristic_code;
+        uint32_t characteristic_len;
+        proto_item *characteristic_item;
+        proto_tree *characteristic_tree;
+
+        if (end - offset < 4) {
+            proto_tree_add_expert_format(tree, pinfo, &ei_bgp_length_invalid, tvb, offset, end - offset,
+                                         "Truncated NHC characteristic TLV header");
+            break;
+        }
+
+        characteristic_item = proto_tree_add_none_format(
+            tree, hf_bgp_nhc_characteristic, tvb, offset, 4, "Characteristic");
+        characteristic_tree = proto_item_add_subtree(characteristic_item, ett_bgp_nhc_characteristic);
+        proto_tree_add_item_ret_uint(characteristic_tree, hf_bgp_nhc_characteristic_code,
+                                     tvb, offset, 2, ENC_BIG_ENDIAN, &characteristic_code);
+        proto_tree_add_item_ret_uint(characteristic_tree, hf_bgp_nhc_characteristic_length,
+                                     tvb, offset + 2, 2, ENC_BIG_ENDIAN, &characteristic_len);
+        proto_item_append_text(characteristic_item, ": %s (length %u)",
+                               val_to_str_const(characteristic_code, bgp_nhc_characteristic_type_vals, "Unknown"),
+                               characteristic_len);
+
+        if (characteristic_len > end - offset - 4) {
+            proto_tree_add_expert_format(characteristic_tree, pinfo, &ei_bgp_length_invalid, tvb, offset + 2, 2,
+                                         "NHC characteristic length %u exceeds attribute length",
+                                         characteristic_len);
+            break;
+        }
+
+        proto_item_set_len(characteristic_item, 4 + characteristic_len);
+        offset += 4;
+
+        switch (characteristic_code) {
+        case BGP_NHC_CHARACTERISTIC_BGPID:
+            if (characteristic_len == 8) {
+                proto_tree_add_item(characteristic_tree, hf_bgp_nhc_bgp_identifier,
+                                    tvb, offset, 4, ENC_BIG_ENDIAN);
+                proto_tree_add_item(characteristic_tree, hf_bgp_nhc_as_number,
+                                    tvb, offset + 4, 4, ENC_BIG_ENDIAN);
+            } else {
+                proto_tree_add_expert_format(characteristic_tree, pinfo, &ei_bgp_length_invalid,
+                                             tvb, offset - 2, 2,
+                                             "BGPID characteristic length %u is invalid (expected 8)",
+                                             characteristic_len);
+                if (characteristic_len > 0) {
+                    proto_tree_add_item(characteristic_tree, hf_bgp_nhc_characteristic_value,
+                                        tvb, offset, characteristic_len, ENC_NA);
+                }
+            }
+            break;
+        case BGP_NHC_CHARACTERISTIC_ELCV3:
+            if (characteristic_len != 0) {
+                proto_tree_add_expert_format(characteristic_tree, pinfo, &ei_bgp_length_invalid,
+                                             tvb, offset - 2, 2,
+                                             "ELCv3 characteristic length %u is invalid (expected 0)",
+                                             characteristic_len);
+                proto_tree_add_item(characteristic_tree, hf_bgp_nhc_characteristic_value,
+                                    tvb, offset, characteristic_len, ENC_NA);
+            }
+            break;
+        default:
+            if (characteristic_len > 0) {
+                proto_tree_add_item(characteristic_tree, hf_bgp_nhc_characteristic_value,
+                                    tvb, offset, characteristic_len, ENC_NA);
+            }
+            break;
+        }
+        offset += characteristic_len;
+    }
+}
+
 static unsigned
 dissect_bgp_sr_mpls_sid(tvbuff_t *tvb, proto_tree *tree, unsigned offset)
 {
@@ -12388,6 +12520,9 @@ dissect_bgp_path_attr_list(proto_tree *subtree, tvbuff_t *tvb, uint16_t path_att
                     q += tlv_len;
                 }
             } break;
+            case BGPTYPE_NEXT_HOP_DEP_CHAR:
+                dissect_bgp_update_nhc_attr(pinfo, subtree2, tvb, o + i + aoff, tlen);
+                break;
             default:
                 proto_tree_add_item(subtree2, hf_bgp_update_path_attributes_unknown, tvb, o + i + aoff, tlen, ENC_NA);
                 break;
@@ -13677,6 +13812,38 @@ proto_register_bgp(void)
       { &hf_bgp_bfd_discriminator_tlv_value,
         { "Value", "bgp.bfd_discriminator.tlv.value", FT_BYTES, BASE_NONE,
           NULL, 0x0, "TLV Value", HFILL}},
+
+        /* BGP Next Hop-Dependent Characteristics Attribute, RFC 10093 */
+      { &hf_bgp_nhc_afi,
+        { "Address Family Identifier (AFI)", "bgp.update.path_attribute.nhc.afi", FT_UINT16, BASE_DEC,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_safi,
+        { "Subsequent Address Family Identifier (SAFI)", "bgp.update.path_attribute.nhc.safi", FT_UINT8, BASE_DEC,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_next_hop_length,
+        { "Next Hop Length", "bgp.update.path_attribute.nhc.next_hop_length", FT_UINT8, BASE_DEC,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_next_hop,
+        { "Next Hop", "bgp.update.path_attribute.nhc.next_hop", FT_BYTES, BASE_NONE,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_characteristic,
+        { "Characteristic", "bgp.update.path_attribute.nhc.characteristic", FT_NONE, BASE_NONE,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_characteristic_code,
+        { "Characteristic Code", "bgp.update.path_attribute.nhc.characteristic.code", FT_UINT16, BASE_DEC,
+          VALS(bgp_nhc_characteristic_type_vals), 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_characteristic_length,
+        { "Characteristic Length", "bgp.update.path_attribute.nhc.characteristic.length", FT_UINT16, BASE_DEC,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_characteristic_value,
+        { "Characteristic Value", "bgp.update.path_attribute.nhc.characteristic.value", FT_BYTES, BASE_NONE,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_bgp_identifier,
+        { "BGP Identifier", "bgp.update.path_attribute.nhc.characteristic.bgpid.bgp_identifier", FT_IPv4, BASE_NONE,
+          NULL, 0x0, NULL, HFILL}},
+      { &hf_bgp_nhc_as_number,
+        { "AS Number", "bgp.update.path_attribute.nhc.characteristic.bgpid.as_number", FT_UINT32, BASE_DEC,
+          NULL, 0x0, NULL, HFILL}},
 
         /* RFC7311 */
       { &hf_bgp_update_path_attribute_aigp,
@@ -15942,6 +16109,7 @@ proto_register_bgp(void)
       &ett_bgp_large_communities,
       &ett_bgp_dpath,
       &ett_bgp_bfd_discriminator_tlv,
+      &ett_bgp_nhc_characteristic,
       &ett_bgp_prefix_sid_label_index,
       &ett_bgp_prefix_sid_ipv6,
       &ett_bgp_prefix_sid_originator_srgb,
