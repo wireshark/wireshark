@@ -2240,7 +2240,7 @@ dissect_mdf_ca_block(tvbuff_t *tvb, int offset_orig, packet_info *pinfo, proto_t
     int             data_len;
     int             remaining;
     unsigned        run_count = 0;
-    mdf_link_run    runs[7];
+    mdf_link_run    runs[8];
 
     *ti_ret = proto_tree_add_item(root_tree, hf_mdf_ca, tvb, offset_orig, -1, ENC_NA);
     blocktree = proto_item_add_subtree(*ti_ret, ett_mdf_block_ca);
