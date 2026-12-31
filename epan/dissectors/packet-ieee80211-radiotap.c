@@ -422,6 +422,16 @@ static int hf_radiotap_usig_eht_tb_crc_not_known;
 static int hf_radiotap_usig_eht_tb_tail;
 static int hf_radiotap_usig_eht_tb_tail_not_known;
 
+static int hf_radiotap_usig_value_uhr_mu_ppdu;
+static int hf_radiotap_usig_co_bf_sr;
+static int hf_radiotap_usig_uhr_sig_mcs;
+static int hf_radiotap_usig_number_uhr_sig_symbols;
+static int hf_radiotap_usig_bss_color_2;
+static int hf_radiotap_usig_value_uhr_tb_ppdu;
+static int hf_radiotap_usig_value_uhr_elr_ppdu;
+static int hf_radiotap_usig_uhr_elr_sta_id;
+static int hf_radiotap_usig_uhr_elr_validate;
+
 /* EHT */
 static int hf_radiotap_eht_known;
 static int hf_radiotap_eht_reserved_1;
@@ -597,6 +607,133 @@ static const value_string eht_data_ru_mru_size_vals[] = {
 	{ 0,  NULL}
 };
 
+/* UHR */
+static int hf_radiotap_uhr_known;
+static int hf_radiotap_uhr_spatial_reuse_known;
+static int hf_radiotap_uhr_gi_ltf_known;
+static int hf_radiotap_uhr_number_ltf_symbols_known;
+static int hf_radiotap_uhr_ldpc_extra_symbol_known;
+static int hf_radiotap_uhr_pre_fec_padding_known;
+static int hf_radiotap_uhr_pe_disambi_known;
+static int hf_radiotap_uhr_disregard_known;
+static int hf_radiotap_uhr_crc1_known;
+static int hf_radiotap_uhr_tail1_known;
+static int hf_radiotap_uhr_crc2_known;
+static int hf_radiotap_uhr_tail2_known;
+static int hf_radiotap_uhr_inter_miti_known;
+static int hf_radiotap_uhr_known_reserved;
+static int hf_radiotap_uhr_number_non_ofdma_known;
+static int hf_radiotap_uhr_encod_block_crc_known;
+static int hf_radiotap_uhr_encod_block_tail_known;
+static int hf_radiotap_uhr_ru_mru_dru_known;
+static int hf_radiotap_uhr_ru_mru_index_known;
+static int hf_radiotap_uhr_dru_rru_alloc_known;
+static int hf_radiotap_uhr_prim_80m_chan_posi_known;
+static int hf_radiotap_uhr_known_reserved1;
+static int hf_radiotap_uhr_data0;
+static int hf_radiotap_uhr_data0_spatial_reuse;
+static int hf_radiotap_uhr_data0_gi_ltf;
+static int hf_radiotap_uhr_data0_reserved;
+static int hf_radiotap_uhr_data0_number_ltf_symbols;
+static int hf_radiotap_uhr_data0_ldpc_extra_symbol_segment;
+static int hf_radiotap_uhr_data0_pre_fec_padding_factor;
+static int hf_radiotap_uhr_data0_pe_disambiguity;
+static int hf_radiotap_uhr_data0_disregard;
+static int hf_radiotap_uhr_data0_crc1;
+static int hf_radiotap_uhr_data0_tail1;
+static int hf_radiotap_uhr_data0_reserved1;
+/* data1 - data6 are the same as EHT */
+static int hf_radiotap_uhr_data7;
+static int hf_radiotap_uhr_data7_crc2;
+static int hf_radiotap_uhr_data7_tail2;
+static int hf_radiotap_uhr_data7_inter_miti;
+static int hf_radiotap_uhr_data7_disregard;
+static int hf_radiotap_uhr_data7_number_non_ofdma_users;
+static int hf_radiotap_uhr_data7_user_encode_crc;
+static int hf_radiotap_uhr_data7_user_encode_tail;
+static int hf_radiotap_uhr_data7_reserved;
+static int hf_radiotap_uhr_data8;
+static int hf_radiotap_uhr_data8_ru_alloc_ps_160;
+static int hf_radiotap_uhr_data8_ru_alloc_b0;
+static int hf_radiotap_uhr_data8_ru_alloc_b7_b1;
+static int hf_radiotap_uhr_data8_ru_indication;
+static int hf_radiotap_uhr_data8_reserved;
+static int hf_radiotap_uhr_user_known;
+static int hf_radiotap_uhr_ui_sta_id_known;
+static int hf_radiotap_uhr_ui_mcs_known;
+static int hf_radiotap_uhr_ui_nss_known;
+static int hf_radiotap_uhr_ui_ueqm_known;
+static int hf_radiotap_uhr_ui_beamforming_known;
+static int hf_radiotap_uhr_ui_coding_known;
+static int hf_radiotap_uhr_ui_ueqm_pattern_known;
+static int hf_radiotap_uhr_ui_2x_ldpc_known;
+static int hf_radiotap_uhr_ui_spatial_config_known;
+static int hf_radiotap_uhr_ui_disregard_known;
+static int hf_radiotap_uhr_ui_bss_color_indi_known;
+static int hf_radiotap_uhr_ui_enco_block_crc_known;
+static int hf_radiotap_uhr_ui_enco_block_tail_known;
+static int hf_radiotap_uhr_ui_rsvd_known;
+static int hf_radiotap_uhr_ui_enco_block_crc;
+static int hf_radiotap_uhr_ui_enco_block_tail;
+static int hf_radiotap_uhr_ui_rsvd1_known;
+static int hf_radiotap_uhr_ui_data_captured;
+
+static int hf_radiotap_uhr_user_info;
+static int hf_radiotap_uhr_ui_sta_id;
+static int hf_radiotap_uhr_ui_mcs;
+static int hf_radiotap_uhr_ui_nss;
+static int hf_radiotap_uhr_ui_reserved;
+static int hf_radiotap_uhr_ui_spatial_config;
+static int hf_radiotap_uhr_ui_ueqm;
+static int hf_radiotap_uhr_ui_beamforming;
+static int hf_radiotap_uhr_ui_ueqm_pattern;
+static int hf_radiotap_uhr_ui_disregard;
+static int hf_radiotap_uhr_ui_bss_color;
+static int hf_radiotap_uhr_ui_coding;
+static int hf_radiotap_uhr_ui_2x_ldpc;
+static int hf_radiotap_uhr_ui_rsvd1;
+
+/* UHR-ELR */
+static int hf_radiotap_uhr_elr_known;
+static int hf_radiotap_uhr_elr_version_id_known;
+static int hf_radiotap_uhr_elr_ul_dl_known;
+static int hf_radiotap_uhr_elr_mcs_known;
+static int hf_radiotap_uhr_elr_coding_known;
+static int hf_radiotap_uhr_elr_length_known;
+static int hf_radiotap_uhr_elr_ldpc_extra_symbol_known;
+static int hf_radiotap_uhr_elr_sig1_crc_known;
+static int hf_radiotap_uhr_elr_sig1_tail_known;
+static int hf_radiotap_uhr_elr_sta_id_known;
+static int hf_radiotap_uhr_elr_disregard_known;
+static int hf_radiotap_uhr_elr_sig2_crc_known;
+static int hf_radiotap_uhr_elr_sig2_tail_known;
+static int hf_radiotap_uhr_elr_sig1_crc_check;
+static int hf_radiotap_uhr_elr_sig2_crc_check;
+static int hf_radiotap_uhr_elr_reserved_known;
+static int hf_radiotap_uhr_elr_mark_bss_color_known;
+static int hf_radiotap_uhr_elr_reserved1_known;
+static int hf_radiotap_uhr_elr_sig1;
+static int hf_radiotap_uhr_elr_sig1_version_id;
+static int hf_radiotap_uhr_elr_sig1_ul_dl;
+static int hf_radiotap_uhr_elr_sig1_mcs;
+static int hf_radiotap_uhr_elr_sig1_coding;
+static int hf_radiotap_uhr_elr_sig1_length;
+static int hf_radiotap_uhr_elr_sig1_ldpc_extra_symbol;
+static int hf_radiotap_uhr_elr_sig1_crc;
+static int hf_radiotap_uhr_elr_sig1_tail;
+static int hf_radiotap_uhr_elr_sig1_reserved;
+static int hf_radiotap_uhr_elr_sig1_crc_valid;
+static int hf_radiotap_uhr_elr_sig2;
+static int hf_radiotap_uhr_elr_sig2_sta_id;
+static int hf_radiotap_uhr_elr_sig2_disregard;
+static int hf_radiotap_uhr_elr_sig2_crc;
+static int hf_radiotap_uhr_elr_sig2_tail;
+static int hf_radiotap_uhr_elr_sig2_reserved;
+static int hf_radiotap_uhr_elr_sig2_crc_valid;
+static int hf_radiotap_uhr_elr_mark;
+static int hf_radiotap_uhr_elr_mark_bss_color;
+static int hf_radiotap_uhr_elr_mark_reserved;
+
 /* S1G */
 static int hf_radiotap_s1g_known;
 static int hf_radiotap_s1g_s1g_ppdu_format_known;
@@ -675,6 +812,18 @@ static int ett_radiotap_eht_known;
 static int ett_radiotap_eht_data;
 static int ett_radiotap_eht_user_info;
 static int ett_radiotap_eht_user_info_i;
+
+/* UHR */
+static int ett_radiotap_uhr;
+static int ett_radiotap_uhr_known;
+static int ett_radiotap_uhr_data;
+static int ett_radiotap_uhr_user_info;
+static int ett_radiotap_uhr_user_known;
+static int ett_radiotap_uhr_user_info_i;
+static int ett_radiotap_uhr_elr_known;
+static int ett_radiotap_uhr_elr_sig1;
+static int ett_radiotap_uhr_elr_sig2;
+static int ett_radiotap_uhr_elr_mark;
 
 static expert_field ei_radiotap_invalid_header_length;
 static expert_field ei_radiotap_data_past_header;
@@ -1087,6 +1236,8 @@ static const range_string tlv_type_rvals[] = {
 	{ IEEE80211_RADIOTAP_TLV_S1G, IEEE80211_RADIOTAP_TLV_S1G,     "S1G" },
 	{ IEEE80211_RADIOTAP_TLV_U_SIG, IEEE80211_RADIOTAP_TLV_U_SIG, "U-SIG" },
 	{ IEEE80211_RADIOTAP_TLV_EHT, IEEE80211_RADIOTAP_TLV_EHT, "EHT" },
+	{ IEEE80211_RADIOTAP_TLV_UHR_ELR, IEEE80211_RADIOTAP_TLV_UHR_ELR, "UHR-ELR" },
+	{ IEEE80211_RADIOTAP_TLV_UHR, IEEE80211_RADIOTAP_TLV_UHR, "UHR" },
 	{ 0, 0, NULL },
 };
 
@@ -1161,6 +1312,11 @@ radiotap_tlv_min_size(unsigned index)
 	case IEEE80211_RADIOTAP_TLV_S1G:
 		return 6;
 	case IEEE80211_RADIOTAP_TLV_EHT:
+		/* known + data[9] */
+		return 40;
+	case IEEE80211_RADIOTAP_TLV_UHR_ELR:
+		return 16;
+	case IEEE80211_RADIOTAP_TLV_UHR:
 		/* known + data[9] */
 		return 40;
 	default:
@@ -2100,6 +2256,30 @@ static int * usig_eht_tb_ppdu_headers[] = {
 	NULL
 };
 
+/* Check conditions for BSS Color 2 or Disregard? */
+static int * usig_uhr_mu_ppdu_headers[] = {
+	&hf_radiotap_usig_bss_color_2,
+	&hf_radiotap_usig_ppdu_type_and_comp_mode,
+	&hf_radiotap_usig_co_bf_sr,
+	&hf_radiotap_usig_punctured_channel_info,
+	&hf_radiotap_usig_validate2,
+	&hf_radiotap_usig_uhr_sig_mcs,
+	&hf_radiotap_usig_number_uhr_sig_symbols,
+	&hf_radiotap_usig_crc,
+	&hf_radiotap_usig_tail,
+	NULL
+};
+
+static int * usig_uhr_elr_ppdu_headers[] = {
+	&hf_radiotap_usig_eht_tb_b20_b25,
+	&hf_radiotap_usig_ppdu_type_and_comp_mode,
+	&hf_radiotap_usig_uhr_elr_sta_id,
+	&hf_radiotap_usig_uhr_elr_validate,
+	&hf_radiotap_usig_eht_tb_crc,
+	&hf_radiotap_usig_eht_tb_tail,
+	NULL
+};
+
 /* U-SIG mask definition */
 /* MU PPDU only */
 #define U_SIG_U_SIG_1_B20_B24       0x0000001f
@@ -2132,10 +2312,11 @@ dissect_radiotap_u_sig(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 	uint8_t type_and_comp = 0;
 	uint32_t mask;
 	bool bw_known = false;
-	struct ieee_802_11be *info_11be = &phdr->phy_info.info_11be;
 	uint32_t usig_common = tvb_get_letohl(tvb, offset);
+	uint8_t phy_version;
+	struct ieee_802_11be *info_11be = NULL;
+	struct ieee_802_11bn *info_11bn = NULL;
 
-	radiotap_set_phy(phdr, PHDR_802_11_PHY_11BE);
 
 	u_sig_tree = proto_tree_add_subtree(tree, tvb, offset, 12,
 					    ett_radiotap_u_sig, NULL,
@@ -2149,10 +2330,22 @@ dissect_radiotap_u_sig(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 			       ett_radiotap_u_sig_common,
 			       usig_common_headers, ENC_LITTLE_ENDIAN);
 
+	phy_version = (tvb_get_uint8(tvb, offset + 1) & 0x70) >> 4;
 	bw_known = usig_common & IEEE80211_RADIOTAP_USIG_BW_KNOWN;
-	if (bw_known) {
-		info_11be->has_bandwidth = true;
-		info_11be->bandwidth = (usig_common & IEEE80211_RADIOTAP_USIG_BW) >> IEEE80211_RADIOTAP_USIG_BW_SHIFT;
+	if (phy_version == 1) {
+		radiotap_set_phy(phdr, PHDR_802_11_PHY_11BN);
+		info_11bn = &phdr->phy_info.info_11bn;
+		if (bw_known) {
+			info_11bn->has_bandwidth = true;
+			info_11bn->bandwidth = (usig_common & IEEE80211_RADIOTAP_USIG_BW) >> IEEE80211_RADIOTAP_USIG_BW_SHIFT;
+		}
+	} else {
+		radiotap_set_phy(phdr, PHDR_802_11_PHY_11BE);
+		info_11be = &phdr->phy_info.info_11be;
+		if (bw_known) {
+			info_11be->has_bandwidth = true;
+			info_11be->bandwidth = (usig_common & IEEE80211_RADIOTAP_USIG_BW) >> IEEE80211_RADIOTAP_USIG_BW_SHIFT;
+		}
 	}
 	offset += 4;
 
@@ -2162,7 +2355,27 @@ dissect_radiotap_u_sig(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 	mask = tvb_get_letohl(tvb, offset + 4);
 	type_and_comp = (tvb_get_uint8(tvb, offset) & 0xc0) >> 6;
 
-	if ((ul_dl == 0 && (type_and_comp == 0 || type_and_comp == 1 ||
+	if (phy_version == 1) {
+		if (type_and_comp == 3) { /* UHR ELR */
+			proto_tree_add_bitmask(u_sig_tree, tvb, offset,
+					       hf_radiotap_usig_value_uhr_elr_ppdu,
+					       ett_radiotap_u_sig_value,
+					       usig_uhr_elr_ppdu_headers,
+					       ENC_LITTLE_ENDIAN);
+		} else if (ul_dl == 1 && type_and_comp == 0) { /* UHR TB */
+			proto_tree_add_bitmask(u_sig_tree, tvb, offset,
+					       hf_radiotap_usig_value_uhr_tb_ppdu,
+					       ett_radiotap_u_sig_value,
+					       usig_eht_tb_ppdu_headers,
+					       ENC_LITTLE_ENDIAN);
+		} else {
+			proto_tree_add_bitmask(u_sig_tree, tvb, offset,
+					       hf_radiotap_usig_value_uhr_mu_ppdu,
+					       ett_radiotap_u_sig_value,
+					       usig_uhr_mu_ppdu_headers,
+					       ENC_LITTLE_ENDIAN);
+		}
+	} else if ((ul_dl == 0 && (type_and_comp == 0 || type_and_comp == 1 ||
 		   type_and_comp == 2)) ||
 		(ul_dl == 1 && type_and_comp == 1)) {
 		if ((mask & U_SIG_U_SIG_1_B20_B24) != U_SIG_U_SIG_1_B20_B24) {
@@ -2960,6 +3173,917 @@ dissect_radiotap_eht(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
 			len -= 4;
 		}
 	}
+}
+
+static int * const uhr_user_known_headers[] = {
+	&hf_radiotap_uhr_ui_sta_id_known,
+	&hf_radiotap_uhr_ui_mcs_known,
+	&hf_radiotap_uhr_ui_nss_known,
+	&hf_radiotap_uhr_ui_ueqm_known,
+	&hf_radiotap_uhr_ui_beamforming_known,
+	&hf_radiotap_uhr_ui_coding_known,
+	&hf_radiotap_uhr_ui_ueqm_pattern_known,
+	&hf_radiotap_uhr_ui_2x_ldpc_known,
+	&hf_radiotap_uhr_ui_spatial_config_known,
+	&hf_radiotap_uhr_ui_disregard_known,
+	&hf_radiotap_uhr_ui_bss_color_indi_known,
+	&hf_radiotap_uhr_ui_enco_block_crc_known,
+	&hf_radiotap_uhr_ui_enco_block_tail_known,
+	&hf_radiotap_uhr_ui_rsvd_known,
+	&hf_radiotap_uhr_ui_enco_block_crc,
+	&hf_radiotap_uhr_ui_enco_block_tail,
+	&hf_radiotap_uhr_ui_rsvd1_known,
+	&hf_radiotap_uhr_ui_data_captured,
+	NULL
+};
+
+#define UHR_USER_INFO_STA_ID_KNOWN                0x01
+#define UHR_USER_INFO_MCS_KNOWN                   0x02
+#define UHR_USER_INFO_NSS_KNOWN                   0x04
+#define UHR_USER_INFO_UEQM_KNOWN                  0x08
+#define UHR_USER_INFO_BEAMFORMING_KNOWN           0x10
+#define UHR_USER_INFO_CODING_KNOWN                0x20
+#define UHR_USER_INFO_UEQM_PATTERN_KNOWN          0x40
+#define UHR_USER_INFO_2X_LDPC_KNOWN               0x80
+#define UHR_USER_INFO_SPATIAL_CONFIGURATION_KNOWN 0x100
+#define UHR_USER_INFO_DISREGARD_KNOWN             0x200
+#define UHR_USER_INFO_BSS_COLOR_KNOWN             0x400
+
+#define UHR_USER_INFO_STA_ID_MASK                0x000007FF
+#define UHR_USER_INFO_STA_ID_SHIFT               0
+
+#define UHR_USER_INFO_MCS_MASK                   0x0000F800
+#define UHR_USER_INFO_MCS_SHIFT                  11
+
+#define UHR_USER_INFO_NSS_MASK                   0x00070000
+#define UHR_USER_INFO_NSS_SHIFT                  16
+
+static void
+dissect_uhr_user_info(proto_tree *tree, tvbuff_t *tvb, int offset, struct ieee_802_11bn *info_11bn)
+{
+	proto_item *item = NULL;
+	proto_tree *sub_tree = NULL;
+	uint32_t known = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_bitmask_with_flags(tree, tvb, offset, hf_radiotap_uhr_user_known,
+		ett_radiotap_uhr_user_known, uhr_user_known_headers,
+		ENC_LITTLE_ENDIAN, BMT_NO_APPEND);
+	offset += 4;
+
+	item = proto_tree_add_item(tree, hf_radiotap_uhr_user_info,
+			           tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(item, ett_radiotap_uhr_user_info_i);
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_sta_id, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_STA_ID_KNOWN) {
+		if (info_11bn->num_users < 4) {
+			info_11bn->user[info_11bn->num_users].sta_id_known = true;
+			info_11bn->user[info_11bn->num_users].sta_id =
+							(known & UHR_USER_INFO_STA_ID_MASK) >> UHR_USER_INFO_STA_ID_SHIFT;
+		}
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_mcs, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_MCS_KNOWN) {
+		if (info_11bn->num_users < 4) {
+			info_11bn->user[info_11bn->num_users].mcs_known = true;
+			info_11bn->user[info_11bn->num_users].mcs =
+						(known & UHR_USER_INFO_MCS_MASK) >> UHR_USER_INFO_MCS_SHIFT;
+		}
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	/* Overlap */
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_nss, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_NSS_KNOWN) {
+		if (info_11bn->num_users < 4) {
+			info_11bn->user[info_11bn->num_users].nsts_known = true;
+			info_11bn->user[info_11bn->num_users].nsts =
+						((known & UHR_USER_INFO_NSS_MASK) >> UHR_USER_INFO_NSS_SHIFT) + 1;
+		}
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+	if (known & UHR_USER_INFO_SPATIAL_CONFIGURATION_KNOWN) {
+		proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_spatial_config,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		/* Overlap field, don't add in not known case */
+	}
+
+	if (known & UHR_USER_INFO_UEQM_KNOWN) {
+		proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_ueqm,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	}
+
+	if (known & UHR_USER_INFO_BEAMFORMING_KNOWN) {
+		proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_beamforming,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	}
+
+	if (known & UHR_USER_INFO_DISREGARD_KNOWN) {
+		proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_disregard,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	}
+
+	if (known & UHR_USER_INFO_BSS_COLOR_KNOWN) {
+		proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_bss_color,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	}
+	/* End overlap */
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_ueqm_pattern, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_UEQM_PATTERN_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_coding, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_CODING_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_ui_2x_ldpc, tvb,
+			offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & UHR_USER_INFO_2X_LDPC_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_ui_rsvd1, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (info_11bn->num_users < UINT8_MAX)
+		info_11bn->num_users++;
+}
+
+static int * const uhr_known_headers[] = {
+	&hf_radiotap_uhr_spatial_reuse_known,
+	&hf_radiotap_uhr_gi_ltf_known,
+	&hf_radiotap_uhr_number_ltf_symbols_known,
+	&hf_radiotap_uhr_ldpc_extra_symbol_known,
+	&hf_radiotap_uhr_pre_fec_padding_known,
+	&hf_radiotap_uhr_pe_disambi_known,
+	&hf_radiotap_uhr_disregard_known,
+	&hf_radiotap_uhr_crc1_known,
+	&hf_radiotap_uhr_tail1_known,
+	&hf_radiotap_uhr_crc2_known,
+	&hf_radiotap_uhr_tail2_known,
+	&hf_radiotap_uhr_inter_miti_known,
+	&hf_radiotap_uhr_known_reserved,
+	&hf_radiotap_uhr_number_non_ofdma_known,
+	&hf_radiotap_uhr_encod_block_crc_known,
+	&hf_radiotap_uhr_encod_block_tail_known,
+	&hf_radiotap_uhr_ru_mru_dru_known,
+	&hf_radiotap_uhr_ru_mru_index_known,
+	&hf_radiotap_uhr_dru_rru_alloc_known,
+	&hf_radiotap_uhr_prim_80m_chan_posi_known,
+	&hf_radiotap_uhr_known_reserved1,
+	NULL
+};
+
+static void
+dissect_radiotap_uhr(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+	int offset, struct ieee_802_11_phdr *phdr _U_, bool is_tlv _U_)
+{
+	proto_tree *eht_tree = NULL;
+	uint32_t known = 0;
+	uint32_t ru_alloc_1_known;
+	uint32_t ru_x_alloc;
+	/* This is signed so that the len > 0 check below works. */
+	int len = tvb_get_uint16(tvb, offset - 2, ENC_LITTLE_ENDIAN);
+	proto_item *data = NULL, *item = NULL;
+	proto_tree *sub_tree = NULL, *user_info_tree = NULL;
+	bool data_ru_mru_size_known = false;
+	bool gi_known = false;
+	uint32_t data0;
+	uint32_t data1;
+
+	radiotap_set_phy(phdr, PHDR_802_11_PHY_11BN);
+	struct ieee_802_11bn *info_11bn = &phdr->phy_info.info_11bn;
+
+	eht_tree = proto_tree_add_subtree(tree, tvb, offset, len,
+					  ett_radiotap_uhr, NULL,
+					  "UHR");
+
+	add_tlv_items(eht_tree, tvb, offset);
+
+	known = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
+	proto_tree_add_bitmask(eht_tree, tvb, offset,
+			       hf_radiotap_uhr_known,
+			       ett_radiotap_uhr_known,
+			       uhr_known_headers, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	data = proto_tree_add_item(eht_tree, hf_radiotap_uhr_data0, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_data);
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_spatial_reuse,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_SPATIAL_REUSE_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_gi_ltf,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_GUARD_INTERVAL_KNOWN) {
+		gi_known = true;
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+			    hf_radiotap_uhr_data0_reserved,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_number_ltf_symbols,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_NUMBER_LTF_SYMBOLS_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_ldpc_extra_symbol_segment,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_LDPC_EXTRA_SYMBOL_SEGMENT_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_pre_fec_padding_factor,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_PRE_FEC_PADDING_FACTOR_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_pe_disambiguity,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_PE_DISAMBIGUITY_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_disregard,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_DISREGARD_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_crc1,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_CRC1_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+			hf_radiotap_uhr_data0_tail1,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_TAIL1_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+			    hf_radiotap_uhr_data0_reserved1,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	data0 = tvb_get_letohs(tvb, offset);
+	if (gi_known) {
+		info_11bn->has_gi = true;
+		info_11bn->gi = (data0 & IEEE80211_RADIOTAP_UHR_GI_MASK) >> IEEE80211_RADIOTAP_UHR_GI_SHIFT;
+	}
+
+	offset += 4;
+
+	ru_alloc_1_known = (tvb_get_letohl(tvb, offset) >> 22) & 0x01;
+
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data1, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (known & IEEE80211_RADIOTAP_UHR_RU_MRU_DRU_SIZE_KNOWN) {
+		proto_tree_add_item(sub_tree,
+				    hf_radiotap_eht_data1_ru_mru_size,
+				    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		data_ru_mru_size_known = true;
+	} else {
+		item = proto_tree_add_item(sub_tree,
+				hf_radiotap_eht_data1_ru_mru_size_not_known,
+				tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	if (known & IEEE80211_RADIOTAP_UHR_RU_MRU_INDEX_KNOWN) {
+		proto_tree_add_item(sub_tree,
+				    hf_radiotap_eht_data1_ru_mru_index,
+				    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+				hf_radiotap_eht_data1_ru_mru_index_not_known,
+				tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	if (ru_alloc_1_known) {
+		proto_tree_add_item(sub_tree,
+				    hf_radiotap_eht_data1_ru_alloc_c1_1_1,
+				    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+				hf_radiotap_eht_data1_ru_alloc_c1_1_1_not_known,
+				tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+			    hf_radiotap_eht_data1_ru_alloc_c1_1_1_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree,
+			    hf_radiotap_eht_data1_reserved,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (known & IEEE80211_RADIOTAP_UHR_PRIMARY_80MHZ_CHANNEL_POS_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data1_primary_80_mhz_chan_pos,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data1_primary_80_mhz_chan_pos_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+	data1 = tvb_get_letohs(tvb, offset);
+	if (data_ru_mru_size_known) {
+		info_11bn->has_ru_mru_size = true;
+		/* Same definition as EHT */
+		info_11bn->ru_mru_size = (data1 & IEEE80211_RADIOTAP_EHT_RU_MRU_SIZE_MASK);
+	}
+
+	offset += 4;
+
+#define RU_ALLOC_X_KNOWN          0x00000200
+#define RU_ALLOC_X_PLUS_1_KNOWN   0x00080000
+#define RU_ALLOC_X_PLUS_2_KNOWN   0x20000000
+
+	ru_x_alloc = tvb_get_letohl(tvb, offset);
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data2, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (ru_x_alloc & RU_ALLOC_X_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c2_1_1,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c2_1_1_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data2_ru_alloc_c2_1_1_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_1_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c1_1_2,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c1_1_2_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data2_ru_alloc_c1_1_2_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_2_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c2_1_2,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data2_ru_alloc_c2_1_2_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data2_ru_alloc_c2_1_2_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data2_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	ru_x_alloc = tvb_get_letohl(tvb, offset);
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data3, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (ru_x_alloc & RU_ALLOC_X_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c1_2_1,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c1_2_1_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data3_ru_alloc_c1_2_1_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_1_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c2_2_1,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c2_2_1_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data3_ru_alloc_c2_2_1_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_2_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c1_2_2,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data3_ru_alloc_c1_2_2_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data3_ru_alloc_c1_2_2_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data3_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+
+	offset += 4;
+
+	ru_x_alloc = tvb_get_letohl(tvb, offset);
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data4, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (ru_x_alloc & RU_ALLOC_X_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c2_2_2,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c2_2_2_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data4_ru_alloc_c2_2_2_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_1_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c1_2_3,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c1_2_3_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data4_ru_alloc_c1_2_3_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_2_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c2_2_3,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data4_ru_alloc_c2_2_3_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data4_ru_alloc_c2_2_3_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data4_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+
+	offset += 4;
+
+	ru_x_alloc = tvb_get_letohl(tvb, offset);
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data5, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (ru_x_alloc & RU_ALLOC_X_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c1_2_4,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c1_2_4_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data5_ru_alloc_c1_2_4_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_1_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c2_2_4,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c2_2_4_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data5_ru_alloc_c2_2_4_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_2_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c1_2_5,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data5_ru_alloc_c1_2_5_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data5_ru_alloc_c1_2_5_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data5_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+
+	offset += 4;
+
+	ru_x_alloc = tvb_get_letohl(tvb, offset);
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data6, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_eht_data);
+
+	if (ru_x_alloc & RU_ALLOC_X_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c2_2_5,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c2_2_5_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data6_ru_alloc_c2_2_5_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_1_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c1_2_6,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c1_2_6_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data6_ru_alloc_c1_2_6_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	if (ru_x_alloc & RU_ALLOC_X_PLUS_2_KNOWN) {
+		proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c2_2_6,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	} else {
+		item = proto_tree_add_item(sub_tree,
+			hf_radiotap_eht_data6_ru_alloc_c2_2_6_not_known,
+			tvb, offset, 4, ENC_LITTLE_ENDIAN);
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data6_ru_alloc_c2_2_6_known,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	proto_tree_add_item(sub_tree, hf_radiotap_eht_data6_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	data = proto_tree_add_item(eht_tree, hf_radiotap_uhr_data7, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_data);
+
+	/* IEEE80211_RADIOTAP_UHR_CRC2_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_crc2, tvb, offset,
+			    4, ENC_LITTLE_ENDIAN);
+	/* IEEE80211_RADIOTAP_UHR_TAIL2_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_tail2, tvb, offset,
+			    4, ENC_LITTLE_ENDIAN);
+	/* IEEE80211_RADIOTAP_UHR_INTER_MITIGATION_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_inter_miti, tvb, offset,
+			    4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_disregard, tvb, offset,
+			    4, ENC_LITTLE_ENDIAN);
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_data7_number_non_ofdma_users,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_NUMBER_NON_OFDMA_USERS_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	/* IEEE80211_RADIOTAP_UHR_USER_ENCODING_BLOCK_CRC_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_user_encode_crc,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	/* IEEE80211_RADIOTAP_UHR_USER_ENCODING_BLOCK_TAIL_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_user_encode_tail,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data7_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	data = proto_tree_add_item(eht_tree, hf_radiotap_eht_data8, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_data);
+
+	/* IEEE80211_RADIOTAP_UHR_DRU_RRU_ALLOCATION_KNOWN */
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data8_ru_alloc_ps_160,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data8_ru_alloc_b0,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data8_ru_alloc_b7_b1,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data8_ru_indication,
+			    tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	proto_tree_add_item(sub_tree, hf_radiotap_uhr_data8_reserved, tvb,
+			    offset, 4, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	/* known + data[9] */
+	len -= 10 * 4;
+
+        /*
+         * Now, are there any user-info entries?
+         */
+	info_11bn->num_users = 0;
+	if (tvb_captured_length_remaining(tvb, offset) && len > 0) {
+		user_info_tree = proto_tree_add_subtree(eht_tree, tvb, offset,
+			4, ett_radiotap_uhr_user_info, NULL,
+			"User Entry");
+		while (tvb_captured_length_remaining(tvb, offset) && len > 0) {
+			dissect_uhr_user_info(user_info_tree, tvb, offset, info_11bn);
+			offset += 8;
+			len -= 8;
+		}
+	}
+}
+
+static int * const uhr_elr_known_headers[] = {
+	&hf_radiotap_uhr_elr_version_id_known,
+	&hf_radiotap_uhr_elr_ul_dl_known,
+	&hf_radiotap_uhr_elr_mcs_known,
+	&hf_radiotap_uhr_elr_coding_known,
+	&hf_radiotap_uhr_elr_length_known,
+	&hf_radiotap_uhr_elr_ldpc_extra_symbol_known,
+	&hf_radiotap_uhr_elr_sig1_crc_known,
+	&hf_radiotap_uhr_elr_sig1_tail_known,
+	&hf_radiotap_uhr_elr_sta_id_known,
+	&hf_radiotap_uhr_elr_disregard_known,
+	&hf_radiotap_uhr_elr_sig2_crc_known,
+	&hf_radiotap_uhr_elr_sig2_tail_known,
+	&hf_radiotap_uhr_elr_sig1_crc_check,
+	&hf_radiotap_uhr_elr_sig2_crc_check,
+	&hf_radiotap_uhr_elr_reserved_known,
+	&hf_radiotap_uhr_elr_mark_bss_color_known,
+	&hf_radiotap_uhr_elr_reserved1_known,
+	NULL
+};
+
+static void
+dissect_radiotap_uhr_elr(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree,
+	int offset, struct ieee_802_11_phdr *phdr _U_, bool is_tlv _U_)
+{
+	proto_tree *uhr_tree = NULL;
+	uint32_t known = 0;
+	uint16_t len = tvb_get_uint16(tvb, offset - 2, ENC_LITTLE_ENDIAN);
+	proto_item *data = NULL, *item = NULL;
+	proto_tree *sub_tree = NULL;
+
+	radiotap_set_phy(phdr, PHDR_802_11_PHY_11BN);
+	/* Any 11bn phy_info need to be updated? */
+
+	uhr_tree = proto_tree_add_subtree(tree, tvb, offset, len,
+					  ett_radiotap_uhr, NULL,
+					  "UHR-ELR");
+
+	add_tlv_items(uhr_tree, tvb, offset);
+
+	known = tvb_get_uint32(tvb, offset, ENC_LITTLE_ENDIAN);
+	proto_tree_add_bitmask(uhr_tree, tvb, offset,
+			       hf_radiotap_uhr_elr_known,
+			       ett_radiotap_uhr_elr_known,
+			       uhr_elr_known_headers, ENC_LITTLE_ENDIAN);
+	offset += 4;
+
+	/* sig1 fields */
+	data = proto_tree_add_item(uhr_tree, hf_radiotap_uhr_elr_sig1, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_elr_sig1);
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_version_id,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_VERSION_ID_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_ul_dl,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_UL_DL_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_mcs,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_MCS_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_coding,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_CODING_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_length,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_LENGTH_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_ldpc_extra_symbol,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_LDPC_EXTRA_SYMBOL_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_crc,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG1_CRC_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_tail,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG1_TAIL_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_reserved,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig1_crc_valid,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG1_CRC_CHECKED) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	offset += 4;
+
+	/* sig2 fields */
+	data = proto_tree_add_item(uhr_tree, hf_radiotap_uhr_elr_sig2, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_elr_sig2);
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_sta_id,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_STA_ID_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_disregard,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_DISREGARD_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_crc,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG2_CRC_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_tail,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG2_TAIL_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_reserved,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_sig2_crc_valid,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_SIG2_CRC_CHECKED) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	offset += 4;
+
+	/* mark fields */
+	data = proto_tree_add_item(uhr_tree, hf_radiotap_uhr_elr_mark, tvb, offset,
+				   4, ENC_LITTLE_ENDIAN);
+	sub_tree = proto_item_add_subtree(data, ett_radiotap_uhr_elr_mark);
+
+	item = proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_mark_bss_color,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
+	if (known & IEEE80211_RADIOTAP_UHR_ELR_BSS_COLOR_KNOWN) {
+	} else {
+		proto_item_append_text(item, " (Not known)");
+	}
+
+	proto_tree_add_item(sub_tree,
+		hf_radiotap_uhr_elr_mark_reserved,
+		tvb, offset, 4, ENC_LITTLE_ENDIAN);
 }
 
 static int * const s1g_known_headers[] = {
@@ -4427,6 +5551,14 @@ dissect_radiotap(tvbuff_t * tvb, packet_info * pinfo, proto_tree * tree, void* u
                         dissect_radiotap_eht(tvb, pinfo, item_tree, offset,
                                              &phdr, iter.tlv_mode);
                         break;
+		case IEEE80211_RADIOTAP_TLV_UHR_ELR:
+                        dissect_radiotap_uhr_elr(tvb, pinfo, item_tree, offset,
+                                                 &phdr, iter.tlv_mode);
+			break;
+		case IEEE80211_RADIOTAP_TLV_UHR:
+                        dissect_radiotap_uhr(tvb, pinfo, item_tree, offset,
+                                             &phdr, iter.tlv_mode);
+			break;
 		default:
 			if (iter.tlv_mode) {
 				proto_tree *unknown_tlv;
@@ -6594,6 +7726,44 @@ void proto_register_radiotap(void)
 		  "radiotap.u_sig.value.tb_ppdu.tail_not_known",
 		  FT_UINT32, BASE_HEX, NULL, 0xfc000000, NULL, HFILL }},
 
+		{&hf_radiotap_usig_value_uhr_mu_ppdu,
+		 {"UHR MU PPDU", "radiotap.u_sig.value.mu_ppdu",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_usig_co_bf_sr,
+		 {"Co-BF/Co-SR Indication", "radiotap.u_sig.value.mu_ppdu.co_bf_co_sr",
+		  FT_UINT32, BASE_HEX, NULL, 0x00000100, NULL, HFILL }},
+
+		{&hf_radiotap_usig_uhr_sig_mcs,
+		 {"UHR-SIG MCS", "radiotap.u_sig.value.mu_ppdu.uhr_sig_mcs",
+		  FT_UINT32, BASE_HEX, NULL, 0x00018000, NULL, HFILL }},
+
+		{&hf_radiotap_usig_number_uhr_sig_symbols,
+		 {"Number of UHR-SIG Symbols",
+		  "radiotap.u_sig.value.mu_ppdu.number_of_uhr_sig_symbols",
+		  FT_UINT32, BASE_HEX, NULL, 0x003e0000, NULL, HFILL }},
+
+		{&hf_radiotap_usig_bss_color_2,
+		 {"BSS Color 2",
+		  "radiotap.u_sig.value.mu_ppdu.bss_color_2",
+		  FT_UINT32, BASE_HEX, NULL, 0x0000003f, NULL, HFILL }},
+
+		{&hf_radiotap_usig_value_uhr_tb_ppdu,
+		 {"UHR TB PPDU", "radiotap.u_sig.value.tb_ppdu",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_usig_value_uhr_elr_ppdu,
+		 {"UHR ELR PPDU", "radiotap.u_sig.value.elr_ppdu",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_usig_uhr_elr_sta_id,
+		 {"STA-ID", "radiotap.u_sig.value.elr_ppdu.sta_id",
+		  FT_UINT32, BASE_HEX, NULL, 0x0007ff00, NULL, HFILL }},
+
+		{&hf_radiotap_usig_uhr_elr_validate,
+		 {"ELR Validate", "radiotap.u_sig.value.elr_ppdu.validate",
+		  FT_UINT32, BASE_HEX, NULL, 0x00380000, NULL, HFILL }},
+
 		{&hf_radiotap_eht_known,
 		 {"known", "radiotap.eht.known",
 		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
@@ -6868,7 +8038,7 @@ void proto_register_radiotap(void)
 		{&hf_radiotap_eht_data1_reserved,
 		 {"Reserved",
 		  "radiotap.eht.data_1.reserved",
-		  FT_UINT32, BASE_HEX, NULL, 0x3f000000, NULL, HFILL }},
+		  FT_UINT32, BASE_HEX, NULL, 0x3f800000, NULL, HFILL }},
 
 		{&hf_radiotap_eht_data1_primary_80_mhz_chan_pos,
 		 {"Primary 80 MHz Channel Position",
@@ -7316,6 +8486,536 @@ void proto_register_radiotap(void)
 		 {"Reserved", "radiotap.eht.user_info.reserved1",
 		  FT_UINT32, BASE_HEX, NULL, 0xc0000000, NULL, HFILL }},
 
+		{&hf_radiotap_uhr_known,
+		 {"known", "radiotap.uhr.known",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_spatial_reuse_known,
+		 {"Spatial Reuse Known",
+		  "radiotap.uhr.known.spatial_reuse_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_gi_ltf_known,
+		 {"GI+LTF Size Known",
+		  "radiotap.uhr.known.gi_ltf_size_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000002, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_number_ltf_symbols_known,
+		 {"Number of UHR-LTF symbols Known",
+		  "radiotap.uhr.known.number_ltf_symbols_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000004, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ldpc_extra_symbol_known,
+		 {"LDPC Extra Symbol Segment Known",
+		  "radiotap.uhr.known.ldpc_extra_symbol_segment_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000008, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_pre_fec_padding_known,
+		 {"Pre-FEC Padding Factor Known",
+		  "radiotap.uhr.known.pre_fec_padding_factor_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000010, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_pe_disambi_known,
+		 {"PE Disambiguity Known",
+		  "radiotap.uhr.known.pe_disambiguity_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000020, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_disregard_known,
+		 {"Disregard Known",
+		  "radiotap.uhr.known.disregard_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000040, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_crc1_known,
+		 {"CRC1 Known",
+		  "radiotap.uhr.known.crc1_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000080, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_tail1_known,
+		 {"Tail1 Known",
+		  "radiotap.uhr.known.tail1_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_crc2_known,
+		 {"CRC2 Known",
+		  "radiotap.uhr.known.crc2_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000200, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_tail2_known,
+		 {"Tail2 known", "radiotap.uhr.known.tail2_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000400, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_inter_miti_known,
+		 {"Interference Mitigation Known",
+		  "radiotap.uhr.known.interference_mitigation_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_known_reserved,
+		 {"Reserved", "radiotap.uhr.known.reserved",
+		  FT_BOOLEAN, 32, NULL, 0x00001000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_number_non_ofdma_known,
+		 {"Number Of Non-OFDMA Users Known", "radiotap.uhr.known.number_non_ofdma_users_known",
+		  FT_BOOLEAN, 32, NULL, 0x00002000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_encod_block_crc_known,
+		 {"Common Encoding Block CRC Known", "radiotap.uhr.known.common_encoding_block_crc_known",
+		  FT_BOOLEAN, 32, NULL, 0x00004000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_encod_block_tail_known,
+		 {"Common Encoding Block Tail Known", "radiotap.uhr.known.common_encoding_block_tail_known",
+		  FT_BOOLEAN, 32, NULL, 0x00008000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ru_mru_dru_known,
+		 {"RU/MRU/DRU Size Known", "radiotap.uhr.known.ru_mru_dur_size_known",
+		  FT_BOOLEAN, 32, NULL, 0x00010000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ru_mru_index_known,
+		 {"RU/MRU Index Known", "radiotap.uhr.known.ru_mru_index_known",
+		  FT_BOOLEAN, 32, NULL, 0x00020000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_dru_rru_alloc_known,
+		 {"DRU/RRU Allocation Known", "radiotap.uhr.known.dru_rru_allocation_known",
+		  FT_BOOLEAN, 32, NULL, 0x00040000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_prim_80m_chan_posi_known,
+		 {"Primary 80 MHz Channel Position Known", "radiotap.uhr.known.primary_80m_chan_position_known",
+		  FT_BOOLEAN, 32, NULL, 0x00080000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_known_reserved1,
+		 {"Reserved", "radiotap.uhr.known.reserved1",
+		  FT_BOOLEAN, 32, NULL, 0xfff00000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0,
+		 {"data[0]", "radiotap.uhr.data_0",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_spatial_reuse,
+		 {"Spatial Reuse",
+		  "radiotap.uhr.data_0.spatial_reuse",
+		  FT_UINT32, BASE_DEC, NULL, 0x0000000f, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_gi_ltf,
+		 {"GI+LTF Size",
+		  "radiotap.uhr.data_0.gi_ltf_size",
+		  FT_UINT32, BASE_DEC, NULL, 0x00000030, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_reserved,
+		 {"Reserved",
+		  "radiotap.uhr.data_0.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0x000000c0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_number_ltf_symbols,
+		 {"Number of LTF symbols",
+		  "radiotap.uhr.data_0.number_ltf_symbols",
+		  FT_UINT32, BASE_DEC, VALS(he_num_ltf_symbols_vals), 0x00000700, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_ldpc_extra_symbol_segment,
+		 {"LDPC Extra Symbol Segment",
+		  "radiotap.uhr.data_0.ldpc_extra_symbol_segment",
+		  FT_BOOLEAN, 32, NULL, 0x00000800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_pre_fec_padding_factor,
+		 {"Pre-FEC Padding Factor",
+		  "radiotap.uhr.data_0.pre_fec_padding_factor",
+		  FT_UINT32, BASE_DEC, NULL, 0x00003000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_pe_disambiguity,
+		 {"PE Disambiguity",
+		  "radiotap.uhr.data_0.pe_disambiguity",
+		  FT_UINT32, BASE_DEC, NULL, 0x00004000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_disregard,
+		 {"Disregard",
+		  "radiotap.uhr.data_0.disregard",
+		  FT_UINT32, BASE_DEC, NULL, 0x00078000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_crc1,
+		 {"CRC1",
+		  "radiotap.uhr.data_0.crc1",
+		  FT_UINT32, BASE_DEC, NULL, 0x00780000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_tail1,
+		 {"Tail1",
+		  "radiotap.uhr.data_0.tail1",
+		  FT_UINT32, BASE_DEC, NULL, 0x1f800000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data0_reserved1,
+		 {"Reserved",
+		  "radiotap.uhr.data_0.reserved1",
+		  FT_UINT32, BASE_HEX, NULL, 0xe0000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7,
+		 {"data[7]", "radiotap.uhr.data_7",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_crc2,
+		 {"CRC2 (OFDMA Only: For RU Allocation-2)",
+		  "radiotap.uhr.data_7.crc2",
+		  FT_UINT32, BASE_HEX, NULL, 0x0000000f, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_tail2,
+		 {"Tail2 (OFDMA Only: after RU Allocation-2)",
+		  "radiotap.uhr.data_7.tail2",
+		  FT_UINT32, BASE_HEX, NULL, 0x000003f0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_inter_miti,
+		 {"Interference Mitigation",
+		  "radiotap.uhr.data_7.interference_mitigation",
+		  FT_UINT32, BASE_HEX, NULL, 0x00000400, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_disregard,
+		 {"Disregard", "radiotap.uhr.data_7.disregard",
+		  FT_UINT32, BASE_HEX, NULL, 0x00001800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_number_non_ofdma_users,
+		 {"Number Of Non-OFDMA Users",
+		  "radiotap.uhr.data_7.number_of_non_ofdma_users",
+		  FT_UINT32, BASE_DEC, NULL, 0x0000e000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_user_encode_crc,
+		 {"User Encoding Block CRC",
+		  "radiotap.uhr.data_7.user_encoding_block_crc",
+		  FT_UINT32, BASE_HEX, NULL, 0x000f0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_user_encode_tail,
+		 {"User Encoding Block Tail",
+		  "radiotap.uhr.data_7.user_encoding_block_tail",
+		  FT_UINT32, BASE_HEX, NULL, 0x03f00000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data7_reserved,
+		 {"Reserved", "radiotap.uhr.data_7.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0xfc000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8,
+		 {"data[8]", "radiotap.uhr.data_8",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8_ru_alloc_ps_160,
+		 {"DRU/RRU Allocation (TB Format): PS 160",
+		  "radiotap.uhr.data_8.ru_allocation_tb_format_ps_160",
+		  FT_UINT32, BASE_HEX, NULL, 0x00000001, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8_ru_alloc_b0,
+		 {"DRU/RRU Allocation (TB Format): B0",
+		  "radiotap.uhr.data_8.ru_allocation_tb_format_b0",
+		  FT_UINT32, BASE_HEX, NULL, 0x00000002, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8_ru_alloc_b7_b1,
+		 {"DRU/RRU Allocation (TB Format): B7-B1",
+		  "radiotap.uhr.data_8.ru_allocation_tb_format_b7_b1",
+		  FT_UINT32, BASE_HEX, NULL, 0x000001fc, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8_ru_indication,
+		 {"DRU/RRU Indication",
+		  "radiotap.uhr.data_8.ru_allocation_indication",
+		  FT_UINT32, BASE_HEX, NULL, 0x00000200, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_data8_reserved,
+		 {"Reserved",
+		  "radiotap.uhr.data_8.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0xfffffc00, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_user_known,
+		 {"user_known", "radiotap.uhr.user_known",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_sta_id_known,
+		 {"STA-ID known", "radiotap.uhr.user_known.sta_id_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_mcs_known,
+		 {"MCS known", "radiotap.uhr.user_known.mcs_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000002, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_nss_known,
+		 {"NSS known", "radiotap.uhr.user_known.nss_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000004, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_ueqm_known,
+		 {"UEQM known", "radiotap.uhr.user_known.ueqm_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000008, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_beamforming_known,
+		 {"Beamforming known",
+		  "radiotap.uhr.user_known.beamforming_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000010, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_coding_known,
+		 {"Coding known", "radiotap.uhr.user_known.coding_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000020, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_ueqm_pattern_known,
+		 {"UEQM Pattern known", "radiotap.uhr.user_known.ueqm_pattern_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000040, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_2x_ldpc_known,
+		 {"2xLDPC known", "radiotap.uhr.user_known.2x_ldpc_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000080, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_spatial_config_known,
+		 {"Spatial Configuration known",
+		  "radiotap.uhr.user_known.spatial_configuration_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_disregard_known,
+		 {"Disregard known",
+		  "radiotap.uhr.user_known.disregard_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000200, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_bss_color_indi_known,
+		 {"BSS Color Indication known",
+		  "radiotap.uhr.user_known.bss_color_indication_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000400, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_enco_block_crc_known,
+		 {"User Encoding Block CRC known",
+		  "radiotap.uhr.user_known.user_encoding_block_crc_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_enco_block_tail_known,
+		 {"User Encoding Block Tail known",
+		  "radiotap.uhr.user_known.user_encoding_block_tail_known",
+		  FT_BOOLEAN, 32, NULL, 0x00001000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_rsvd_known,
+		 {"Reserved",
+		  "radiotap.uhr.user_known.reserved",
+		  FT_BOOLEAN, 32, NULL, 0x0000e000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_enco_block_crc,
+		 {"User Encoding Block CRC",
+		  "radiotap.uhr.user_known.user_encoding_block_crc",
+		  FT_BOOLEAN, 32, NULL, 0x000f0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_enco_block_tail,
+		 {"User Encoding Block Tail",
+		  "radiotap.uhr.user_known.user_encoding_block_tail",
+		  FT_BOOLEAN, 32, NULL, 0x03f00000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_rsvd1_known,
+		 {"Reserved",
+		  "radiotap.uhr.user_known.reserved1",
+		  FT_BOOLEAN, 32, NULL, 0x7c000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_data_captured,
+		 {"Data captured for this user",
+		  "radiotap.uhr.user_known.data_captured_for_this_user",
+		  FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_user_info,
+		 {"user_info", "radiotap.uhr.user_info",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_sta_id,
+		 {"STA-ID", "radiotap.uhr.user_info.sta_id",
+		  FT_UINT32, BASE_HEX, NULL, 0x000007ff, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_mcs,
+		 {"MCS", "radiotap.uhr.user_info.mcs",
+		  FT_UINT32, BASE_HEX, NULL, 0x0000f800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_nss,
+		 {"NSS", "radiotap.uhr.user_info.nss",
+		  FT_UINT32, BASE_HEX, NULL, 0x00070000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_reserved,
+		 {"Reserved", "radiotap.uhr.user_info.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0x00080000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_spatial_config,
+		 {"Spatial Configuration", "radiotap.uhr.user_info.spatial_config",
+		  FT_UINT32, BASE_HEX, NULL, 0x000f0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_ueqm,
+		 {"UEQM", "radiotap.uhr.user_info.ueqm",
+		  FT_UINT32, BASE_HEX, NULL, 0x00100000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_beamforming,
+		 {"Beamforming", "radiotap.uhr.user_info.beamforming",
+		  FT_UINT32, BASE_HEX, NULL, 0x00200000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_disregard,
+		 {"Disregard", "radiotap.uhr.user_info.disregard",
+		  FT_UINT32, BASE_HEX, NULL, 0x00100000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_bss_color,
+		 {"BSS Color Indication", "radiotap.uhr.user_info.bss_color_indication",
+		  FT_UINT32, BASE_HEX, NULL, 0x00200000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_ueqm_pattern,
+		 {"UEQM Pattern", "radiotap.uhr.user_info.ueqm_pattern",
+		  FT_UINT32, BASE_HEX, NULL, 0x00c00000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_coding,
+		 {"Coding", "radiotap.uhr.user_info.coding",
+		  FT_UINT32, BASE_HEX, VALS(he_coding_vals), 0x01000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_2x_ldpc,
+		 {"2xLDPC", "radiotap.uhr.user_info.2x_ldpc",
+		  FT_UINT32, BASE_HEX, NULL, 0x02000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_ui_rsvd1,
+		 {"Reserved", "radiotap.uhr.user_info.reserved1",
+		  FT_UINT32, BASE_HEX, NULL, 0xfc000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_known,
+		 {"known", "radiotap.uhr_elr.known",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_version_id_known,
+		 {"ELR Version Identifier Known", "radiotap.uhr_elr.known.version_id_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000001, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_ul_dl_known,
+		 {"UL/DL Known", "radiotap.uhr_elr.known.ul_dl_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000002, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_mcs_known,
+		 {"MCS Known", "radiotap.uhr_elr.known.mcs_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000004, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_coding_known,
+		 {"Coding Known", "radiotap.uhr_elr.known.coding_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000008, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_length_known,
+		 {"Length Known", "radiotap.uhr_elr.known.length_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000010, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_ldpc_extra_symbol_known,
+		 {"LDPC Extra OFDM Symbol Known",
+		  "radiotap.uhr_elr.known.ldpc_extra_symbol_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000020, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_crc_known,
+		 {"ELR-SIG-1 CRC Known", "radiotap.uhr_elr.known.sig1_crc_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000040, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_tail_known,
+		 {"ELR-SIG-1 Tail Known", "radiotap.uhr_elr.known.sig1_tail_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000080, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sta_id_known,
+		 {"STA-ID Known", "radiotap.uhr_elr.known.sta_id_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000100, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_disregard_known,
+		 {"Disregard Known", "radiotap.uhr_elr.known.disregard_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000200, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_crc_known,
+		 {"ELR-SIG-2 CRC Known", "radiotap.uhr_elr.known.sig2_crc_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000400, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_tail_known,
+		 {"ELR-SIG-2 Tail Known", "radiotap.uhr_elr.known.sig2_tail_known",
+		  FT_BOOLEAN, 32, NULL, 0x00000800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_crc_check,
+		 {"ELR-SIG-1 CRC Checked", "radiotap.uhr_elr.known.sig1_crc_checked",
+		  FT_BOOLEAN, 32, NULL, 0x00001000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_crc_check,
+		 {"ELR-SIG-2 CRC Checked", "radiotap.uhr_elr.known.sig2_crc_checked",
+		  FT_BOOLEAN, 32, NULL, 0x00002000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_reserved_known,
+		 {"Reserved", "radiotap.uhr_elr.known.reserved",
+		  FT_BOOLEAN, 32, NULL, 0x0000c000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_mark_bss_color_known,
+		 {"ELR-MARK BSS Color Known", "radiotap.uhr_elr.known.mark_bss_color_known",
+		  FT_BOOLEAN, 32, NULL, 0x00010000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_reserved1_known,
+		 {"Reserved", "radiotap.uhr_elr.known.reserved1",
+		  FT_UINT32, BASE_HEX, NULL, 0xfffe0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1,
+		 {"sig1", "radiotap.uhr_elr.sig1",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_version_id,
+		 {"ELR Version Identifier", "radiotap.uhr_elr.sig1.version_id",
+		  FT_UINT32, BASE_DEC, NULL, 0x00000001, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_ul_dl,
+		 {"UL/DL", "radiotap.uhr_elr.sig1.ul_dl",
+		  FT_BOOLEAN, 32, NULL, 0x00000002, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_mcs,
+		 {"MCS", "radiotap.uhr_elr.sig1.mcs",
+		  FT_UINT32, BASE_DEC, NULL, 0x00000004, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_coding,
+		 {"Coding", "radiotap.uhr_elr.sig1.coding",
+		  FT_UINT32, BASE_HEX, VALS(he_coding_vals), 0x00000008, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_length,
+		 {"Length", "radiotap.uhr_elr.sig1.length",
+		  FT_UINT32, BASE_DEC, NULL, 0x00001ff0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_ldpc_extra_symbol,
+		 {"LDPC Extra OFDM Symbol",
+		  "radiotap.uhr_elr.sig1.ldpc_extra_symbol",
+		  FT_BOOLEAN, 32, NULL, 0x00002000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_crc,
+		 {"CRC", "radiotap.uhr_elr.sig1.crc",
+		  FT_UINT32, BASE_HEX, NULL, 0x0003c000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_tail,
+		 {"Tail", "radiotap.uhr_elr.sig1.tail",
+		  FT_UINT32, BASE_HEX, NULL, 0x00fc0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_reserved,
+		 {"Reserved", "radiotap.uhr_elr.sig1.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0x7f000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig1_crc_valid,
+		 {"CRC valid", "radiotap.uhr_elr.sig1.crc_valid",
+		  FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2,
+		 {"sig2", "radiotap.uhr_elr.sig2",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_sta_id,
+		 {"STA-ID", "radiotap.uhr_elr.sig2.sta_id",
+		  FT_UINT32, BASE_HEX, NULL, 0x000007ff, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_disregard,
+		 {"Disregard", "radiotap.uhr_elr.sig2.disregard",
+		  FT_UINT32, BASE_HEX, NULL, 0x00003800, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_crc,
+		 {"CRC", "radiotap.uhr_elr.sig2.crc",
+		  FT_UINT32, BASE_HEX, NULL, 0x0003c000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_tail,
+		 {"Tail", "radiotap.uhr_elr.sig2.tail",
+		  FT_UINT32, BASE_HEX, NULL, 0x00fc0000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_reserved,
+		 {"Reserved", "radiotap.uhr_elr.sig2.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0x7f000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_sig2_crc_valid,
+		 {"CRC valid", "radiotap.uhr_elr.sig2.crc_valid",
+		  FT_BOOLEAN, 32, NULL, 0x80000000, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_mark,
+		 {"mark", "radiotap.uhr_elr.mark",
+		  FT_UINT32, BASE_HEX, NULL, 0x0, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_mark_bss_color,
+		 {"BSS Color", "radiotap.uhr_elr.mark.bss_color",
+		  FT_UINT32, BASE_HEX, NULL, 0x0000003f, NULL, HFILL }},
+
+		{&hf_radiotap_uhr_elr_mark_reserved,
+		 {"Reserved", "radiotap.uhr_elr.mark.reserved",
+		  FT_UINT32, BASE_HEX, NULL, 0xffffffc0, NULL, HFILL }},
+
 		{&hf_radiotap_s1g_known,
 		 {"Known", "radiotap.s1g.known",
 		  FT_UINT16, BASE_HEX, NULL, 0, NULL, HFILL}},
@@ -7478,6 +9178,16 @@ void proto_register_radiotap(void)
 		&ett_radiotap_s1g_data_1,
 		&ett_radiotap_s1g_data_2,
 		&ett_radiotap_unknown_tlv,
+		&ett_radiotap_uhr,
+		&ett_radiotap_uhr_known,
+		&ett_radiotap_uhr_data,
+		&ett_radiotap_uhr_user_info,
+		&ett_radiotap_uhr_user_known,
+		&ett_radiotap_uhr_user_info_i,
+		&ett_radiotap_uhr_elr_known,
+		&ett_radiotap_uhr_elr_sig1,
+		&ett_radiotap_uhr_elr_sig2,
+		&ett_radiotap_uhr_elr_mark,
 	};
 	static ei_register_info ei[] = {
 		{ &ei_radiotap_invalid_header_length, { "radiotap.length.invalid", PI_MALFORMED, PI_ERROR, "The radiotap header length is less than 8 bytes", EXPFILL }},

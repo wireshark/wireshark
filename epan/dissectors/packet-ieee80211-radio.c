@@ -130,6 +130,7 @@ static const value_string phy_vals[] = {
     { PHDR_802_11_PHY_11AH,          "802.11ah (S1G)" },
     { PHDR_802_11_PHY_11AX,          "802.11ax (HE)" },
     { PHDR_802_11_PHY_11BE,          "802.11be (EHT)" },
+    { PHDR_802_11_PHY_11BN,          "802.11bn (UHR)" },
     { 0, NULL }
 };
 

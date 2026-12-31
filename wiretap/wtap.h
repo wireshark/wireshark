@@ -589,6 +589,7 @@ struct p2p_phdr {
 #define PHDR_802_11_PHY_11AH          10 /* 802.11ah */
 #define PHDR_802_11_PHY_11AX          11 /* 802.11ax */
 #define PHDR_802_11_PHY_11BE          12 /* 802.11be - EHT */
+#define PHDR_802_11_PHY_11BN          13 /* 802.11bn - UHR */
 
 /*
  * PHY-specific information.
@@ -825,6 +826,23 @@ struct ieee_802_11be {
     struct ieee_802_11be_user_info user[PHDR_802_11BE_MAX_USERS]; /**< Per-user PHY metadata for up to PHDR_802_11BE_MAX_USERS MU-MIMO users. */
 };
 
+#define PHDR_802_11BN_MAX_USERS 4 /**< Maximum number of MU-MIMO users described in an 802.11bn PHY metadata record. */
+
+/**
+ * @brief PHY metadata for 802.11bn (UHR — Ultra High Reliability) captures.
+ */
+struct ieee_802_11bn {
+    unsigned has_ru_mru_size : 1; /**< Non-zero if @p ru_mru_size contains a valid value. */
+    unsigned has_gi          : 1; /**< Non-zero if @p gi contains a valid value. */
+    unsigned has_bandwidth   : 1; /**< Non-zero if @p bandwidth contains a valid value. */
+
+    uint8_t bandwidth;            /**< Channel bandwidth in MHz (e.g. 20, 40, 80, 160, 320). */
+    uint8_t ru_mru_size : 4;      /**< Resource Unit (RU) or Multi-RU (MRU) allocation size identifier. */
+    uint8_t gi          : 2;      /**< Guard interval: encodes 0.8 µs, 1.6 µs, or 3.2 µs GI. */
+    uint8_t num_users;            /**< Number of valid entries in the @p user array; at most PHDR_802_11BN_MAX_USERS. */
+    struct ieee_802_11be_user_info user[PHDR_802_11BN_MAX_USERS]; /** Reuse 11be user_info */
+};
+
 
 /**
  * @brief Union representing physical layer information for IEEE 802.11 variants.
@@ -846,6 +864,7 @@ union ieee_802_11_phy_info {
     struct ieee_802_11ad   info_11ad;     /**< 60 GHz PHY (802.11ad). */
     struct ieee_802_11ax   info_11ax;     /**< High Efficiency PHY (802.11ax). */
     struct ieee_802_11be   info_11be;     /**< Extremely High Throughput PHY (802.11be). */
+    struct ieee_802_11bn   info_11bn;     /**< Ultra High Reliability PHY (802.11bn). */
 };
 
 /**
