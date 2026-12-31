@@ -496,7 +496,6 @@ dissect_etw(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_, void* data 
     uint16_t event_id;
     uint64_t event_keywords;
     nstime_t timestamp;
-    int64_t ts;
     unsigned offset = 0;
     static int* const etw_header_flags[] = {
         &hf_etw_header_flag_extended_info,
@@ -540,13 +539,9 @@ dissect_etw(tvbuff_t* tvb, packet_info* pinfo, proto_tree* tree _U_, void* data 
     offset += 4;
     proto_tree_add_item(etw_header, hf_etw_process_id, tvb, offset, 4, ENC_LITTLE_ENDIAN);
     offset += 4;
-    ts = (int64_t)tvb_get_letoh64(tvb, offset) - INT64_C(0x019DB1DED53E8000);
-    /* Round towards minus infinity so that nsecs is never negative */
-    timestamp.secs = (time_t)(ts / 10000000);
-    timestamp.nsecs = (int)((ts % 10000000) * 100);
-    if (timestamp.nsecs < 0) {
-        timestamp.secs -= 1;
-        timestamp.nsecs += 1000000000;
+    if (!filetime_to_nstime(&timestamp, tvb_get_letoh64(tvb, offset))) {
+        // XXX - This should only happen with 32-bit time_t. Add an expert info
+        // about the overflow?
     }
     proto_tree_add_time(etw_header, hf_etw_time_stamp, tvb, offset, 8, &timestamp);
     offset += 8;

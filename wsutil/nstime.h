@@ -37,6 +37,10 @@ typedef struct {
  * Windows defines _MAX__TIME64_T and its localtime only allows dates
  * through Jan 3001, etc.)
  *
+ * Note that the TIME_T_MAX definition fails to compile if time_t is a
+ * floating point type, as the C spec (but not POSIX) technically allows.
+ * This is a good thing.
+ *
  * This code is based on the Samba code:
  *
  *  Unix SMB/Netbios implementation.

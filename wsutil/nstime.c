@@ -75,6 +75,16 @@ void nstime_copy(nstime_t *a, const nstime_t *b)
 /*
  * function: nstime_delta
  * delta = b - a
+ *
+ * @note For results with negative seconds, this function normalizes nonzero
+ * nanoseconds to be negative, i.e., it expects the result to be a relative
+ * time. It is possible to use this to subtract a relative time from an
+ * absolute time and yield a different absolute time. For such results before
+ * the Unix epoch the nanosecond value will be negative and would need to
+ * be renormalized before displaying as an absolute time (with the exception
+ * of the ABSOLUTE_TIME_UNIX format, which displays an absolute time relative
+ * to the Unix epoch and expects the seconds and nanoseconds to be of the
+ * same sign as the relative time display functions do.)
  */
 
 void nstime_delta(nstime_t *delta, const nstime_t *b, const nstime_t *a )
@@ -139,6 +149,8 @@ void nstime_delta(nstime_t *delta, const nstime_t *b, const nstime_t *a )
 /*
  * function: nstime_sum
  * sum = a + b
+ *
+ * @see nstime_delta() with regards to normalization.
  */
 
 void nstime_sum(nstime_t *sum, const nstime_t *a, const nstime_t *b)
@@ -262,8 +274,15 @@ common_filetime_to_nstime(nstime_t *nstime, uint64_t ftsecs, int nsecs)
      */
     secs = (int64_t)ftsecs - EPOCH_DELTA_1601_01_01_00_00_00_UTC;
 
-    if (!(TIME_T_MIN <= secs && secs <= TIME_T_MAX)) {
-        /* The result won't fit in a time_t */
+    /* Check if the seconds doesn't fit into a time_t and clamp the value if so.
+     * This should only be the case for 32-bit time_t. */
+    if (secs < TIME_T_MIN) {
+        nstime->secs = TIME_T_MIN;
+        nstime->nsecs = 0;
+        return false;
+    } else if (secs > TIME_T_MAX) {
+        nstime->secs = TIME_T_MAX;
+        nstime->nsecs = WS_NSECS_PER_SEC - 1;
         return false;
     }
 
