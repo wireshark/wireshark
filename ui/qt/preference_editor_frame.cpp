@@ -73,12 +73,18 @@ void PreferenceEditorFrame::editPreference(preference *pref, pref_module *module
     pref_stash(pref_, NULL);
     ui->preferenceTitleLabel->setText(QStringLiteral("%1:").arg(prefs_get_title(pref)));
 
-    // Convert the pref description from plain text to rich text.
-    QString description = html_escape(prefs_get_description(pref));
-    description.replace('\n', "<br>");
-    QString tooltip = QStringLiteral("<span>%1</span>").arg(description);
+    QString plain_description = QString::fromUtf8(prefs_get_description(pref));
+    QString tooltip;
+    if (!plain_description.isEmpty()) {
+        // Convert the pref description from plain text to rich text for word wrapping.
+        QString description = html_escape(plain_description);
+        description.replace('\n', "<br>");
+        tooltip = QStringLiteral("<span>%1</span>").arg(description);
+    }
     ui->preferenceTitleLabel->setToolTip(tooltip);
+    ui->preferenceTitleLabel->setAccessibleDescription(plain_description);
     ui->preferenceLineEdit->setToolTip(tooltip);
+    ui->preferenceLineEdit->setAccessibleDescription(plain_description);
 
     ui->preferenceLineEdit->clear();
     ui->preferenceLineEdit->setSyntaxState(SyntaxLineEdit::Empty);

@@ -55,6 +55,13 @@ typedef struct
     QString moduleName;
 } prefSearchData;
 
+static void
+set_pref_tooltip(QWidget *widget, const QString &tooltip, const QString &accessible_description)
+{
+    widget->setToolTip(tooltip);
+    widget->setAccessibleDescription(accessible_description);
+}
+
 extern "C" {
 // Callbacks prefs routines
 
@@ -68,21 +75,30 @@ pref_show(pref_t *pref, void *user_data)
 
     QVBoxLayout *vb = data->layout;
 
-    // Convert the pref description from plain text to rich text.
-    QString description = html_escape(prefs_get_description(pref));
-    QString name = QStringLiteral("%1.%2").arg(data->moduleName).arg(prefs_get_name(pref));
-    description.replace('\n', "<br/>");
-    QString tooltip = QStringLiteral("<span>%1</span><br/><br/>%2").arg(description).arg(name);
+    QString plain_description = QString::fromUtf8(prefs_get_description(pref));
+    QString name = QStringLiteral("%1.%2").arg(data->moduleName, prefs_get_name(pref));
+    QString tooltip;
+    QString accessible_description;
+    if (!plain_description.isEmpty()) {
+        // Convert the pref description from plain text to rich text for word wrapping.
+        QString description = html_escape(plain_description);
+        description.replace('\n', "<br/>");
+        tooltip = QStringLiteral("<span>%1</span><br/><br/>%2").arg(description, name);
+        accessible_description = QStringLiteral("%1\n\n%2").arg(plain_description, name);
+    } else {
+        tooltip = name;
+        accessible_description = name;
+    }
 
     switch (prefs_get_type(pref)) {
     case PREF_UINT:
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         SyntaxLineEdit *uint_le = new SyntaxLineEdit();
-        uint_le->setToolTip(tooltip);
+        set_pref_tooltip(uint_le, tooltip, accessible_description);
         uint_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         uint_le->setMinimumWidth(uint_le->fontMetrics().height() * 8);
         hb->addWidget(uint_le);
@@ -94,10 +110,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout* hb = new QHBoxLayout();
         QLabel* label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         SyntaxLineEdit* int_le = new SyntaxLineEdit();
-        int_le->setToolTip(tooltip);
+        set_pref_tooltip(int_le, tooltip, accessible_description);
         int_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         int_le->setMinimumWidth(int_le->fontMetrics().height() * 8);
         hb->addWidget(int_le);
@@ -109,10 +125,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout* hb = new QHBoxLayout();
         QLabel* label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         SyntaxLineEdit* float_le = new SyntaxLineEdit();
-        float_le->setToolTip(tooltip);
+        set_pref_tooltip(float_le, tooltip, accessible_description);
         float_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         float_le->setMinimumWidth(float_le->fontMetrics().height() * 8);
         hb->addWidget(float_le);
@@ -124,14 +140,15 @@ pref_show(pref_t *pref, void *user_data)
     case PREF_BOOL:
     {
         QCheckBox *bool_cb = new QCheckBox(title_to_shortcut(prefs_get_title(pref)));
-        bool_cb->setToolTip(tooltip);
+        set_pref_tooltip(bool_cb, tooltip, accessible_description);
         bool_cb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         if (name == QStringLiteral("nameres.include_parent") && !profile_has_parent(NULL)) {
             // The Default profile has no parent to inherit from
             bool_cb->setEnabled(false);
-            bool_cb->setToolTip(QStringLiteral("<span>%1</span><br/><br/>%2")
-                                .arg(QObject::tr("The Default profile has no parent profile."))
-                                .arg(name));
+            QString no_parent_desc = QObject::tr("The Default profile has no parent profile.");
+            set_pref_tooltip(bool_cb,
+                             QStringLiteral("<span>%1</span><br/><br/>%2").arg(html_escape(no_parent_desc), name),
+                             QStringLiteral("%1\n\n%2").arg(no_parent_desc, name));
         }
         vb->addWidget(bool_cb);
         break;
@@ -145,12 +162,12 @@ pref_show(pref_t *pref, void *user_data)
 
         if (prefs_get_enum_radiobuttons(pref)) {
             QLabel *label = new QLabel(prefs_get_title(pref));
-            label->setToolTip(tooltip);
+            set_pref_tooltip(label, tooltip, accessible_description);
             vb->addWidget(label);
             QButtonGroup *enum_bg = new QButtonGroup(vb);
             while (ev->description) {
                 QRadioButton *enum_rb = new QRadioButton(title_to_shortcut(ev->description));
-                enum_rb->setToolTip(tooltip);
+                set_pref_tooltip(enum_rb, tooltip, accessible_description);
                 QStyleOption style_opt;
                 enum_rb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
                 enum_rb->setStyleSheet(QStringLiteral(
@@ -166,13 +183,13 @@ pref_show(pref_t *pref, void *user_data)
         } else {
             QHBoxLayout *hb = new QHBoxLayout();
             QComboBox *enum_cb = new QComboBox();
-            enum_cb->setToolTip(tooltip);
+            set_pref_tooltip(enum_cb, tooltip, accessible_description);
             enum_cb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
             for (ev = prefs_get_enumvals(pref); ev && ev->description; ev++) {
                 enum_cb->addItem(ev->description, QVariant(ev->value));
             }
             QLabel * lbl = new QLabel(prefs_get_title(pref));
-            lbl->setToolTip(tooltip);
+            set_pref_tooltip(lbl, tooltip, accessible_description);
             hb->addWidget(lbl);
             hb->addWidget(enum_cb);
             hb->addSpacerItem(new QSpacerItem(1, 1, QSizePolicy::Expanding, QSizePolicy::Minimum));
@@ -184,10 +201,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         QLineEdit *string_le = new QLineEdit();
-        string_le->setToolTip(tooltip);
+        set_pref_tooltip(string_le, tooltip, accessible_description);
         string_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         string_le->setMinimumWidth(string_le->fontMetrics().height() * 20);
         hb->addWidget(string_le);
@@ -199,10 +216,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         QLineEdit *string_le = new QLineEdit();
-        string_le->setToolTip(tooltip);
+        set_pref_tooltip(string_le, tooltip, accessible_description);
         string_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         string_le->setMinimumWidth(string_le->fontMetrics().height() * 20);
         string_le->setEchoMode(QLineEdit::PasswordEchoOnEdit);
@@ -215,10 +232,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         QLineEdit *string_le = new DissectorSyntaxLineEdit();
-        string_le->setToolTip(tooltip);
+        set_pref_tooltip(string_le, tooltip, accessible_description);
         string_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         string_le->setMinimumWidth(string_le->fontMetrics().height() * 20);
         hb->addWidget(string_le);
@@ -231,10 +248,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         SyntaxLineEdit *range_se = new SyntaxLineEdit();
-        range_se->setToolTip(tooltip);
+        set_pref_tooltip(range_se, tooltip, accessible_description);
         range_se->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         range_se->setMinimumWidth(range_se->fontMetrics().height() * 20);
         hb->addWidget(range_se);
@@ -245,7 +262,7 @@ pref_show(pref_t *pref, void *user_data)
     case PREF_STATIC_TEXT:
     {
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         label->setWordWrap(true);
         vb->addWidget(label);
         break;
@@ -254,10 +271,10 @@ pref_show(pref_t *pref, void *user_data)
     {
         QHBoxLayout *hb = new QHBoxLayout();
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         hb->addWidget(label);
         QPushButton *uat_pb = new QPushButton(QObject::tr("Edit…"));
-        uat_pb->setToolTip(tooltip);
+        set_pref_tooltip(uat_pb, tooltip, accessible_description);
         uat_pb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         hb->addWidget(uat_pb);
         hb->addSpacerItem(new QSpacerItem(1, 1, QSizePolicy::Expanding, QSizePolicy::Minimum));
@@ -269,11 +286,11 @@ pref_show(pref_t *pref, void *user_data)
     case PREF_DIRNAME:
     {
         QLabel *label = new QLabel(prefs_get_title(pref));
-        label->setToolTip(tooltip);
+        set_pref_tooltip(label, tooltip, accessible_description);
         vb->addWidget(label);
         QHBoxLayout *hb = new QHBoxLayout();
         QLineEdit *path_le = new QLineEdit();
-        path_le->setToolTip(tooltip);
+        set_pref_tooltip(path_le, tooltip, accessible_description);
         QStyleOption style_opt;
         path_le->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
         path_le->setMinimumWidth(path_le->fontMetrics().height() * 20);
@@ -306,12 +323,12 @@ pref_show(pref_t *pref, void *user_data)
 
         if (prefs_get_enum_radiobuttons(pref)) {
             QLabel *label = new QLabel(prefs_get_title(pref));
-            label->setToolTip(tooltip);
+            set_pref_tooltip(label, tooltip, accessible_description);
             vb->addWidget(label);
             QButtonGroup *enum_bg = new QButtonGroup(vb);
             while (ev->description) {
                 QRadioButton *enum_rb = new QRadioButton(title_to_shortcut(ev->description));
-                enum_rb->setToolTip(tooltip);
+                set_pref_tooltip(enum_rb, tooltip, accessible_description);
                 QStyleOption style_opt;
                 enum_rb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
                 enum_rb->setStyleSheet(QStringLiteral(
@@ -327,13 +344,13 @@ pref_show(pref_t *pref, void *user_data)
         } else {
             QHBoxLayout *hb = new QHBoxLayout();
             QComboBox *enum_cb = new QComboBox();
-            enum_cb->setToolTip(tooltip);
+            set_pref_tooltip(enum_cb, tooltip, accessible_description);
             enum_cb->setProperty(pref_prop_, VariantPointer<pref_t>::asQVariant(pref));
             for (ev = prefs_get_enumvals(pref); ev && ev->description; ev++) {
                 enum_cb->addItem(ev->description, QVariant(ev->value));
             }
             QLabel * lbl = new QLabel(prefs_get_title(pref));
-            lbl->setToolTip(tooltip);
+            set_pref_tooltip(lbl, tooltip, accessible_description);
             hb->addWidget(lbl);
             hb->addWidget(enum_cb);
             hb->addSpacerItem(new QSpacerItem(1, 1, QSizePolicy::Expanding, QSizePolicy::Minimum));
