@@ -34,10 +34,13 @@
 #include <ui/qt/utils/qt_ui_utils.h>
 
 RtpAudioFile::RtpAudioFile(bool use_disk_for_temp, bool use_disk_for_frames):
-      real_pos_(0)
+      sample_file_(nullptr)
+    , sample_file_frame_(nullptr)
+    , real_pos_(0)
     , real_size_(0)
     , sample_pos_(0)
     , sample_size_(0)
+    , cur_frame_()
 {
     QString tempname;
 

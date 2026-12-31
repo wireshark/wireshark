@@ -31222,6 +31222,7 @@ QCPPolarAxisRadial::QCPPolarAxisRadial(QCPPolarAxisAngular *parent) :
   // internal members:
   mRadius(1), // non-zero initial value, will be overwritten in ::update() according to inner rect
   mTicker(new QCPAxisTicker),
+  mDragging(false),
   mLabelPainter(mParentPlot)
 {
   setParent(parent);

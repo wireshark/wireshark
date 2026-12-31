@@ -41,6 +41,7 @@ DecodeAsItem::DecodeAsItem(const char* table_name, const void *selector) :
  selectorUint_(0),
  selectorString_(""),
  selectorDCERPC_(NULL),
+ selectorUUID_(),
  default_dissector_(DECODE_AS_NONE),
  current_dissector_(DECODE_AS_NONE),
  dissector_handle_(NULL)
@@ -57,6 +58,7 @@ DecodeAsItem::DecodeAsItem(const decode_as_t *entry, const void *selector) :
  selectorUint_(0),
  selectorString_(""),
  selectorDCERPC_(NULL),
+ selectorUUID_(),
  default_dissector_(DECODE_AS_NONE),
  current_dissector_(DECODE_AS_NONE),
  dissector_handle_(NULL)

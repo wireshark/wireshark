@@ -1149,7 +1149,7 @@ dissect_distributed_sak(proto_tree *mka_tree, packet_info *pinfo, tvbuff_t *tvb,
     uint16_t wrappedlen = WRAPPED_KEY_LEN(AES128_KEY_LEN);
     uint32_t kn;
     mka_sak_info_key_t *sak_info;
-    uint8_t sak[MKA_MAX_SAK_LEN];
+    uint8_t sak[MKA_MAX_SAK_LEN] = {0};
     unsigned sak_len;
 
     proto_tree_add_item_ret_uint(distributed_sak_tree, hf_mka_key_number, tvb, offset, 4, ENC_BIG_ENDIAN, &kn);

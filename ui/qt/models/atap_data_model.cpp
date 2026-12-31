@@ -38,8 +38,7 @@ static QString formatString(qlonglong value, bool machineReadable)
 ATapDataModel::ATapDataModel(dataModelType type, int protoId, QString filter, QObject *parent):
     QAbstractListModel(parent)
 {
-    hash_.conv_array = nullptr;
-    hash_.hashtable = nullptr;
+    memset(&hash_, 0, sizeof(hash_));
     hash_.user_data = this;
 
     storage_ = nullptr;

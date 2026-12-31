@@ -19,6 +19,7 @@ FilterAction::FilterAction(QObject *parent, FilterAction::Action action, FilterA
     QAction(parent),
     action_(action),
     type_(type),
+    direction_(ActionDirectionAToAny),
     actionName_(actionName)
 {
     setText(actionName);

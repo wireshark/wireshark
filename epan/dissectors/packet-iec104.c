@@ -1500,7 +1500,7 @@ static void decode_CP56Time(tvbuff_t *tvb, unsigned *offset, int hfindex, proto_
 	uint16_t ms;
 	uint8_t value;
 	uint8_t su;
-	struct tm tm;
+	struct tm tm = {0};
 	nstime_t  datetime;
 	proto_item* ti;
 	proto_tree* cp56time_tree;
@@ -2425,7 +2425,7 @@ static void get_ETM(tvbuff_t *tvb, unsigned *offset, proto_tree *iec104_header_t
 	uint16_t ms;
 	uint8_t value;
 	uint8_t su;
-	struct tm tm;
+	struct tm tm = {0};
 	nstime_t  datetime;
 	proto_item* ti;
 	proto_tree* etm_tree;
