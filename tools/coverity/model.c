@@ -26,12 +26,34 @@
  * models deliberately don't call __coverity_alloc__() or friends.
  */
 
+/*
+ * libgcrypt is not part of the analyzed build, so Coverity doesn't know
+ * that its functions write to their output buffers. It reports UNINIT
+ * for nearly every digest, MAC, tag, or plaintext buffer that is only
+ * filled in by libgcrypt, e.g.
+ *
+ *   uint8_t digest[HASH_SHA256_LENGTH];
+ *   gcry_md_hash_buffer(GCRY_MD_SHA256, digest, data, len);
+ *   memcpy(dst, digest, sizeof digest);    <- "uninitialized"
+ *
+ * Model the functions that fill a caller-supplied buffer. Those that
+ * return an error code fill it only on success, so that using the buffer
+ * after a failure is still reported.
+ */
+
 typedef unsigned long size_t;
 typedef unsigned int uint32_t;
 typedef unsigned long long uint64_t;
 typedef unsigned char uint8_t;
 /* The model compiler has no __builtin_va_list; the layout doesn't matter here. */
 typedef void *va_list;
+
+/* gpg-error.h, gcrypt.h */
+typedef unsigned int gcry_error_t;
+typedef struct gcry_cipher_handle *gcry_cipher_hd_t;
+typedef struct gcry_mac_handle *gcry_mac_hd_t;
+typedef struct gcry_mpi *gcry_mpi_t;
+enum gcry_mpi_format { GCRYMPI_FMT_NONE = 0 };
 
 typedef struct _wmem_allocator_t wmem_allocator_t;
 typedef struct _value_string value_string;
@@ -144,4 +166,96 @@ const char *bytesprefix_to_str(wmem_allocator_t *scope, const uint8_t *haystack,
 {
     char *s;
     return s;
+}
+
+/* gcrypt.h: Symmetric cipher functions */
+
+gcry_error_t gcry_cipher_encrypt(gcry_cipher_hd_t h, void *out, size_t outsize, const void *in, size_t inlen)
+{
+    int success;
+    if (success) {
+        __coverity_write_buffer_bytes__(out, outsize);
+        return 0;
+    }
+    return 1;
+}
+
+gcry_error_t gcry_cipher_decrypt(gcry_cipher_hd_t h, void *out, size_t outsize, const void *in, size_t inlen)
+{
+    int success;
+    if (success) {
+        __coverity_write_buffer_bytes__(out, outsize);
+        return 0;
+    }
+    return 1;
+}
+
+gcry_error_t gcry_cipher_gettag(gcry_cipher_hd_t hd, void *outtag, size_t taglen)
+{
+    int success;
+    if (success) {
+        __coverity_write_buffer_bytes__(outtag, taglen);
+        return 0;
+    }
+    return 1;
+}
+
+/* gcrypt.h: Message digest functions */
+
+void gcry_md_hash_buffer(int algo, void *digest, const void *buffer, size_t length)
+{
+    /* The digest length depends on algo. */
+    __coverity_writeall__(digest);
+}
+
+/* gcrypt.h: Message authentication code functions */
+
+gcry_error_t gcry_mac_read(gcry_mac_hd_t hd, void *buffer, size_t *buflen)
+{
+    int success;
+    size_t len;
+    if (success) {
+        *buflen = len;
+        __coverity_write_buffer_bytes__(buffer, len);
+        return 0;
+    }
+    return 1;
+}
+
+/* gcrypt.h: Key derivation functions */
+
+gcry_error_t gcry_kdf_derive(const void *passphrase, size_t passphraselen,
+                             int algo, int subalgo,
+                             const void *salt, size_t saltlen,
+                             unsigned long iterations,
+                             size_t keysize, void *keybuffer)
+{
+    int success;
+    if (success) {
+        __coverity_write_buffer_bytes__(keybuffer, keysize);
+        return 0;
+    }
+    return 1;
+}
+
+/* gcrypt.h: Multi precision integer functions */
+
+gcry_error_t gcry_mpi_print(enum gcry_mpi_format format,
+                            unsigned char *buffer, size_t buflen,
+                            size_t *nwritten,
+                            const gcry_mpi_t a)
+{
+    int success;
+    size_t len;
+    if (success) {
+        /* With a NULL buffer, only the required length is returned. */
+        if (buffer) {
+            __coverity_write_buffer_bytes__(buffer, len);
+        }
+        if (nwritten) {
+            *nwritten = len;
+        }
+        return 0;
+    }
+    return 1;
 }
