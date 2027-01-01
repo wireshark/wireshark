@@ -416,6 +416,13 @@ dissect_cdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
 
         case TYPE_ADDRESS:
             /* Addresses */
+            if (length < 8) {
+                /* No room for the number of addresses */
+                proto_tree_add_expert_format(cdp_tree, pinfo, &ei_cdp_short_tlv, tvb, offset, length,
+                                             "Addresses TLV with invalid length %u (< 8)", length);
+                offset += length;
+                break;
+            }
             if (tree) {
                 tlv_tree = proto_tree_add_subtree(cdp_tree, tvb, offset,
                                            length, ett_cdp_tlv, NULL, "Addresses");
@@ -721,6 +728,13 @@ dissect_cdp(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, void* data _U_)
             break;
 
         case TYPE_MANAGEMENT_ADDR:
+            if (length < 8) {
+                /* No room for the number of addresses */
+                proto_tree_add_expert_format(cdp_tree, pinfo, &ei_cdp_short_tlv, tvb, offset, length,
+                                             "Management Address TLV with invalid length %u (< 8)", length);
+                offset += length;
+                break;
+            }
             if (tree) {
                 tlv_tree = proto_tree_add_subtree(cdp_tree, tvb,
                                            offset, length, ett_cdp_tlv, NULL, "Management Addresses");
