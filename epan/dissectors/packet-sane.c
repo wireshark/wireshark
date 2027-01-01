@@ -919,7 +919,9 @@ get_sane_pdu_len(packet_info *pinfo, tvbuff_t *tvb, int offset, void *data _U_) 
 
         sane_pdu pdu = {
             .is_request = true,
-            .opcode = opcode,
+            /* Don't keep an opcode that isn't one of ours; we add to it when
+             * we save it as per-PDU data. */
+            .opcode = opcode <= SANE_NET_EXIT ? (sane_rpc_code)opcode : SANE_NET_UNKNOWN,
             .packet_num = pinfo->num
         };
 
