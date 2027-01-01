@@ -82,9 +82,8 @@ void nstime_copy(nstime_t *a, const nstime_t *b)
  * absolute time and yield a different absolute time. For such results before
  * the Unix epoch the nanosecond value will be negative and would need to
  * be renormalized before displaying as an absolute time (with the exception
- * of the ABSOLUTE_TIME_UNIX format, which displays an absolute time relative
- * to the Unix epoch and expects the seconds and nanoseconds to be of the
- * same sign as the relative time display functions do.)
+ * of the ABSOLUTE_TIME_UNIX format and display_epoch_time(), which display an
+ * absolute time relative to the Unix epoch and accept either normalization.)
  */
 
 void nstime_delta(nstime_t *delta, const nstime_t *b, const nstime_t *a )

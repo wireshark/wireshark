@@ -877,7 +877,17 @@ format_fractional_part_nsecs(char *buf, size_t buflen, uint32_t nsecs, const cha
 void
 display_epoch_time(char *buf, size_t buflen, const nstime_t *ns, int precision)
 {
-	display_signed_time(buf, buflen, ns, precision);
+	nstime_t rel_time = *ns;
+
+	/* Absolute times are normalized with non-negative nanoseconds, but
+	   to display relative to the Unix epoch we want the sign to match
+	   the seconds, like a relative time. */
+	if (rel_time.secs < 0 && rel_time.nsecs > 0) {
+		rel_time.secs++;
+		rel_time.nsecs -= WS_NSECS_PER_SEC;
+	}
+
+	display_signed_time(buf, buflen, &rel_time, precision);
 }
 
 void

@@ -476,6 +476,9 @@ WS_DLL_PUBLIC int format_fractional_part_nsecs(char *buf, size_t buflen, uint32_
  * @brief Formats an epoch time value for display.
  *
  * Converts an `nstime_t` value to a human-readable string representing the epoch time.
+ * The value is an absolute time; for times before the epoch, the nanoseconds
+ * may be either non-negative (as absolute times are normalized) or of the same
+ * sign as the seconds (as relative times are normalized.)
  *
  * @param buf Destination buffer.
  * @param buflen Size of the buffer.
@@ -485,9 +488,11 @@ WS_DLL_PUBLIC int format_fractional_part_nsecs(char *buf, size_t buflen, uint32_
 WS_DLL_PUBLIC void display_epoch_time(char *buf, size_t buflen, const nstime_t *ns, int precision);
 
 /**
- * @brief Formats a signed time value for display.
+ * @brief Formats a signed relative time value for display.
  *
  * Converts an `nstime_t` value to a human-readable string, preserving sign and precision.
+ * The value is a relative time; if the seconds are nonzero the nanoseconds have
+ * the same sign, and if the seconds are zero the nanoseconds can have either sign.
  *
  * @param buf Destination buffer.
  * @param buf_size Size of the buffer.

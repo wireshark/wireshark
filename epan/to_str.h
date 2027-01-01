@@ -193,11 +193,11 @@ WS_DLL_PUBLIC char *abs_time_to_str_ex(wmem_allocator_t *scope,
  * @brief Converts an absolute time to a Unix timestamp string.
  *
  * @param scope Memory allocation scope.
- * @param rel_time Relative time structure.
+ * @param abs_time Absolute time structure.
  * @return String representing the Unix timestamp.
  */
 char *
-abs_time_to_unix_str(wmem_allocator_t *scope, const nstime_t *rel_time);
+abs_time_to_unix_str(wmem_allocator_t *scope, const nstime_t *abs_time);
 
 /**
  * @brief Convert an absolute time in seconds to a string representation.

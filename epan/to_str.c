@@ -538,13 +538,13 @@ rel_time_to_secs_str(wmem_allocator_t *scope, const nstime_t *rel_time)
 }
 
 char *
-abs_time_to_unix_str(wmem_allocator_t *scope, const nstime_t *rel_time)
+abs_time_to_unix_str(wmem_allocator_t *scope, const nstime_t *abs_time)
 {
     char *buf;
 
     buf = (char *)wmem_alloc(scope, NSTIME_SECS_LEN);
 
-    display_epoch_time(buf, NSTIME_SECS_LEN, rel_time, WS_TSPREC_NSEC);
+    display_epoch_time(buf, NSTIME_SECS_LEN, abs_time, WS_TSPREC_NSEC);
     return buf;
 }
 
