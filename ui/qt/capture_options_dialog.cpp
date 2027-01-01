@@ -694,7 +694,7 @@ void CaptureOptionsDialog::updateInterfaces(capture_options* capture_opts)
     ui->cbResolveTransportNames->setChecked(gbl_resolv_flags.transport_name);
 
     int           buffer;
-    int           snaplen;
+    unsigned      snaplen;
     bool          hassnap, pmode;
 
     if (capture_opts->all_ifaces->len > 0) {

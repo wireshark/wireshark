@@ -2056,7 +2056,7 @@ open_capture_device(capture_options *capture_opts,
 	 * the only open routine that supports remote devices.
 	 */
 	if (strncmp (interface_opts->name, "rpcap://", 8) == 0) {
-		int snaplen;
+		unsigned snaplen;
 
 		auth.type = interface_opts->auth_type == CAPTURE_AUTH_PWD ?
 		    RPCAP_RMTAUTH_PWD : RPCAP_RMTAUTH_NULL;
@@ -2072,11 +2072,11 @@ open_capture_device(capture_options *capture_opts,
 			 */
 			snaplen = 256*1024;
 		}
-		ws_debug("Calling pcap_open() using name %s, snaplen %d, promisc_mode %d, datatx_udp %d, nocap_rpcap %d.",
+		ws_debug("Calling pcap_open() using name %s, snaplen %u, promisc_mode %d, datatx_udp %d, nocap_rpcap %d.",
 		    interface_opts->name, snaplen,
 		    interface_opts->promisc_mode, interface_opts->datatx_udp,
 		    interface_opts->nocap_rpcap);
-		pcap_h = pcap_open(interface_opts->name, snaplen,
+		pcap_h = pcap_open(interface_opts->name, (int)snaplen,
 		    /* flags */
 		    (interface_opts->promisc_mode ? PCAP_OPENFLAG_PROMISCUOUS : 0) |
 		    (interface_opts->datatx_udp ? PCAP_OPENFLAG_DATATX_UDP : 0) |

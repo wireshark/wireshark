@@ -74,10 +74,10 @@ WSLUA_METAMETHOD CaptureInfo__tostring(lua_State* L) {
     wtap *wth = fi->wth;
     const char *ftype = wtap_file_type_subtype_name(wth->file_type_subtype);
     const char *encap = wtap_encap_name(wth->file_encap);
-    lua_pushfstring(L, "CaptureInfo: file_type=%s encap=%s snaplen=%d",
+    lua_pushfstring(L, "CaptureInfo: file_type=%s encap=%s snaplen=%u",
                     ftype ? ftype : "?",
                     encap ? encap : "?",
-                    (int)wth->snapshot_length);
+                    wth->snapshot_length);
 
     WSLUA_RETURN(1); /* A short label identifying the capture. */
 }
@@ -342,10 +342,10 @@ WSLUA_METAMETHOD CaptureInfoConst__tostring(lua_State* L) {
     wtap_dumper *wdh = fi->wdh;
     const char *ftype = wtap_file_type_subtype_name(wdh->file_type_subtype);
     const char *encap = wtap_encap_name(wdh->file_encap);
-    lua_pushfstring(L, "CaptureInfoConst: file_type=%s encap=%s snaplen=%d",
+    lua_pushfstring(L, "CaptureInfoConst: file_type=%s encap=%s snaplen=%u",
                     ftype ? ftype : "?",
                     encap ? encap : "?",
-                    (int)wdh->snaplen);
+                    wdh->snaplen);
 
     WSLUA_RETURN(1); /* A short label identifying the dumper. */
 }

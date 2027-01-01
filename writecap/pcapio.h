@@ -35,7 +35,7 @@
  * @return true on success, false on failure.
  */
 extern bool
-libpcap_write_file_header(ws_cwstream* pfile, int linktype, int snaplen,
+libpcap_write_file_header(ws_cwstream* pfile, int linktype, unsigned snaplen,
                           bool ts_nsecs, uint64_t *bytes_written, int *err);
 
 /**
@@ -129,7 +129,7 @@ pcapng_write_interface_description_block(ws_cwstream* pfile,
                                          const char *os,       /* IDB_OS               12 */
                                          const char *hardware, /* IDB_HARDWARE         15 */
                                          int link_type,
-                                         int snap_len,
+                                         unsigned snap_len,
                                          uint64_t *bytes_written,
                                          uint64_t if_speed,     /* IDB_IF_SPEED          8 */
                                          uint8_t tsresol,       /* IDB_TSRESOL           9 */

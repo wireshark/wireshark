@@ -435,7 +435,7 @@ wtap_file_find_pib(wtap *wth, uint32_t process_id, const nstime_t *ts,
 }
 
 static wtap_block_t
-wtap_generate_idb(int encap, int tsprec, int snaplen)
+wtap_generate_idb(int encap, int tsprec, unsigned snaplen)
 {
 	wtap_block_t idb;
 	wtapng_if_descr_mandatory_t *if_descr_mand;

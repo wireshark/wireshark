@@ -145,7 +145,7 @@ capture_dev_user_buffersize_find(const char *if_name)
 }
 
 bool
-capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, int *snaplen)
+capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, unsigned *snaplen)
 {
     bool found = false;
     char **if_tokens;
@@ -170,7 +170,7 @@ capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, int *snaplen)
     for (i = 0; if_tokens[i] != NULL; i++) {
         char *colonp;
         const char *next;
-        int value;
+        unsigned value;
 
         /*
          * This one's a bit ugly.
@@ -204,8 +204,8 @@ capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, int *snaplen)
                     /* Not followed by a parenthesis. Give up. */
                     break;
                 }
-                if (!ws_strtoi(colonp + 3, &next, &value) ||
-                    next == colonp + 3 || *next != ')' || value < 0) {
+                if (!ws_strtou(colonp + 3, &next, &value) ||
+                    next == colonp + 3 || *next != ')' || value > INT_MAX) {
                     /* Syntax error or range error. Give up. */
                     break;
                 }

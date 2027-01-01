@@ -1761,7 +1761,7 @@ typedef struct addrinfo_lists {
  */
 typedef struct wtap_dump_params {
     int         encap;                      /**< Per-file packet encapsulation, or WTAP_ENCAP_PER_PACKET */
-    int         snaplen;                    /**< Per-file snapshot length (what if it's per-interface?) */
+    unsigned    snaplen;                    /**< Per-file snapshot length (what if it's per-interface?) */
     int         tsprec;                     /**< Per-file time stamp precision */
     GArray     *shb_hdrs;                   /**< The section header block(s) information, or NULL. */
     const GArray *shb_iface_to_global;      /**< An array mapping the per-section interface numbers to global IDs

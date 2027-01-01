@@ -164,7 +164,7 @@ typedef struct interface_tag {
     int             active_dlt;                /**< Currently selected data link type (DLT) for capture. */
     bool            pmode;                     /**< Whether promiscuous mode is enabled. */
     bool            has_snaplen;               /**< Whether a snapshot length limit is set. */
-    int             snaplen;                   /**< Snapshot length in bytes; only meaningful if @p has_snaplen is true. */
+    unsigned        snaplen;                   /**< Snapshot length in bytes; only meaningful if @p has_snaplen is true. */
     bool            local;                     /**< Whether this is a local (as opposed to remote) interface. */
     int             buffer;                    /**< Kernel capture buffer size in megabytes. */
     bool            monitor_mode_enabled;      /**< Whether monitor mode (rfmon) is currently enabled. */
@@ -200,7 +200,7 @@ typedef struct interface_options_tag {
     char             *cfilter;               /**< Capture filter string applied to this interface. */
     int               optimize;              /**< Whether the capture filter is compiled with optimization enabled: 1 = yes, 0 = no. */
     bool              has_snaplen;           /**< Whether a snapshot length limit is set. */
-    int               snaplen;              /**< Snapshot length in bytes; only meaningful if @p has_snaplen is true. */
+    unsigned          snaplen;              /**< Snapshot length in bytes; only meaningful if @p has_snaplen is true. */
     int               linktype;             /**< Selected link-layer type (DLT) for this capture session. */
     bool              promisc_mode;          /**< Whether promiscuous mode is requested. */
     interface_type    if_type;               /**< Interface type classification (e.g. standard, pipe, extcap). */
@@ -464,7 +464,7 @@ capture_opts_print_interfaces(GList *if_list);
  * @param snaplen_min The minimum allowed snapshot length.
  */
 extern void
-capture_opts_trim_snaplen(capture_options *capture_opts, int snaplen_min);
+capture_opts_trim_snaplen(capture_options *capture_opts, unsigned snaplen_min);
 
 /* trim the ring_num_files entry */
 /**

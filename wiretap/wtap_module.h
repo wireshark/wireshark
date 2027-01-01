@@ -168,7 +168,7 @@ typedef bool (*subtype_finish_func)(struct wtap_dumper* dumper, int* err, char**
 struct wtap_dumper {
     WFILE_T                 fh;              /**< Output file handle. */
     int                     file_type_subtype; /**< File type subtype. */
-    int                     snaplen;         /**< Maximum captured packet length. */
+    unsigned                snaplen;         /**< Maximum captured packet length. */
     int                     file_encap;      /** per-file, for those
                                               * file formats that have
                                               * per-file encapsulation

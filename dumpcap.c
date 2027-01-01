@@ -357,7 +357,7 @@ typedef struct _capture_src {
     unsigned                     interface_id;
     unsigned                     idb_id;                 /**< If from_pcapng is false, the output IDB interface ID. Otherwise the mapping in src_iface_to_global is used. */
     GThread                     *tid;
-    int                          snaplen;
+    unsigned                     snaplen;
     int                          linktype;
     bool                         ts_nsec;                /**< true if we're using nanosecond precision. */
                                                          /**< capture pipe (unix only "input file") */
@@ -1939,10 +1939,11 @@ cap_device_open(capture_options *capture_opts, interface_options *interface_opts
                            errmsg, errmsgl,
                            secondary_errmsg, secondary_errmsgl)) {
         /* This is an error; close the pcap_t.
-           Don't report it now, as, if it's an error that could
-           occur if the device doesn't exist, we want to see
-           if there's a named pipe with that name and open it
-           instead,  */
+
+           XXX - it cannot occur if the device doesn't exist, as
+           the open would have failed, so we should report it and
+           give up, rather than checking to see if there's a
+           a named pipe with that name and open it instead,  */
         pcap_close(pcap_src->pcap_h);
         pcap_src->pcap_h = NULL;
         *open_status = CAP_DEVICE_OPEN_ERROR_OTHER;
@@ -1989,7 +1990,29 @@ cap_device_open(capture_options *capture_opts, interface_options *interface_opts
     pcap_src->ts_nsec = have_high_resolution_timestamp(pcap_src->pcap_h);
 
     pcap_src->linktype = dlt_to_linktype(get_pcap_datalink(pcap_src->pcap_h, interface_opts->name));
-    pcap_src->snaplen = pcap_snapshot(pcap_src->pcap_h);
+    int snaplen = pcap_snapshot(pcap_src->pcap_h);
+    if (snaplen < 0) {
+        /* This should not happen. It is an error; close the pcap_t.
+
+           XXX - it cannot occur if the device doesn't exist, as
+           the open would have failed, so we should report it and
+           give up, rather than checking to see if there's a
+           a named pipe with that name and open it instead,  */
+        if (snaplen == PCAP_ERROR) {
+            snprintf(errmsg, errmsgl, "pcap_snapshot() failed: %s",
+                     pcap_geterr(pcap_src->pcap_h));
+        } else {
+            snprintf(errmsg, errmsgl, "pcap_snapshot() failed: %s",
+                     pcap_statustostr(snaplen));
+        }
+        (void) g_strlcpy(secondary_errmsg, please_report_bug(),
+                         secondary_errmsgl);
+        pcap_close(pcap_src->pcap_h);
+        pcap_src->pcap_h = NULL;
+        *open_status = CAP_DEVICE_OPEN_ERROR_OTHER;
+        return false;
+    }
+    pcap_src->snaplen = (unsigned) snaplen;
     return true;
 }
 
@@ -2525,7 +2548,7 @@ pcap_pipe_finish_reading_header(int fd, capture_src *pcap_src,
         break;
     }
 
-    /* Set the snapshot lengt from the value in the file headerh. */
+    /* Set the snapshot length from the value in the file header. */
     pcap_src->snaplen = pcap_src->cap_pipe_info.pcap.hdr.snaplen;
 
     pcap_src->cap_pipe_fd = fd;
@@ -3668,7 +3691,8 @@ capture_file_start_output_pcap(void)
 
     pcap_src = g_array_index(global_ld.pcaps, capture_src *, 0);
     return libpcap_write_file_header(global_ld.pdh, pcap_src->linktype,
-                                     pcap_src->snaplen, pcap_src->ts_nsec,
+                                     pcap_src->snaplen,
+                                     pcap_src->ts_nsec,
                                      &global_ld.bytes_written,
                                      &global_ld.err);
 }

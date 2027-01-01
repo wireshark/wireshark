@@ -192,7 +192,7 @@ struct ws_option_tlv {
    Returns true on success, false on failure.
    Sets "*err" to an error code, or 0 for a short write, on failure*/
 bool
-libpcap_write_file_header(ws_cwstream* pfile, int linktype, int snaplen, bool ts_nsecs, uint64_t *bytes_written, int *err)
+libpcap_write_file_header(ws_cwstream* pfile, int linktype, unsigned snaplen, bool ts_nsecs, uint64_t *bytes_written, int *err)
 {
     struct pcap_hdr file_hdr;
 
@@ -200,8 +200,8 @@ libpcap_write_file_header(ws_cwstream* pfile, int linktype, int snaplen, bool ts
     /* current "libpcap" format is 2.4 */
     file_hdr.version_major = 2;
     file_hdr.version_minor = 4;
-    file_hdr.thiszone = 0;  /* XXX - current offset? */
-    file_hdr.sigfigs = 0;   /* unknown, but also apparently unused */
+    file_hdr.thiszone = 0;  /* presumably timezone offset, never used, not in the pcap I-D */
+    file_hdr.sigfigs = 0;   /* presumably number of significant figures in the time stamp, never used, not in the pcap I-D */
     file_hdr.snaplen = snaplen;
     file_hdr.network = linktype;
 
@@ -386,7 +386,7 @@ pcapng_write_interface_description_block(ws_cwstream* pfile,
                                          const char *os,       /* IDB_OS            12 */
                                          const char *hardware, /* IDB_HARDWARE      15 */
                                          int link_type,
-                                         int snap_len,
+                                         unsigned snap_len,
                                          uint64_t *bytes_written,
                                          uint64_t if_speed,     /* IDB_IF_SPEED       8 */
                                          uint8_t tsresol,       /* IDB_TSRESOL        9 */

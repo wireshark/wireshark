@@ -1534,7 +1534,7 @@ static bool libpcap_dump_write_file_header(wtap_dumper *wdh, uint32_t magic,
 	 * the snapshot length in the header file the maximum for the
 	 * link-layer type we'll be writing.
 	 */
-	file_hdr.snaplen = (wdh->snaplen != 0) ? (unsigned)wdh->snaplen :
+	file_hdr.snaplen = (wdh->snaplen != 0) ? wdh->snaplen :
 						 wtap_max_snaplen_for_encap(wdh->file_encap);
 	file_hdr.network = wtap_wtap_encap_to_pcap_encap(wdh->file_encap);
 	if (!wtap_dump_file_write(wdh, &file_hdr, sizeof file_hdr, err))

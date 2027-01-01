@@ -67,7 +67,7 @@ int capture_dev_user_buffersize_find(const char *if_name);
  *
  * @return true if found or false if not found.
  */
-bool capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, int *snaplen);
+bool capture_dev_user_snaplen_find(const char *if_name, bool *hassnap, unsigned *snaplen);
 
 /**
  * @brief Find user-specified promiscuous mode that matches interface

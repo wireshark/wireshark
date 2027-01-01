@@ -1162,6 +1162,13 @@ capture_opts_add_opt(const char* app_env_var_prefix, capture_options *capture_op
 #endif
     case 's':        /* Set the snapshot (capture) length */
         // XXX Should we error out if our flavor is Stratoshark?
+
+        /*
+         * We use get_natural_int() so that we get a value that's
+         * >= 0 and <= INT_MAX. This is because libpcap's
+         * pcap_snapshot() returns an int, not an unsigned int,
+         * so it mishandles snapshot values > INT_MAX.
+         */
         if (!get_natural_int(optarg_str_p, "snapshot length", &snaplen))
             return 1;
         /*
@@ -1175,9 +1182,9 @@ capture_opts_add_opt(const char* app_env_var_prefix, capture_options *capture_op
 
             interface_opts = &g_array_index(capture_opts->ifaces, interface_options, capture_opts->ifaces->len - 1);
             interface_opts->has_snaplen = true;
-            interface_opts->snaplen = snaplen;
+            interface_opts->snaplen = (unsigned)snaplen;
         } else {
-            capture_opts->default_options.snaplen = snaplen;
+            capture_opts->default_options.snaplen = (unsigned)snaplen;
             capture_opts->default_options.has_snaplen = true;
         }
         break;
@@ -1396,7 +1403,7 @@ capture_opts_print_interfaces(GList *if_list)
 
 
 void
-capture_opts_trim_snaplen(capture_options *capture_opts, int snaplen_min)
+capture_opts_trim_snaplen(capture_options *capture_opts, unsigned snaplen_min)
 {
     unsigned i;
     interface_options *interface_opts;
