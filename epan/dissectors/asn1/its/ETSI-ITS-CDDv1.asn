@@ -722,7 +722,7 @@ CartesianCoordinateLarge::= INTEGER{
  * @revision: V1.3.1
  * @note: this DE is deprecated and shall not be used anymore.  
  */
-CenDsrcTollingZoneID::= ProtectedZoneId
+-- CenDsrcTollingZoneID::= ProtectedZoneId
 
 /**
  * This DE indicates the reason why a cluster leader intends to break up the cluster.

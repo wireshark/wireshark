@@ -367,7 +367,7 @@ static struct { CauseCodeType_enum cause; int* hf; } cause_to_subcause[] = {
     { humanPresenceOnTheRoad, &hf_its_humanPresenceOnTheRoad12 },
     { wrongWayDriving, &hf_its_wrongWayDriving14 },
     { rescueRecoveryAndMaintenanceWorkInProgress, &hf_its_rescueRecoveryAndMaintenanceWorkInProgress15 },
-    { adverseWeatherCondition_ExtremeWeatherCondition, &hf_its_adverseWeatherCondition_Wind17 },
+    { adverseWeatherCondition_Wind, &hf_its_adverseWeatherCondition_Wind17 },
     { adverseWeatherCondition_Visibility, &hf_its_adverseWeatherCondition_Visibility18 },
     { adverseWeatherCondition_Precipitation, &hf_its_adverseWeatherCondition_Precipitation19 },
     { slowVehicle, &hf_its_slowVehicle26 },

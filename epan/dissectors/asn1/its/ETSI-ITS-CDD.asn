@@ -1,14 +1,8 @@
-ETSI-ITS-CDD {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) 102894 cdd (2) major-version-4 (4) minor-version-3 (3)}
+ETSI-ITS-CDD {itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) 102894 cdd (2) major-version-4 (4) minor-version-4 (4)}
 
 DEFINITIONS AUTOMATIC TAGS ::=
 
 BEGIN
-
--- WS modification
-IMPORTS
-CountryCode
-FROM AVIAEINumberingAndDataStructures {iso(1) standard(0) iso14816(14816) asnm1(1) version1(1)}
-;
 
 ------------------------------------------
 -- Specification of CDD Data Elements: 
@@ -565,7 +559,7 @@ BogiesCount ::= INTEGER{
 } (2..101)
 
 /**
- * This DE indicates the status of the vehicle´s brake control system during an externally defined period of time. 
+ * This DE indicates the status of the vehicle's brake control system during an externally defined period of time. 
  *
  * The corresponding bit shall be set to 1 under the following conditions:
  * - 0 `abs`        - the anti-lock braking system is engaged or has been engaged,
@@ -724,7 +718,7 @@ CauseCodeType ::= INTEGER {
     humanPresenceOnTheRoad                          (12),
     wrongWayDriving                                 (14),
     rescueRecoveryAndMaintenanceWorkInProgress      (15),
-    adverseWeatherCondition-ExtremeWeatherCondition (17),
+    adverseWeatherCondition-Wind                    (17),
     adverseWeatherCondition-Visibility              (18),
     adverseWeatherCondition-Precipitation           (19),
     violence                                        (20),
@@ -801,7 +795,7 @@ CartesianCoordinateLarge::= INTEGER{
  * @revision: V1.3.1
  * @note: this DE is deprecated and shall not be used anymore.  
  */
---CenDsrcTollingZoneID::= ProtectedZoneId
+-- CenDsrcTollingZoneID::= ProtectedZoneId
 
 /**
  * This DE indicates the reason why a cluster leader intends to break up the cluster.
@@ -811,7 +805,7 @@ CartesianCoordinateLarge::= INTEGER{
  * - 1 - `clusteringPurposeCompleted`           - if the cluster purpose has been completed,
  * - 2 - `leaderMovedOutOfClusterBoundingBox`   - if the leader moved out of the cluster's bounding box,
  * - 3 - `joiningAnotherCluster`                - if the cluster leader is about to join another cluster,
- * - 4 - `enteringLowRiskAreaBasedOnMaps`       - if the cluster is entering an area idenrified as low risk based on the use of maps,
+ * - 4 - `enteringLowRiskAreaBasedOnMaps`       - if the cluster is entering an area identified as low risk based on the use of maps,
  * - 5 - `receptionOfCpmContainingCluster`      - if the leader received a Collective Perception Message containing information about the same cluster. 
  * - 6 to 15                                    - are reserved for future use.                                    
  *
@@ -952,8 +946,7 @@ CorrelationCellValue ::= INTEGER {
  * @category: Basic information
  * @revision: Created in V2.2.1 based on ISO 14816 [23]
 */
--- WS imports the same type from ISO TS 14816
--- CountryCode ::= BIT STRING(SIZE(10))
+CountryCode ::= BIT STRING(SIZE(10))
 
 /**
  * The DE describes whether the yaw rate is used to calculate the curvature for a curvature value.
@@ -1477,6 +1470,49 @@ ExteriorLights ::= BIT STRING {
 */
 GenerationDeltaTime ::= INTEGER { oneMilliSec(1) } (0..65535)
 
+/** 
+ * This DE indicates the type of goods of a vehicle.
+ *
+ * The value shall be set to:
+ * - `0` to indicate: 	Transport of ammunition.
+ * - `1` to indicate:	Transport of chemicals of unspecified type.
+ * - `2` to indicate: 	Empty load.
+ * - `3` to indicate: 	Transport of fuel of unspecified type.
+ * - `4` to indicate: 	Transport of glass.
+ * - `5` to indicate: 	Transport of materials classified as of dangerous or hazardous nature.
+ * - `6` to indicate: 	Transport of liquids of an unspecified nature.
+ * - `7` to indicate: 	Transport of livestock.
+ * - `8` to indicate: 	Transport of materials classed as being of a danger to people or animals.
+ * - `9` to indicate: 	Transport of materials classed as being potentially dangerous to the environment.
+ * - `10` to indicate: 	Transport of materials classed as being dangerous when exposed to water.
+ * - `11` to indicate: 	Transport of fresh products or produce that will significantly degrade in quality or freshness over a short period of time.
+ * - `12` to indicate: 	Transport of pharmaceutical materials.
+ * - `13` to indicate: 	Transport of vehicles of any type.
+ * - `14` to indicate: 	Refrigerated transport.
+ *
+ * @category: Vehicle information
+ * @revision: V2.5.1
+ */
+ /* Looks like this DE is not used in the current version of the standard, but it is kept for future use. 
+GoodsType::= INTEGER {
+   ammunition                   (0),
+   chemicals                    (1),
+   empty                        (2),
+   fuel                        	(3),
+   glass                        (4),
+   dangerous                    (5),
+   liquid                       (6),
+   liveStock                    (7),
+   dangerousForPeople           (8),
+   dangerousForTheEnvironment   (9),
+   dangerousForWater           (10),
+   perishableProducts          (11),
+   pharmaceutical              (12),
+   vehicles                    (13),
+   refrigerated                (14)
+   -- other values  reserved for future use
+ } (0..15,...)
+ */
 /**
  * This DE indicates the current status of a hard shoulder: whether it is available for special usage
  * (e.g. for stopping or for driving) or closed for all vehicles.
@@ -1698,11 +1734,11 @@ HeightLonCarr ::= INTEGER {
  * - 5 - `ordinary-pedestrian`            - in case pedestrian(s) to which no more-specific profile applies are present on the road,
  * - 6 - `road-worker`                    - in case pedestrian(s) with the role of a road worker applies are present on the road,
  * - 7 - `first-responder`                - in case pedestrian(s) with the role of a first responder applies are present on the road,  
- * - 8 - `lightVruVehicle                 - in case light vru vehicle(s) of any type are present on the road,
+ * - 8 - `lightVruVehicle`                - in case light vru vehicle(s) of any type are present on the road,
  * - 9 - `bicyclist `                     - in case cycle(s) and their bicyclist(s) are present on the road,
  * - 10 - `wheelchair-user`               - in case wheelchair(s) and their user(s) are present on the road,
  * - 11 - `horse-and-rider`               - in case horse(s) and rider(s) are present on the road,
- * - 12 - `rollerskater`                  - in case rolleskater(s) and skater(s) are present on the road,
+ * - 12 - `rollerskater`                  - in case rollerskater(s) and skater(s) are present on the road,
  * - 13 - `e-scooter`                     - in case e-scooter(s) and rider(s) are present on the road,
  * - 14 - `personal-transporter`          - in case personal-transporter(s) and rider(s) are present on the road,
  * - 15 - `pedelec`                       - in case pedelec(s) and rider(s) are present on the road,
@@ -2041,7 +2077,7 @@ LanePosition ::= INTEGER {
  * - 19	- `verge`              - Lane representing the verge, i.e. a narrow strip of grass or plants and sometimes also trees located between 
                                  the road surface edge and the boundary of a road,
  * - 20	`minimumRiskManoeuvre` - Lane dedicated to automated vehicles making a minimum risk manoeuvre,
- * - 21	`separatedCycleLane`   - Lane dedicated to exclusive or preferred use by bicycles that is phyisically separated from the vehicle-traffic lanes, e.g. by a verge.
+ * - 21	`exclusiveCycleLane`   - Lane dedicated to exclusive or preferred use by bicycles that is phyisically separated from the vehicle-traffic lanes, e.g. by a verge.
  * - values 22 to 30             reserved for future use. 
  *
  * @category: Road topology information
@@ -2255,22 +2291,22 @@ LongitudinalLanePositionConfidence ::= INTEGER {
  * Otherwise, it shall be set to 0.
  *
  * @category: Sensing information
- * @revision: Created in V2.1.1
+ * @revision: Created in V2.1.1, name of bits aligned with desciption in V2.5.1
  */
 MatrixIncludedComponents::= BIT STRING{
-    xPosition                    (0),
-    yPosition                    (1),
-    zPosition                    (2),
+    xCoordinate                  (0),
+    yCoordinate                  (1),
+    zCoordinate                  (2),
     xVelocityOrVelocityMagnitude (3),
     yVelocityOrVelocityDirection (4),
-    zSpeed                       (5),
+    zVelocity                    (5),
     xAccelOrAccelMagnitude       (6),
     yAccelOrAccelDirection       (7),
     zAcceleration                (8),
     zAngle                       (9),  
     yAngle                      (10), 
     xAngle                      (11), 
-    zAngularVelocity              (12)
+    zAngularVelocity            (12)
 } (SIZE(13,...))
 
 /** 
@@ -2478,10 +2514,11 @@ OrdinalNumber3b ::= INTEGER(1..8)
  * This DE indicates the subclass of a detected object for @ref ObjectClass "otherSubclass".
  *
  * The value shall be set to:
- * - `0` - unknown          - if the subclass is unknown.
- * - `1` - singleObject     - if the object is a single object.
- * - `2` - multipleObjects  - if the object is a group of multiple objects.
- * - `3` - bulkMaterial     - if the object is a bulk material.
+ * - 0 - `unknown`          - if the subclass is unknown,
+ * - 1 - `singleObject`     - if the object is a single object,
+ * - 2 - `multipleObjects`  - if the object is a group of multiple objects,
+ * - 3 - `bulkMaterial`     - if the object is a bulk material.
+ * - 4-255                  - reserved for future usage.
  *
  * @category: Sensing information
  * @revision: Created in V2.1.1
@@ -2497,12 +2534,13 @@ OtherSubClass ::= INTEGER {
  * This DE indicates the arrangement of parking space in a parking area.
  *
  * The value shall be set to:
- * - `0` to indicate that the parking spaces are arranged in a line and parallel to a road or curb,
- * - `1` to indicate that the parking spaces are arranged side-by-side and diagonally to a curb,
- * - `2` to indicate that the parking spaces are arranged side-by-side and perpendicularly to a curb,
- * - `3` to indicate that the parking spaces are arranged so that vehicles form a queue,
- * - `4` to indicate that the parking spaces are arranged in a mixed fashion, 
- * - 5-7 - reserved for future usage. 
+ * - 0 - `parallelParkingSpace`       - to indicate that the parking spaces are arranged in a line and parallel to a road or curb,
+ * - 1 - `diagonalParkingSpace`       - to indicate that the parking spaces are arranged side-by-side and diagonally to a curb,
+ * - 2 - `perpendicularParkingSpace`  - to indicate that the parking spaces are arranged side-by-side and perpendicularly to a curb,
+ * - 3 - `queueParking`               - to indicate that the parking spaces are arranged so that vehicles form a queue,
+ * - 4 - `mixed`                      - to indicate that the parking spaces are arranged in a mixed fashion, 
+ * - 5-6 - reserved for future usage, 
+ * - 7 - `unknown`                    -  to indicate that the arrangement is unknown. 
  *
  * @category: Road topology information
  * @revision: Created in V2.3.1
@@ -2520,26 +2558,30 @@ ParkingAreaArrangementType ::= INTEGER {
  * This DE indicates the type of a reservation of a parking space/area.
  *
  * The value shall be set to:
- * - `0` to indicate that it is reserved to disabled persons,
- * - `1` to indicate that it is reserved to pregnant women,
- * - `2` to indicate that it is reserved to women,
- * - `3` to indicate that it is reserved to parents with small children,
- * - `4` to indicate that it is reserved for loading and unloading of goods,
- * - `5` to indicate that it is reserved for manual charging of electric vehicles,
- * - `6` to indicate that it is reserved for automated charging of electric vehicles,
- * - `7` to indicate that it is reserved for vehicles carrying out refrigerated transport of goods,
- * - `8` to indicate that it is reserved for VIPs,
- * - `9` to indicate that it is reserved for pre-booked reservations only,
- * - `10` to indicate that it is not reserved and can still be reserved,
- * - `11` to indicate that a reservation type is not applicable, i.e. that it cannot be reserved,
- * - `12` to indicate that it reserved for drop-off and pick-up of vehicles for automated valet parking,
- * - `13` to indicate that it is reserved for vehicles with a permit,
- * - `14` to indicate that it is an (often unmarked / undesignated, but still not prohibited) space/area which is reserved for use only on occasions 
-          when all official marked parking spaces to which it blocks the access (if any), are already occupied at the moment of arrival.
- * - 15-31  - reserved for future usage. 
+ * - 0 - `disabled`                          - to indicate that it is reserved to disabled persons,
+ * - 1 - `pregnant`                          - to indicate that it is reserved to pregnant women,
+ * - 2 - `womenOnly`                         - to indicate that it is reserved to women,
+ * - 3 - `parentAndChild`                    - to indicate that it is reserved to parents with small children,
+ * - 4 - `loadAndOffloadGoods`               - to indicate that it is reserved for loading and unloading of goods,
+ * - 5 - `manualElectricVehicleCharging`     - to indicate that it is reserved for manual charging of electric vehicles,
+ * - 6 - `automatedElectricVehicleCharging`  - to indicate that it is reserved for automated charging of electric vehicles,
+ * - 7 - `refrigeratedTransport`             - to indicate that it is reserved for vehicles carrying out refrigerated transport of goods,
+ * - 8 - `vip`                               - to indicate that it is reserved for VIPs,
+ * - 9 - `preBooking`                        - to indicate that it is reserved for pre-booked reservations only,
+ * - 10 - `freeToBeReserved`                 - to indicate that it is not reserved and can still be reserved,
+ * - 11 - `reservationNotPossible`           - to indicate that a reservation type is not applicable, i.e. that it cannot be reserved,
+ * - 12 - `automatedValetParking`            - to indicate that it reserved for drop-off and pick-up of vehicles for automated valet parking,
+ * - 13 - `permit`                           - to indicate that it is reserved for vehicles with a permit,
+ * - 14 - `unmarked`                         - to indicate that it is an (often unmarked / undesignated, but still not prohibited) space/area which is reserved for use only on occasions 
+                                               when all official marked parking spaces to which it blocks the access (if any), are already occupied at the moment of arrival,
+ * - 15 - `leisureVehicles`                  - to indicate that it is reserved for leisure vehicles such as motor caravans (motorhomes, campervans) 
+                                               and caravans / touring caravans (roulottes) which may be provided with necessary services and supplies,
+ * - 16 - `passengerPickupDropoff`           - to indicate that it is reserved for drop-off and pick-up of passengers,
+ * - 17 - `taxiStand`                        - to indicate that it is reserved for authorized taxi vehicles, 
+ * - 18-31  - reserved for future usage. 
  *
  * @category: Road topology information
- * @revision: Created in V2.3.1, value 14 assigned in V2.4.1.
+ * @revision: Created in V2.3.1, value 14 assigned in V2.4.1, name of value 7,12 corrected, values 15, 16 and 17 assigned in V2.5.1
 */
 ParkingReservationType ::= INTEGER { 
    disabled                         (0), 
@@ -2549,16 +2591,18 @@ ParkingReservationType ::= INTEGER {
    loadAndOffloadGoods              (4), 
    manualElectricVehicleCharging    (5), 
    automatedElectricVehicleCharging (6), 
-   refriferatedTransport            (7),
+   refrigeratedTransport            (7),
    vip                              (8),
    preBooking                       (9), 
    freeToBeReserved                 (10),
    reservationNotPossible           (11),
-   automatedValetparking            (12), 
+   automatedValetParking            (12), 
    permit                           (13),
-   unmarked                         (14)
+   unmarked                         (14),
+   leisureVehicles                  (15),
+   passengerPickupDropoff           (16),
+   taxiStand                        (17)
 }(0..31)
-
 
 /**
  * This DE represents the recorded or estimated travel time between a position and a predefined reference position. 
@@ -2644,7 +2688,7 @@ PhoneNumber ::= NumericString (SIZE(1..16))
  * the vehicle bounding box of the empty load vehicle.
  *
  * The value shall be set to:
- * - `n` (`n > 0` and `n < 62`) for any aplicable value n between 0,1 metre and 6,2 metres, 
+ * - `n` (`n > 0` and `n < 62`) for any applicable value n between 0,1 metre and 6,2 metres, 
  * - `62` for values equal to or higher than 6.1 metres,
  * - `63`  if the information is unavailable.
  * 
@@ -2738,7 +2782,7 @@ PositionOfOccupants ::= BIT STRING {
  * This DE indicates the perpendicular distance between the vehicle front line of the bounding box and the front wheel axle in 0,1 metre.
  *
  * The value shall be set to:
- * - `n` (`n > 0` and `n < 19`) for any aplicable value between 0,1 metre and 1,9 metres,
+ * - `n` (`n > 0` and `n < 19`) for any applicable value between 0,1 metre and 1,9 metres,
  * - `19` for values equal to or higher than 1.8 metres,
  * - `20` if the information is unavailable.
  *
@@ -2776,7 +2820,7 @@ Position1d ::= INTEGER {
  * The left/right carrier refers to the left/right as seen from a passenger sitting in the vehicle.
  *
  * The value shall be set to:
- * - `n` (`n > 0` and `n < 126`) for any aplicable value between 0,01 metre and 1,26 metres, 
+ * - `n` (`n > 0` and `n < 126`) for any applicable value between 0,01 metre and 1,26 metres, 
  * - `126` for values equal to or higher than 1.25 metres,
  * - `127` if the information is unavailable.
  *
@@ -2794,7 +2838,7 @@ PosLonCarr ::= INTEGER {
  * middle point of the front line of the vehicle bounding box.
  *
  * The value shall be set to:
- * - `n` (`n > 0` and `n < 29`) for any aplicable value between 0,1 metre and 2,9 metres, 
+ * - `n` (`n > 0` and `n < 29`) for any applicable value between 0,1 metre and 2,9 metres, 
  * - `29` for values equal to or greater than 2.8 metres,
  * - `30` if the information is unavailable.
  * 
@@ -3010,7 +3054,7 @@ RequestResponseIndication ::= ENUMERATED {
 }
 
 /**
- * This DE represents the value of the sub cause codes of the @ref CauseCode `RescueRecoveryAndMaintenanceWorkInProgressSubCauseCode` 
+ * This DE represents the value of the sub cause codes of the @ref CauseCode `RescueRecoveryAndMaintenanceWorkInProgressSubCauseCode`. 
  * 
  * The value shall be set to:
  * - 0 `unavailable`                         - in case further detailed information on rescue and recovery work is unavailable,
@@ -3038,6 +3082,58 @@ RescueRecoveryAndMaintenanceWorkInProgressSubCauseCode  ::= INTEGER {
    rescueAndRecoveryVehicle            (7)
 } (0..255)
 
+/**
+ * This DE represents a classification of road damage types.
+ * 
+ * The value shall be set to: 
+ * - 0 - `unknown`                   - in case the road damage type is unknown, 
+ * - 1 - `asphalt-pothole`           - in case the asphalt pavement presents a pothole, 
+ * - 2 - `asphalt-cracking`          - in case the asphalt pavement presents an area affected by cracking, 
+ * - 3 - `asphalt-rutting`           - in case the asphalt pavement presents an area affected by rutting, 
+ * - 4 - `asphalt-ravelling`         - in case the asphalt pavement presents an area affected by ravelling, 
+ * - 5 - `asphalt-corrugation`       - in case the asphalt pavement presents an area affected by corrugation, 
+ * - 6 - `asphalt-edgeBreaks`        - in case the asphalt pavement presents edge breacks and dropp-offs,
+ * - 7 - `asphalt-depression`        - in case the asphalt pavement presents a depression,
+ * - 8 - `asphalt-patching`          - in case the asphalt pavement presents a patch,
+ * - 9 - `asphalt-polishing`         - in case the asphalt pavement presents an area affected by polishing,
+ * - 10 - `asphalt-swelling`         - in case the asphalt pavement presents an area affected by swelling, 
+ * - 11 - `asphalt-bleeding`         - in case the asphalt pavement presents an area affected by bleeding, 
+ * - 12-20: reserved for future usage,
+ * - 21 - `concrete-faulting`        - in case the concrete pavement presents faulting,
+ * - 22 - `concrete-jointSpalling`   - in case the concrete pavement presents joint spalling,
+ * - 23 - `concrete-cracking`        - in case the concrete pavement presents an area affected by cracking, 
+ * - 24 - `concrete-polishing`       - in case the concrete pavement presents an area affected by polishing,
+ * - 25 - `concrete-punchouts`       - in case the concrete pavement presents an area affected by punchouts,
+ * - 26 - `concrete-blowup`          - in case the concrete pavement presents a blow-up,
+ * - 27 - `concrete-patching`        - in case the concrete pavement presents a patch,
+ * - 28 - `concrete-delamination`    - in case the concrete pavement presents an area affected by delamination,
+ * - 29-31: reserved for future usage.
+ *
+ * @category: Sensing information
+ * @revision: V2.5.1
+ */
+RoadDamageClass::= INTEGER {
+   unknown	               (0), 
+   asphalt-pothole         (1),
+   asphalt-cracking        (2), 
+   asphalt-rutting         (3),
+   asphalt-ravelling       (4),
+   asphalt-corrugation     (5),
+   asphalt-edgeBreaks      (6),
+   asphalt-depression      (7),
+   asphalt-patching        (8),
+   asphalt-polishing       (9),
+   asphalt-swelling        (10),
+   asphalt-bleeding        (11),
+   concrete-faulting       (21),
+   concrete-jointSpalling  (22),
+   concrete-cracking       (23),
+   concrete-polishing      (24),
+   concrete-punchouts      (25),
+   concrete-blowup         (26),
+   concrete-patching       (27),
+   concrete-delamination   (28)
+}(0..31,...)
 
 /** 
  * This DE indicates an ordinal number that represents the position of a component in the list @ref RoadConfigurationSectionList. 
@@ -3049,7 +3145,6 @@ RescueRecoveryAndMaintenanceWorkInProgressSubCauseCode  ::= INTEGER {
  * @category: Road topology information
  * @revision: Created in V2.2.1
  */
-
 RoadSectionId::= INTEGER (0..8, ...)
 
 /**
@@ -3160,89 +3255,125 @@ SemiAxisLength ::= INTEGER{
     unavailable (4095)
 } (0..4095)
 
-/** 
- * This DE indicates the type of sensor.
- * 
+/**
+ * This DE indicates the type of sensor technology or data source. The list is grouped by technology category and not by value. 
+ *
  * The value shall be set to:
- * - 0  `undefined`         - in case the sensor type is undefined, 
- * - 1  `radar`             - in case the sensor is a radar,
- * - 2  `lidar`             - in case the sensor is a lidar,
- * - 3  `monovideo`         - in case the sensor is mono video,
- * - 4  `stereovision`      - in case the sensor is stereo vision,
- * - 5  `nightvision`       - in case the sensor supports night vision, using e.g. infrared illumination or thermal imaging,
- * - 6  `ultrasonic`        - in case the sensor is ultrasonic,
- * - 7  `pmd`               - in case the sensor is photonic mixing device,
- * - 8  `inductionLoop`     - in case the sensor is an induction loop,
- * - 9  `sphericalCamera`   - in case the sensor is a spherical camera,
- * - 10 `uwb`               - in case the sensor is ultra wide band,
- * - 11 `acoustic`          - in case the sensor is acoustic,
- * - 12 `localAggregation`  - in case the information is provided by a system that aggregates information from different local sensors. Aggregation may include fusion,
- * - 13 `itsAggregation`    - in case the information is provided by a system that aggregates information from other received ITS messages,
- * - 14 `rfid`              - in case the sensor is radio frequency identification using a passive or active (e.g. Bluetooth, W-LAN) technology. 
- * - 15-31                  - are reserved for future usage.
+ *
+ * -- General Values
+ * - 0  `undefined`         - in case the sensor type is undefined.
+ *
+ * -- Radio Frequency (RF) based sensors
+ * - 1  `radar`             - in case the sensor is a radar.
+ * - 10 `uwb`               - in case the sensor is Ultra-WideBand.
+ *
+ * -- Radio Frequency (RF) identification / communication systems (i.e. data sources, not sensors)
+ * - 13 `its`                - in case the data source is ITS communications.
+ * - 14 `rfid`               - in case the data source is Radio Frequency Identification.
+ *
+ * -- Light-based (non-camera) sensors
+ * - 2  `lidar`              - in case the sensor is a lidar.
+ * - 7  `pmd`                - in case the sensor is a Photonic Mixing Device.
+ *
+ * -- Optical (camera-based) sensors
+ * - 3  `monoOptical`        - in case the sensor is a single optical (camera) system.
+ * - 4  `stereoOptical`      - in case the sensor is a multi optical (camera) system capable of depth perception.
+ * - 5  `nightVision`        - in case the sensor is an optical system specialized for low-light conditions.
+ * - 9  `sphericalOptical`   - in case the sensor is an optical system with a 360-degree field of view.
+ *
+ * -- Sound-based sensors
+ * - 6  `ultrasonic`         - in case the sensor is an active acoustic sensor based on ultrasonic time-of-flight measurement.
+ * - 11 `acoustic`           - in case the sensor is passive acoustic, i.e. detecting ambient sound.
+ *
+ * -- Physical Sensors
+ * - 8  `inductiveLoop`     - in case the sensor is an inductive loop detector based on changes in magnetic inductance.
+ *
+ * -- Aggregated Data Sources
+ * - 12 `sensorAggregation`  - in case the data source is a system that aggregates data from multiple sensors.
+ *
+ * -- Reserved Range
+ * - 15-31                   - are reserved for future usage.
  *
  * @category: Sensing Information
- * @revision: created in V2.1.1, description of value 5 changed and value 14 added in V2.3.1
+ * @revision: created in V2.1.1, description of value 5 changed and value 14 added in V2.3.1, name and wording of 3,4,5,8,9,12,13 adapted in V2.5.1
 */
 SensorType ::= INTEGER {
     undefined         (0),
     radar             (1),
     lidar             (2),
-    monovideo         (3),
-    stereovision      (4),
-    nightvision       (5),
+    monoOptical       (3),
+    stereoOptical     (4),
+    nightVision       (5),
     ultrasonic        (6),
     pmd               (7),
-    inductionLoop     (8),
-    sphericalCamera   (9),
+    inductiveLoop     (8),
+    sphericalOptical  (9),
     uwb               (10),
     acoustic          (11),
-    localAggregation  (12),
-    itsAggregation    (13),
+    sensorAggregation (12),
+    its               (13),
     rfid              (14)
 } (0..31)
 
-/** 
- * This DE indicates the type of sensor(s).
+/**
+ * This DE indicates the type of sensor technology or data source. The list is grouped by technology category and not by value. 
+ *
  * The corresponding bit shall be set to 1 under the following conditions:
- * 
- * - 0  `undefined`         - in case the sensor type is undefined. 
- * - 1  `radar`             - in case the sensor is a radar,
- * - 2  `lidar`             - in case the sensor is a lidar,
- * - 3  `monovideo`         - in case the sensor is mono video,
- * - 4  `stereovision`      - in case the sensor is stereo vision,
- * - 5  `nightvision`       - in case the sensor supports night vision, using e.g. infrared illumination or thermal imaging,
- * - 6  `ultrasonic`        - in case the sensor is ultrasonic,
- * - 7  `pmd`               - in case the sensor is photonic mixing device,
- * - 8  `inductionLoop`     - in case the sensor is an induction loop,
- * - 9  `sphericalCamera`   - in case the sensor is a spherical camera,
- * - 10 `uwb`               - in case the sensor is ultra wide band,
- * - 11 `acoustic`          - in case the sensor is acoustic,
- * - 12 `localAggregation`  - in case the information is provided by a system that aggregates information from different local sensors. Aggregation may include fusion,
- * - 13 `itsAggregation`    - in case the information is provided by a system that aggregates information from other received ITS messages,
- * - 14 `rfid`              - in case the sensor is radio frequency identification using a passive or active (e.g. Bluetooth, W-LAN) technology. 
- * - 15                     - reserved for future usage.
+ *
+ * -- General Values
+ * - 0  `undefined`         - in case the sensor type is undefined.
+ *
+ * -- Radio Frequency (RF) based sensors
+ * - 1  `radar`             - in case the sensor is a radar.
+ * - 10 `uwb`               - in case the sensor is Ultra-WideBand.
+ *
+ * -- Radio Frequency (RF) identification / communication systems (i.e. data sources, not sensors)
+ * - 13 `its`                - in case the data source is ITS communications.
+ * - 14 `rfid`               - in case the data source is Radio Frequency Identification.
+ *
+ * -- Light-based (non-camera) sensors
+ * - 2  `lidar`              - in case the sensor is a lidar.
+ * - 7  `pmd`                - in case the sensor is a Photonic Mixing Device.
+ *
+ * -- Optical (camera-based) sensors
+ * - 3  `monoOptical`        - in case the sensor is a single optical (camera) system.
+ * - 4  `stereoOptical`      - in case the sensor is a multi optical (camera) system capable of depth perception.
+ * - 5  `nightVision`        - in case the sensor is an optical system specialized for low-light conditions.
+ * - 9  `sphericalOptical`   - in case the sensor is an optical system with a 360-degree field of view.
+ *
+ * -- Sound-based sensors
+ * - 6  `ultrasonic`         - in case the sensor is an active acoustic sensor based on ultrasonic time-of-flight measurement.
+ * - 11 `acoustic`           - in case the sensor is passive acoustic, i.e. detecting ambient sound.
+ *
+ * -- Physical Sensors
+ * - 8  `inductiveLoop`     - in case the sensor is an inductive loop detector based on changes in magnetic inductance.
+ *
+ * -- Aggregated Data Sources
+ * - 12 `sensorAggregation`  - in case the data source is a system that aggregates data from multiple sensors.
+ *
+ * -- Reserved Range
+ * - 15                      - is reserved for future usage.
  * 
  * @note: If all bits are set to 0, then no sensor type is used
  *
  * @category: Sensing Information
- * @revision: created in V2.2.1, description of value 5 changed and value 14 added in V2.3.1
+ * @revision: created in V2.1.1, description of value 5 changed and value 14 added in V2.3.1, name and wording of 3,4,5,8,9,12,13 adapted in V2.5.1
 */
 SensorTypes ::= BIT STRING {
     undefined         (0),
     radar             (1),
     lidar             (2),
-    monovideo         (3),
-    stereovision      (4),
-    nightvision       (5),
+    monoOptical       (3),
+    stereoOptical     (4),
+    nightVision       (5),
     ultrasonic        (6),
     pmd               (7),
-    inductionLoop     (8),
-    sphericalCamera   (9),
+    inductiveLoop     (8),
+    sphericalOptical  (9),
     uwb               (10),
     acoustic          (11),
-    localAggregation  (12),
-    itsAggregation    (13),
+    sensorAggregation (12),
+    its               (13),
     rfid              (14)
 } (SIZE (16,... ))
 
@@ -4001,8 +4132,8 @@ VehicleBreakdownSubCauseCode ::= INTEGER {
  * @revision: created in V2.1.1
 */
 VehicleHeight ::= INTEGER {
-    outOfRange  (126),  
-    unavailable (127)
+    outOfRange  (127),  
+    unavailable (128)
 }(1..128)
 
 /** 
@@ -4789,7 +4920,7 @@ BasicContainer ::= SEQUENCE {
  * @category: Road topology information
  * @revision: Created in V2.2.1
 */
-BasicLaneConfiguration::= SEQUENCE(SIZE(1..16,...)) OF BasicLaneInformation
+BasicLaneConfiguration::= SEQUENCE(SIZE(1..16,...)) OF BasicLaneInformation 
 
 /** 
  * This DF provides basic information about a single lane of a road segment.
@@ -5565,6 +5696,8 @@ EventZone::= EventHistory
  *
  * @field altitude: the altitude of the geographical position with default value unavailable.
  *
+ * @category: GeoReference information
+ * @revision: created in V2.2.1
 */ 
 GeoPosition::= SEQUENCE{
 	latitude   Latitude,
@@ -5857,8 +5990,10 @@ ItsPduHeader ::= SEQUENCE {
     messageId          MessageId,
     stationId          StationId
 }
+
 -- WS addition
 ProtocolVersion ::= INTEGER(0..255)
+
 /**
  * This DF provides the reference to the information contained in a IVIM according to ETSI TS 103 301 [15]. 
  *
@@ -6262,16 +6397,18 @@ MitigationPerTechnologyClass ::= SEQUENCE {
  *
  * @field otherSubClass: the object is of a different type than the above and the specific subclass is specified.
  *
+ * @field roadDamageSubClass: the object is a road damage and the specific subclass is specified.
+ *
  * @category: Sensing information
- * @revision: Created in V2.1.1
+ * @revision: Created in V2.1.1, roadDamageSubClass option added in V2.5.1
  */
 ObjectClass ::= CHOICE {
     vehicleSubClass      TrafficParticipantType (unknown|passengerCar..tram|agricultural),
     vruSubClass          VruProfileAndSubprofile,
-    groupSubClass        VruClusterInformation 
-    (WITH COMPONENTS{..., clusterBoundingBoxShape ABSENT}),
+    groupSubClass        VruClusterInformation (WITH COMPONENTS{..., clusterBoundingBoxShape ABSENT}),
     otherSubClass        OtherSubClass,
-    ...
+    ...,
+    roadDamageSubClass   RoadDamageClass
 }
 
 /** 
@@ -6462,7 +6599,7 @@ ParkingSpaceDetailed ::= SEQUENCE{
  *
  * @field accessBlocked: indicates that the parking space cannot accessed, e.g. due to obstructing vehicles.
  *
- * @field retrictedUsage: indicates that the parking space is available but that it is not an official parking space and that there are some phyiscal restrictions applicable, 
+ * @field restrictedUsage: indicates that the parking space is available but that it is not an official parking space and that there are some phyiscal restrictions applicable, 
  * such as parking behind or in front of other vehicles that, depending on the situation, may then have problems entering or leaving their respective parking spaces.
  *
  * @category: Road Topology information
@@ -6477,7 +6614,7 @@ ParkingSpaceStatus::= CHOICE {
    occupiedUntil       TimestampIts,
    reservedUntil       TimestampIts, 
    accessBlocked       NULL,
-   retrictedUsage      NULL,
+   restrictedUsage     NULL,
    ...
 } 
 
@@ -6485,7 +6622,7 @@ ParkingSpaceStatus::= CHOICE {
  * This DF represents a path with a set of path points.
  * It shall contain up to `40` @ref PathPoint. 
  * 
- * The first PathPoint presents an offset delta position with regards to an external reference position.
+ * The first PathPoint presents an offset delta position and optionally an offset travel time with regards to an external reference position.
  * Each other PathPoint presents an offset delta position and optionally an offset travel time with regards to the previous PathPoint. 
  *
  * @category: GeoReference information, Vehicle information
@@ -6522,7 +6659,7 @@ PathDeltaTimeChoice::= CHOICE {
  * @field pointOfEventZone: the ordinal number of the point within the DF EventZone, i.e. within the list of EventPoints.
  *
  * @field path: the associated path towards the point specified in pointOfEventZone.
- * The first PathPoint presents an offset delta position with regards to the position of that pointOfEventZone.
+ * The first PathPoint presents an offset delta position and optionally an offset travel time with regards to the position of that pointOfEventZone.
  *
  * @category: GeoReference information
  * @revision: Created in V2.2.1
@@ -6536,7 +6673,7 @@ PathExtended::= SEQUENCE {
  * This DF represents a path history with a set of path points.
  * It shall contain up to `40` @ref PathPoint. 
  * 
- * The first PathPoint presents an offset delta position with regards to an external reference position.
+ * The first PathPoint presents an offset delta position and optionally an offset travel time with regards to an external reference position.
  * Each other PathPoint presents an offset delta position and optionally an offset travel time with regards to the previous PathPoint. 
  *
  * @note: this DF is kept for backwards compatibility reasons only. It is recommended to use @ref Path instead.
@@ -6549,8 +6686,8 @@ PathHistory::= SEQUENCE (SIZE(0..40)) OF PathPoint
  * This DF represents a predicted path or trajectory with a set of predicted points and optional information to generate a shape which is estimated to contain the real path. 
  * It shall contain up to `16` @ref PathPointPredicted. 
  * 
- * The first PathPoint presents an offset delta position with regards to an external reference position.
- * Each other PathPoint presents an offset delta position and optionally an offset travel time with regards to the previous PathPoint. 
+ * The first PathPoint presents an offset delta position and other optional information with regards to an external reference position.
+ * Each other PathPoint presents an offset delta position and other optional information with regards to the previous PathPointPredicted. 
  *
  * @category: GeoReference information
  * @revision: created in V2.1.1 , size constraint changed to SIZE(1..16, ...) in V2.2.1, size extended in V2.3.1
@@ -6569,14 +6706,10 @@ PathPredicted::= SEQUENCE (SIZE(1..16,..., 17..40)) OF PathPointPredicted
  * @field confidenceLevel: the confidence that the path/trajectory in pathPredicted will occur as predicted.
  *
  * @category: GeoReference information
- * @revision: created in V2.2.1 
+ * @revision: created in V2.2.1, constraints on pathPredicted deleted in V2.5.1 
  */
 PathPredicted2::= SEQUENCE{
-    pathPredicted     PathPredicted
-   ((WITH COMPONENT (WITH COMPONENTS {..., pathDeltaTime ABSENT, symmetricAreaOffset ABSENT})) |
-    (WITH COMPONENT (WITH COMPONENTS {..., pathDeltaTime PRESENT, symmetricAreaOffset ABSENT})) |
-    (WITH COMPONENT (WITH COMPONENTS {..., pathDeltaTime ABSENT, symmetricAreaOffset PRESENT})) |
-    (WITH COMPONENT (WITH COMPONENTS {..., pathDeltaTime PRESENT, symmetricAreaOffset PRESENT}))),
+    pathPredicted     PathPredicted,
     usageIndication   UsageIndication,
     confidenceLevel   ConfidenceLevel,   
     ...
@@ -6598,7 +6731,7 @@ PathPredictedList ::= SEQUENCE SIZE(1..16,...) OF PathPredicted2
  *
  * @field pathPosition: The waypoint position defined as an offset position with regards to a pre-defined reference position. 
  *
- * @field pathDeltaTime: The optional travel time separated from a waypoint to the predefined reference position.
+ * @field pathDeltaTime: The optional travel time separated from the waypoint to the predefined reference position.
  *
  * @category GeoReference information
  * @revision: semantics updated in V2.1.1
@@ -6625,9 +6758,9 @@ PathPoint ::= SEQUENCE {
  * 
  * @field pathDeltaTime: the optional travel time to the waypoint from the predefined reference position.
 
- * @field symmetricAreaOffset: the optional symmetric offset to generate a shape, see Annex D for details.
+ * @field symmetricAreaOffset: the optional symmetric offset to generate a shape, see Annex C for details.
  *  
- * @field asymmetricAreaOffset: the optional asymmetric offset to generate a shape, see Annex D for details. 
+ * @field asymmetricAreaOffset: the optional asymmetric offset to generate a shape, see Annex C for details. 
  *
  * @category GeoReference information
  * @revision: Created in V2.1.1, type of pathDeltaTime changed and optionality added, fields symmetricAreaOffset and asymmetricAreaOffset added in V2.2.1
@@ -6912,7 +7045,6 @@ ProtectedCommunicationZonesRSU ::= SEQUENCE (SIZE(1..16)) OF ProtectedCommunicat
  * @revision: Created in V2.2.1 based on ISO 17573-3 [24]
  */
 -- Wireshark modification
--- Provider ::= SEQUENCE {
 ProviderId ::= SEQUENCE {
 	countryCode		CountryCode,
 	providerIdentifier	IssuerIdentifier
@@ -6927,7 +7059,7 @@ ProviderId ::= SEQUENCE {
  *
  * @field ptActivationType: type of activation. 
  *
- * @field ptActicationData: data of activation. 
+ * @field ptActivationData: data of activation. 
  *
  * Today there are different payload variants defined for public transport activation-data. The R09.x is one of
  * the industry standard used by public transport vehicles (e.g. buses, trams) in Europe (e.g. Germany Austria)
@@ -7576,7 +7708,7 @@ VehicleLengthV2 ::= SEQUENCE {
  *
  * @field accelerationPedalStatus: information about the status of the acceleration pedal. 
  * 
- * @field brakePedalPostionStatus information about the status of the brake pedal. 
+ * @field brakePedalStatus information about the status of the brake pedal. 
  *
  * @field saeAutomationLevel: optional information about the level of driving automation. 
  *

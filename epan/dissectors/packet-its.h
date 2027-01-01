@@ -153,7 +153,7 @@ typedef enum _CauseCodeType_enum {
   humanPresenceOnTheRoad =  12,
   wrongWayDriving =  14,
   rescueRecoveryAndMaintenanceWorkInProgress =  15,
-  adverseWeatherCondition_ExtremeWeatherCondition =  17,
+  adverseWeatherCondition_Wind =  17,
   adverseWeatherCondition_Visibility =  18,
   adverseWeatherCondition_Precipitation =  19,
   violence     =  20,

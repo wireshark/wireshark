@@ -497,7 +497,7 @@ ProtectedCommunicationZonesRSU ::= SEQUENCE (SIZE(1..16)) OF ProtectedCommunicat
 CenDsrcTollingZone ::= SEQUENCE {
     protectedZoneLatitude Latitude,
     protectedZoneLongitude Longitude,
-    cenDsrcTollingZoneID CenDsrcTollingZoneID OPTIONAL,
+    cenDsrcTollingZoneID ProtectedZoneID OPTIONAL,
     ...
 }
 
@@ -505,7 +505,7 @@ ProtectedZoneRadius ::= INTEGER {oneMeter(1)} (1..255,...)
 
 ProtectedZoneID ::= INTEGER (0.. 134217727)
 
-CenDsrcTollingZoneID ::= ProtectedZoneID
+-- CenDsrcTollingZoneID ::= ProtectedZoneID
 
 DigitalMap ::= SEQUENCE (SIZE(1..256)) OF ReferencePosition
 

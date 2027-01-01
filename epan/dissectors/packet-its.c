@@ -658,6 +658,7 @@ static int hf_its_vehicleSubClass;                /* TrafficParticipantType_CONS
 static int hf_its_vruSubClass;                    /* VruProfileAndSubprofile */
 static int hf_its_groupSubClass;                  /* VruClusterInformation */
 static int hf_its_otherSubClass;                  /* OtherSubClass */
+static int hf_its_roadDamageSubClass;             /* RoadDamageClass */
 static int hf_its_ObjectClassDescription_item;    /* ObjectClassWithConfidence */
 static int hf_its_objectClass;                    /* ObjectClass */
 static int hf_its_confidence_05;                  /* ConfidenceLevel */
@@ -683,7 +684,7 @@ static int hf_its_partiallyOccupied;              /* INTEGER_0_100 */
 static int hf_its_occupiedUntil;                  /* TimestampIts */
 static int hf_its_reservedUntil;                  /* TimestampIts */
 static int hf_its_accessBlocked;                  /* NULL */
-static int hf_its_retrictedUsage;                 /* NULL */
+static int hf_its_restrictedUsage;                /* NULL */
 static int hf_its_Path_item;                      /* PathPoint */
 static int hf_its_deltaTimeHighPrecision;         /* DeltaTimeTenthOfSecond */
 static int hf_its_deltaTimeBigRange;              /* DeltaTimeTenSeconds */
@@ -888,12 +889,12 @@ static int hf_its_ExteriorLights_fogLightOn;
 static int hf_its_ExteriorLights_parkingLightsOn;
 static int hf_its_LightBarSirenInUse_lightBarActivated;
 static int hf_its_LightBarSirenInUse_sirenActivated;
-static int hf_its_MatrixIncludedComponents_xPosition;
-static int hf_its_MatrixIncludedComponents_yPosition;
-static int hf_its_MatrixIncludedComponents_zPosition;
+static int hf_its_MatrixIncludedComponents_xCoordinate;
+static int hf_its_MatrixIncludedComponents_yCoordinate;
+static int hf_its_MatrixIncludedComponents_zCoordinate;
 static int hf_its_MatrixIncludedComponents_xVelocityOrVelocityMagnitude;
 static int hf_its_MatrixIncludedComponents_yVelocityOrVelocityDirection;
-static int hf_its_MatrixIncludedComponents_zSpeed;
+static int hf_its_MatrixIncludedComponents_zVelocity;
 static int hf_its_MatrixIncludedComponents_xAccelOrAccelMagnitude;
 static int hf_its_MatrixIncludedComponents_yAccelOrAccelDirection;
 static int hf_its_MatrixIncludedComponents_zAcceleration;
@@ -924,17 +925,17 @@ static int hf_its_PositionOfOccupants_row4NotPresent;
 static int hf_its_SensorTypes_undefined;
 static int hf_its_SensorTypes_radar;
 static int hf_its_SensorTypes_lidar;
-static int hf_its_SensorTypes_monovideo;
-static int hf_its_SensorTypes_stereovision;
-static int hf_its_SensorTypes_nightvision;
+static int hf_its_SensorTypes_monoOptical;
+static int hf_its_SensorTypes_stereoOptical;
+static int hf_its_SensorTypes_nightVision;
 static int hf_its_SensorTypes_ultrasonic;
 static int hf_its_SensorTypes_pmd;
-static int hf_its_SensorTypes_inductionLoop;
-static int hf_its_SensorTypes_sphericalCamera;
+static int hf_its_SensorTypes_inductiveLoop;
+static int hf_its_SensorTypes_sphericalOptical;
 static int hf_its_SensorTypes_uwb;
 static int hf_its_SensorTypes_acoustic;
-static int hf_its_SensorTypes_localAggregation;
-static int hf_its_SensorTypes_itsAggregation;
+static int hf_its_SensorTypes_sensorAggregation;
+static int hf_its_SensorTypes_its;
 static int hf_its_SensorTypes_rfid;
 static int hf_its_SpecialTransportType_heavyLoad;
 static int hf_its_SpecialTransportType_excessWidth;
@@ -1024,7 +1025,7 @@ static int hf_itsv1_eventPosition;                /* DeltaReferencePosition */
 static int hf_itsv1_eventDeltaTime;               /* PathDeltaTime */
 static int hf_itsv1_informationQuality;           /* InformationQuality */
 static int hf_itsv1_ProtectedCommunicationZonesRSU_item;  /* ProtectedCommunicationZone */
-static int hf_itsv1_cenDsrcTollingZoneID;         /* CenDsrcTollingZoneID */
+static int hf_itsv1_cenDsrcTollingZoneID;         /* ProtectedZoneID */
 /* named bits */
 static int hf_itsv1_AccelerationControl_brakePedalEngaged;
 static int hf_itsv1_AccelerationControl_gasPedalEngaged;
@@ -3741,7 +3742,7 @@ static struct { CauseCodeType_enum cause; int* hf; } cause_to_subcause[] = {
     { humanPresenceOnTheRoad, &hf_its_humanPresenceOnTheRoad12 },
     { wrongWayDriving, &hf_its_wrongWayDriving14 },
     { rescueRecoveryAndMaintenanceWorkInProgress, &hf_its_rescueRecoveryAndMaintenanceWorkInProgress15 },
-    { adverseWeatherCondition_ExtremeWeatherCondition, &hf_its_adverseWeatherCondition_Wind17 },
+    { adverseWeatherCondition_Wind, &hf_its_adverseWeatherCondition_Wind17 },
     { adverseWeatherCondition_Visibility, &hf_its_adverseWeatherCondition_Visibility18 },
     { adverseWeatherCondition_Precipitation, &hf_its_adverseWeatherCondition_Precipitation19 },
     { slowVehicle, &hf_its_slowVehicle26 },
@@ -4208,7 +4209,7 @@ static const value_string its_CauseCodeType_vals[] = {
   { humanPresenceOnTheRoad, "humanPresenceOnTheRoad" },
   { wrongWayDriving, "wrongWayDriving" },
   { rescueRecoveryAndMaintenanceWorkInProgress, "rescueRecoveryAndMaintenanceWorkInProgress" },
-  { adverseWeatherCondition_ExtremeWeatherCondition, "adverseWeatherCondition-ExtremeWeatherCondition" },
+  { adverseWeatherCondition_Wind, "adverseWeatherCondition-Wind" },
   { adverseWeatherCondition_Visibility, "adverseWeatherCondition-Visibility" },
   { adverseWeatherCondition_Precipitation, "adverseWeatherCondition-Precipitation" },
   { violence, "violence" },
@@ -4397,6 +4398,19 @@ static unsigned
 dissect_its_CorrelationCellValue(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
   offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
                                                             -100, 101U, NULL, false);
+
+  return offset;
+}
+
+
+
+static unsigned
+dissect_its_CountryCode(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  tvbuff_t *val_tvb = NULL;
+  offset = dissect_per_bit_string(tvb, offset, actx, tree, hf_index,
+                                     10, 10, false, NULL, 0, &val_tvb, NULL);
+
+  append_country_code_fmt(actx->created_item, val_tvb);
 
   return offset;
 }
@@ -5356,12 +5370,12 @@ dissect_its_LongitudinalLanePositionConfidence(tvbuff_t *tvb _U_, uint32_t offse
 
 
 static int * const its_MatrixIncludedComponents_bits[] = {
-  &hf_its_MatrixIncludedComponents_xPosition,
-  &hf_its_MatrixIncludedComponents_yPosition,
-  &hf_its_MatrixIncludedComponents_zPosition,
+  &hf_its_MatrixIncludedComponents_xCoordinate,
+  &hf_its_MatrixIncludedComponents_yCoordinate,
+  &hf_its_MatrixIncludedComponents_zCoordinate,
   &hf_its_MatrixIncludedComponents_xVelocityOrVelocityMagnitude,
   &hf_its_MatrixIncludedComponents_yVelocityOrVelocityDirection,
-  &hf_its_MatrixIncludedComponents_zSpeed,
+  &hf_its_MatrixIncludedComponents_zVelocity,
   &hf_its_MatrixIncludedComponents_xAccelOrAccelMagnitude,
   &hf_its_MatrixIncludedComponents_yAccelOrAccelDirection,
   &hf_its_MatrixIncludedComponents_zAcceleration,
@@ -5581,14 +5595,17 @@ static const value_string its_ParkingReservationType_vals[] = {
   {   4, "loadAndOffloadGoods" },
   {   5, "manualElectricVehicleCharging" },
   {   6, "automatedElectricVehicleCharging" },
-  {   7, "refriferatedTransport" },
+  {   7, "refrigeratedTransport" },
   {   8, "vip" },
   {   9, "preBooking" },
   {  10, "freeToBeReserved" },
   {  11, "reservationNotPossible" },
-  {  12, "automatedValetparking" },
+  {  12, "automatedValetParking" },
   {  13, "permit" },
   {  14, "unmarked" },
+  {  15, "leisureVehicles" },
+  {  16, "passengerPickupDropoff" },
+  {  17, "taxiStand" },
   { 0, NULL }
 };
 
@@ -6001,6 +6018,40 @@ dissect_its_RescueRecoveryAndMaintenanceWorkInProgressSubCauseCode(tvbuff_t *tvb
 }
 
 
+static const value_string its_RoadDamageClass_vals[] = {
+  {   0, "unknown" },
+  {   1, "asphalt-pothole" },
+  {   2, "asphalt-cracking" },
+  {   3, "asphalt-rutting" },
+  {   4, "asphalt-ravelling" },
+  {   5, "asphalt-corrugation" },
+  {   6, "asphalt-edgeBreaks" },
+  {   7, "asphalt-depression" },
+  {   8, "asphalt-patching" },
+  {   9, "asphalt-polishing" },
+  {  10, "asphalt-swelling" },
+  {  11, "asphalt-bleeding" },
+  {  21, "concrete-faulting" },
+  {  22, "concrete-jointSpalling" },
+  {  23, "concrete-cracking" },
+  {  24, "concrete-polishing" },
+  {  25, "concrete-punchouts" },
+  {  26, "concrete-blowup" },
+  {  27, "concrete-patching" },
+  {  28, "concrete-delamination" },
+  { 0, NULL }
+};
+
+
+static unsigned
+dissect_its_RoadDamageClass(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
+  offset = dissect_per_constrained_integer(tvb, offset, actx, tree, hf_index,
+                                                            0U, 31U, NULL, true);
+
+  return offset;
+}
+
+
 
 static unsigned
 dissect_its_RoadSectionId(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
@@ -6087,17 +6138,17 @@ static const value_string its_SensorType_vals[] = {
   {   0, "undefined" },
   {   1, "radar" },
   {   2, "lidar" },
-  {   3, "monovideo" },
-  {   4, "stereovision" },
-  {   5, "nightvision" },
+  {   3, "monoOptical" },
+  {   4, "stereoOptical" },
+  {   5, "nightVision" },
   {   6, "ultrasonic" },
   {   7, "pmd" },
-  {   8, "inductionLoop" },
-  {   9, "sphericalCamera" },
+  {   8, "inductiveLoop" },
+  {   9, "sphericalOptical" },
   {  10, "uwb" },
   {  11, "acoustic" },
-  {  12, "localAggregation" },
-  {  13, "itsAggregation" },
+  {  12, "sensorAggregation" },
+  {  13, "its" },
   {  14, "rfid" },
   { 0, NULL }
 };
@@ -6116,17 +6167,17 @@ static int * const its_SensorTypes_bits[] = {
   &hf_its_SensorTypes_undefined,
   &hf_its_SensorTypes_radar,
   &hf_its_SensorTypes_lidar,
-  &hf_its_SensorTypes_monovideo,
-  &hf_its_SensorTypes_stereovision,
-  &hf_its_SensorTypes_nightvision,
+  &hf_its_SensorTypes_monoOptical,
+  &hf_its_SensorTypes_stereoOptical,
+  &hf_its_SensorTypes_nightVision,
   &hf_its_SensorTypes_ultrasonic,
   &hf_its_SensorTypes_pmd,
-  &hf_its_SensorTypes_inductionLoop,
-  &hf_its_SensorTypes_sphericalCamera,
+  &hf_its_SensorTypes_inductiveLoop,
+  &hf_its_SensorTypes_sphericalOptical,
   &hf_its_SensorTypes_uwb,
   &hf_its_SensorTypes_acoustic,
-  &hf_its_SensorTypes_localAggregation,
-  &hf_its_SensorTypes_itsAggregation,
+  &hf_its_SensorTypes_sensorAggregation,
+  &hf_its_SensorTypes_its,
   &hf_its_SensorTypes_rfid,
   NULL
 };
@@ -6719,8 +6770,8 @@ dissect_its_VehicleBreakdownSubCauseCode(tvbuff_t *tvb _U_, uint32_t offset _U_,
 
 
 static const value_string its_VehicleHeight_vals[] = {
-  { 126, "outOfRange" },
-  { 127, "unavailable" },
+  { 127, "outOfRange" },
+  { 128, "unavailable" },
   { 0, NULL }
 };
 
@@ -8938,7 +8989,7 @@ dissect_its_ItsPduHeader(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *act
 
 
 static const per_sequence_t its_ProviderId_sequence[] = {
-  { &hf_its_countryCode     , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_anads_CountryCode },
+  { &hf_its_countryCode     , ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_CountryCode },
   { &hf_its_providerIdentifier, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_its_IssuerIdentifier },
   { NULL, 0, 0, NULL }
 };
@@ -9234,6 +9285,7 @@ static const value_string its_ObjectClass_vals[] = {
   {   1, "vruSubClass" },
   {   2, "groupSubClass" },
   {   3, "otherSubClass" },
+  {   4, "roadDamageSubClass" },
   { 0, NULL }
 };
 
@@ -9242,6 +9294,7 @@ static const per_choice_t its_ObjectClass_choice[] = {
   {   1, &hf_its_vruSubClass     , ASN1_EXTENSION_ROOT    , dissect_its_VruProfileAndSubprofile },
   {   2, &hf_its_groupSubClass   , ASN1_EXTENSION_ROOT    , dissect_its_VruClusterInformation },
   {   3, &hf_its_otherSubClass   , ASN1_EXTENSION_ROOT    , dissect_its_OtherSubClass },
+  {   4, &hf_its_roadDamageSubClass, ASN1_NOT_EXTENSION_ROOT, dissect_its_RoadDamageClass },
   { 0, NULL, 0, NULL }
 };
 
@@ -9403,7 +9456,7 @@ static const value_string its_ParkingSpaceStatus_vals[] = {
   {   5, "occupiedUntil" },
   {   6, "reservedUntil" },
   {   7, "accessBlocked" },
-  {   8, "retrictedUsage" },
+  {   8, "restrictedUsage" },
   { 0, NULL }
 };
 
@@ -9416,7 +9469,7 @@ static const per_choice_t its_ParkingSpaceStatus_choice[] = {
   {   5, &hf_its_occupiedUntil   , ASN1_EXTENSION_ROOT    , dissect_its_TimestampIts },
   {   6, &hf_its_reservedUntil   , ASN1_EXTENSION_ROOT    , dissect_its_TimestampIts },
   {   7, &hf_its_accessBlocked   , ASN1_EXTENSION_ROOT    , dissect_its_NULL },
-  {   8, &hf_its_retrictedUsage  , ASN1_EXTENSION_ROOT    , dissect_its_NULL },
+  {   8, &hf_its_restrictedUsage , ASN1_EXTENSION_ROOT    , dissect_its_NULL },
   { 0, NULL, 0, NULL }
 };
 
@@ -11945,19 +11998,10 @@ dissect_itsv1_ProtectedCommunicationZonesRSU(tvbuff_t *tvb _U_, uint32_t offset 
 }
 
 
-
-static unsigned
-dissect_itsv1_CenDsrcTollingZoneID(tvbuff_t *tvb _U_, uint32_t offset _U_, asn1_ctx_t *actx _U_, proto_tree *tree _U_, int hf_index _U_) {
-  offset = dissect_itsv1_ProtectedZoneID(tvb, offset, actx, tree, hf_index);
-
-  return offset;
-}
-
-
 static const per_sequence_t itsv1_CenDsrcTollingZone_sequence[] = {
   { &hf_itsv1_protectedZoneLatitude, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_itsv1_Latitude },
   { &hf_itsv1_protectedZoneLongitude, ASN1_NO_EXTENSIONS     , ASN1_NOT_OPTIONAL, dissect_itsv1_Longitude },
-  { &hf_itsv1_cenDsrcTollingZoneID, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_itsv1_CenDsrcTollingZoneID },
+  { &hf_itsv1_cenDsrcTollingZoneID, ASN1_NO_EXTENSIONS     , ASN1_OPTIONAL    , dissect_itsv1_ProtectedZoneID },
   { NULL, 0, 0, NULL }
 };
 
@@ -28681,6 +28725,10 @@ void proto_register_its(void)
       { "otherSubClass", "its.otherSubClass",
         FT_UINT32, BASE_DEC, VALS(its_OtherSubClass_vals), 0,
         NULL, HFILL }},
+    { &hf_its_roadDamageSubClass,
+      { "roadDamageSubClass", "its.roadDamageSubClass",
+        FT_UINT32, BASE_DEC, VALS(its_RoadDamageClass_vals), 0,
+        "RoadDamageClass", HFILL }},
     { &hf_its_ObjectClassDescription_item,
       { "ObjectClassWithConfidence", "its.ObjectClassWithConfidence_element",
         FT_NONE, BASE_NONE, NULL, 0,
@@ -28781,8 +28829,8 @@ void proto_register_its(void)
       { "accessBlocked", "its.accessBlocked_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
-    { &hf_its_retrictedUsage,
-      { "retrictedUsage", "its.retrictedUsage_element",
+    { &hf_its_restrictedUsage,
+      { "restrictedUsage", "its.restrictedUsage_element",
         FT_NONE, BASE_NONE, NULL, 0,
         NULL, HFILL }},
     { &hf_its_Path_item,
@@ -29597,16 +29645,16 @@ void proto_register_its(void)
       { "sirenActivated", "its.LightBarSirenInUse.sirenActivated",
         FT_BOOLEAN, 8, NULL, 0x40,
         NULL, HFILL }},
-    { &hf_its_MatrixIncludedComponents_xPosition,
-      { "xPosition", "its.MatrixIncludedComponents.xPosition",
+    { &hf_its_MatrixIncludedComponents_xCoordinate,
+      { "xCoordinate", "its.MatrixIncludedComponents.xCoordinate",
         FT_BOOLEAN, 8, NULL, 0x80,
         NULL, HFILL }},
-    { &hf_its_MatrixIncludedComponents_yPosition,
-      { "yPosition", "its.MatrixIncludedComponents.yPosition",
+    { &hf_its_MatrixIncludedComponents_yCoordinate,
+      { "yCoordinate", "its.MatrixIncludedComponents.yCoordinate",
         FT_BOOLEAN, 8, NULL, 0x40,
         NULL, HFILL }},
-    { &hf_its_MatrixIncludedComponents_zPosition,
-      { "zPosition", "its.MatrixIncludedComponents.zPosition",
+    { &hf_its_MatrixIncludedComponents_zCoordinate,
+      { "zCoordinate", "its.MatrixIncludedComponents.zCoordinate",
         FT_BOOLEAN, 8, NULL, 0x20,
         NULL, HFILL }},
     { &hf_its_MatrixIncludedComponents_xVelocityOrVelocityMagnitude,
@@ -29617,8 +29665,8 @@ void proto_register_its(void)
       { "yVelocityOrVelocityDirection", "its.MatrixIncludedComponents.yVelocityOrVelocityDirection",
         FT_BOOLEAN, 8, NULL, 0x08,
         NULL, HFILL }},
-    { &hf_its_MatrixIncludedComponents_zSpeed,
-      { "zSpeed", "its.MatrixIncludedComponents.zSpeed",
+    { &hf_its_MatrixIncludedComponents_zVelocity,
+      { "zVelocity", "its.MatrixIncludedComponents.zVelocity",
         FT_BOOLEAN, 8, NULL, 0x04,
         NULL, HFILL }},
     { &hf_its_MatrixIncludedComponents_xAccelOrAccelMagnitude,
@@ -29741,16 +29789,16 @@ void proto_register_its(void)
       { "lidar", "its.SensorTypes.lidar",
         FT_BOOLEAN, 8, NULL, 0x20,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_monovideo,
-      { "monovideo", "its.SensorTypes.monovideo",
+    { &hf_its_SensorTypes_monoOptical,
+      { "monoOptical", "its.SensorTypes.monoOptical",
         FT_BOOLEAN, 8, NULL, 0x10,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_stereovision,
-      { "stereovision", "its.SensorTypes.stereovision",
+    { &hf_its_SensorTypes_stereoOptical,
+      { "stereoOptical", "its.SensorTypes.stereoOptical",
         FT_BOOLEAN, 8, NULL, 0x08,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_nightvision,
-      { "nightvision", "its.SensorTypes.nightvision",
+    { &hf_its_SensorTypes_nightVision,
+      { "nightVision", "its.SensorTypes.nightVision",
         FT_BOOLEAN, 8, NULL, 0x04,
         NULL, HFILL }},
     { &hf_its_SensorTypes_ultrasonic,
@@ -29761,12 +29809,12 @@ void proto_register_its(void)
       { "pmd", "its.SensorTypes.pmd",
         FT_BOOLEAN, 8, NULL, 0x01,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_inductionLoop,
-      { "inductionLoop", "its.SensorTypes.inductionLoop",
+    { &hf_its_SensorTypes_inductiveLoop,
+      { "inductiveLoop", "its.SensorTypes.inductiveLoop",
         FT_BOOLEAN, 8, NULL, 0x80,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_sphericalCamera,
-      { "sphericalCamera", "its.SensorTypes.sphericalCamera",
+    { &hf_its_SensorTypes_sphericalOptical,
+      { "sphericalOptical", "its.SensorTypes.sphericalOptical",
         FT_BOOLEAN, 8, NULL, 0x40,
         NULL, HFILL }},
     { &hf_its_SensorTypes_uwb,
@@ -29777,12 +29825,12 @@ void proto_register_its(void)
       { "acoustic", "its.SensorTypes.acoustic",
         FT_BOOLEAN, 8, NULL, 0x10,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_localAggregation,
-      { "localAggregation", "its.SensorTypes.localAggregation",
+    { &hf_its_SensorTypes_sensorAggregation,
+      { "sensorAggregation", "its.SensorTypes.sensorAggregation",
         FT_BOOLEAN, 8, NULL, 0x08,
         NULL, HFILL }},
-    { &hf_its_SensorTypes_itsAggregation,
-      { "itsAggregation", "its.SensorTypes.itsAggregation",
+    { &hf_its_SensorTypes_its,
+      { "its", "its.SensorTypes.its",
         FT_BOOLEAN, 8, NULL, 0x04,
         NULL, HFILL }},
     { &hf_its_SensorTypes_rfid,
@@ -30135,7 +30183,7 @@ void proto_register_its(void)
     { &hf_itsv1_cenDsrcTollingZoneID,
       { "cenDsrcTollingZoneID", "itsv1.cenDsrcTollingZoneID",
         FT_UINT32, BASE_DEC, NULL, 0,
-        NULL, HFILL }},
+        "ProtectedZoneID", HFILL }},
     { &hf_itsv1_AccelerationControl_brakePedalEngaged,
       { "brakePedalEngaged", "itsv1.AccelerationControl.brakePedalEngaged",
         FT_BOOLEAN, 8, NULL, 0x80,

@@ -457,10 +457,10 @@ itu-t (0) identified-organization (4) etsi (0) itsDomain (5) wg1 (1) ts (102894)
     CenDsrcTollingZone ::= SEQUENCE {
      protectedZoneLatitude Latitude,
      protectedZoneLongitude Longitude,
-     cenDsrcTollingZoneID CenDsrcTollingZoneID OPTIONAL
+     cenDsrcTollingZoneID ProtectedZoneID OPTIONAL
     }
     ProtectedZoneRadius ::= INTEGER {oneMeter(1)} (1..255,...)
     ProtectedZoneID ::= INTEGER (0.. 134217727)
-    CenDsrcTollingZoneID ::= ProtectedZoneID
+    --CenDsrcTollingZoneID ::= ProtectedZoneID
 
 END
