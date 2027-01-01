@@ -4807,8 +4807,10 @@ tls_check_mac(SslDecoder*decoder, int ct, int ver, uint8_t* data,
 
     if (ssl_hmac_init(&hm,md) != 0)
         return -1;
-    if (ssl_hmac_setkey(&hm,decoder->mac_key.data,decoder->mac_key.data_len) != 0)
+    if (ssl_hmac_setkey(&hm,decoder->mac_key.data,decoder->mac_key.data_len) != 0) {
+        ssl_hmac_cleanup(&hm);
         return -1;
+    }
 
     /* hash sequence number */
     phtonu64(buf, decoder->seq);
@@ -4925,8 +4927,10 @@ dtls_check_mac(SslDecryptSession *ssl, SslDecoder*decoder, int ct, uint8_t* data
 
     if (ssl_hmac_init(&hm,md) != 0)
         return -1;
-    if (ssl_hmac_setkey(&hm,decoder->mac_key.data,decoder->mac_key.data_len) != 0)
+    if (ssl_hmac_setkey(&hm,decoder->mac_key.data,decoder->mac_key.data_len) != 0) {
+        ssl_hmac_cleanup(&hm);
         return -1;
+    }
 
     ssl_debug_printf("dtls_check_mac seq: %" PRIu64 " epoch: %d\n",decoder->seq,decoder->epoch);
 

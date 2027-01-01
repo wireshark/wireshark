@@ -2396,8 +2396,10 @@ wtap_dump_fdopen(int fd, int file_type_subtype, ws_compression_type compression_
 	/* Allocate and initialize a data structure for the output stream. */
 	wdh = wtap_dump_init_dumper(file_type_subtype, compression_type, params,
 	    err);
-	if (wdh == NULL)
+	if (wdh == NULL) {
+		ws_close(fd);
 		return NULL;
+	}
 
 	/* In case "fopen()" fails but doesn't set "errno", set "errno"
 	   to a generic "the open failed" error. */
@@ -2405,6 +2407,7 @@ wtap_dump_fdopen(int fd, int file_type_subtype, ws_compression_type compression_
 	fh = wtap_dump_file_fdopen(wdh, fd);
 	if (fh == NULL) {
 		*err = errno;
+		ws_close(fd);
 		g_free(wdh);
 		return NULL;	/* can't create standard I/O stream */
 	}
@@ -2454,13 +2457,9 @@ wtap_dump_open_stdout(int file_type_subtype, ws_compression_type compression_typ
 	}
 #endif
 
+	/* This closes the new FD if it fails. */
 	wdh = wtap_dump_fdopen(new_fd, file_type_subtype, compression_type,
 	    params, err, err_info);
-	if (wdh == NULL) {
-		/* Failed; close the new FD */
-		ws_close(new_fd);
-		return NULL;
-	}
 	return wdh;
 }
 

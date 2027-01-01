@@ -169,8 +169,11 @@ exp_pdu_open(exp_pdu_t *exp_pdu_tap_data, char *pathname,
         exp_pdu_tap_data->wdh = wtap_dump_fdopen(fd, file_type_subtype,
                 WS_FILE_UNCOMPRESSED, &params, err, err_info);
     }
-    if (exp_pdu_tap_data->wdh == NULL)
+    if (exp_pdu_tap_data->wdh == NULL) {
+        wtap_block_array_free(exp_pdu_tap_data->shb_hdrs);
+        wtap_free_idb_info(exp_pdu_tap_data->idb_inf);
         return false;
+    }
 
     exp_pdu_tap_data->pathname = pathname;
     exp_pdu_tap_data->framenum = 0; /* No frames written yet */

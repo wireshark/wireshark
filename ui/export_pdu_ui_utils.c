@@ -56,6 +56,8 @@ do_export_pdu(const char *filter, const char *temp_dir, const char *tap_name)
         report_failure("Temporary file could not be created: %s", err_tempfile->message);
         g_error_free(err_tempfile);
         g_free(capfile_name);
+        /* The listener points to exp_pdu_tap_data, which is on our stack. */
+        remove_tap_listener(&exp_pdu_tap_data);
         return;
     }
 
@@ -70,6 +72,7 @@ do_export_pdu(const char *filter, const char *temp_dir, const char *tap_name)
         report_cfile_dump_open_failure(capfile_name ? capfile_name : "temporary file",
                                        err, err_info, file_type_subtype);
         g_free(capfile_name);
+        remove_tap_listener(&exp_pdu_tap_data);
         return;
     }
 

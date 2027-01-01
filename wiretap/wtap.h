@@ -2980,6 +2980,9 @@ wtap_dumper* wtap_dump_open_tempfile(const char *tmpdir, char **filenamep,
 /**
  * @brief Creates a dumper for an existing file descriptor.
  *
+ * The dumper takes ownership of the descriptor. It is closed when the dumper
+ * is closed, or before returning if the dumper can't be created.
+ *
  * @param fd The file descriptor for which the dumper should be created.
  * @param file_type_subtype The WTAP_FILE_TYPE_SUBTYPE_XXX file type.
  * @param compression_type Type of compression to use when writing, if any

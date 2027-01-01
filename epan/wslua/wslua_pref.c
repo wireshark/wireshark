@@ -48,22 +48,27 @@ typedef struct {
 static bool uat_update_cb(void *r, char **err)
 {
     uat_container_t *record = (uat_container_t *)r;
-    lua_State *L = luaL_newstate();
-    luaL_openlibs(L);
+    char *conf_dir = get_persconffile_path("", false, lua_app_env_var_prefix);
     char *full_path = g_strjoin(G_DIR_SEPARATOR_S,
-        get_persconffile_path("", false, lua_app_env_var_prefix),
-        "plugins", "preferences_uat_callbacks.lua", NULL);
+        conf_dir, "plugins", "preferences_uat_callbacks.lua", NULL);
+    g_free(conf_dir);
     /* if checker file not exist we will accept all walues! */
     if (!file_exists(full_path)) {
+        g_free(full_path);
         return true;
     }
     /* search checker function from file */
-    if (luaL_dofile(L, full_path) != LUA_OK) {
+    lua_State *L = luaL_newstate();
+    luaL_openlibs(L);
+    int status = luaL_dofile(L, full_path);
+    g_free(full_path);
+    if (status != LUA_OK) {
         lua_close(L);
         return false;
     }
     lua_getglobal(L, "uat_update_cb");
     if (!lua_isfunction(L, -1)) {
+        lua_close(L);
         return false;
     }
     /* prepare values for checker function */
@@ -84,6 +89,7 @@ static bool uat_update_cb(void *r, char **err)
     }
     /* 1th parameter the received result as boolean */
     if (!lua_isboolean(L, -2)) {
+        lua_close(L);
         return false;
     }
     bool bool_result = lua_toboolean(L, -2);

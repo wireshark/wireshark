@@ -737,7 +737,9 @@ WSLUA_CONSTRUCTOR ProtoField_new(lua_State* L) {
             base_unit_string = true;
             base &= ~BASE_UNIT_STRING;
         }
-        if (nargs >= WSLUA_OPTARG_ProtoField_new_VALUESTRING) {
+        /* Don't allocate if we're going to reject the base or mask below,
+         * as raising a Lua error doesn't return here. */
+        if (nargs >= WSLUA_OPTARG_ProtoField_new_VALUESTRING && base == BASE_NONE && !mask) {
             uns = unit_name_string_from_table(L,WSLUA_OPTARG_ProtoField_new_VALUESTRING);
         }
         /* FALLTHRU */

@@ -111,7 +111,6 @@ generate_key_or_iv(packet_info *pinfo, unsigned int id, tvbuff_t *salt_tvb, unsi
   int rc;
   unsigned int i, j;
   gcry_md_hd_t md;
-  gcry_mpi_t num_b1 = NULL;
   size_t pwlen;
   uint8_t hash[20], buf_b[64], buf_i[128], *p;
   uint8_t *salt_p;
@@ -177,7 +176,6 @@ generate_key_or_iv(packet_info *pinfo, unsigned int id, tvbuff_t *salt_tvb, unsi
         keybuf[cur_keylen++] = hash[i];
 
       if (cur_keylen == req_keylen) {
-        gcry_mpi_release (num_b1);
         return true;		/* ready */
       }
 
@@ -187,6 +185,7 @@ generate_key_or_iv(packet_info *pinfo, unsigned int id, tvbuff_t *salt_tvb, unsi
 
       n = 64;
 
+      gcry_mpi_t num_b1;
       rc = gcry_mpi_scan (&num_b1, GCRYMPI_FMT_USG, buf_b, n, &n);
 
       if (rc != 0) {
@@ -202,6 +201,7 @@ generate_key_or_iv(packet_info *pinfo, unsigned int id, tvbuff_t *salt_tvb, unsi
         rc = gcry_mpi_scan (&num_ij, GCRYMPI_FMT_USG, buf_i + i, n, &n);
 
         if (rc != 0) {
+          gcry_mpi_release (num_b1);
           return false;
         }
 
@@ -211,12 +211,13 @@ generate_key_or_iv(packet_info *pinfo, unsigned int id, tvbuff_t *salt_tvb, unsi
         n = 64;
 
         rc = gcry_mpi_print (GCRYMPI_FMT_USG, buf_i + i, n, &n, num_ij);
+        gcry_mpi_release (num_ij);
         if (rc != 0) {
+          gcry_mpi_release (num_b1);
           return false;
         }
-
-        gcry_mpi_release (num_ij);
       }
+      gcry_mpi_release (num_b1);
   }
 }
 
