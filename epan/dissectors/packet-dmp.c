@@ -507,7 +507,7 @@ static struct dmp_data {
   int      prec;
   int      body_format;
   int      notif_type;
-  int32_t  subm_time;
+  time_t   subm_time;
   uint8_t  msg_id_type;
   uint8_t  mts_id_length;
   proto_item *mts_id_item;
@@ -1237,9 +1237,9 @@ static int32_t dmp_dec_dtg (uint32_t dtg)
  * 0x7E38     = Pn+1 - 15min  (minimum point for S3)
  * 0x7FF8     = Pn+1          (length of P (period))
  */
-static int32_t dmp_dec_subm_time (uint16_t delta1, int32_t start_time)
+static time_t dmp_dec_subm_time (uint16_t delta1, time_t start_time)
 {
-  int32_t subm_time = start_time;
+  time_t subm_time = start_time;
   uint16_t delta2;
 
   delta2 = (uint16_t) ((subm_time / 2) % 0x7FF8);
@@ -2963,7 +2963,7 @@ static int dissect_dmp_envelope (tvbuff_t *tvb, packet_info *pinfo,
   /* Submission Time */
   subm_time = tvb_get_ntohs (tvb, offset);
   dmp.subm_time = dmp_dec_subm_time ((uint16_t)(subm_time & 0x7FFF),
-                                     (int32_t) pinfo->abs_ts.secs);
+                                     pinfo->abs_ts.secs);
   tf = proto_tree_add_uint_format (envelope_tree, hf_envelope_subm_time, tvb,
                                    offset, 2, subm_time,
                                    "Submission time: %s",
