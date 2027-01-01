@@ -356,7 +356,13 @@ wdd_date ::= WDD_DATE wdd_decnum(MONTH) wdd_decnum(MDAY) wdd_decnum(YEAR) WDD_TI
     wddt.tm_year = (YEAR > 1970) ? YEAR - 1900 : 70;
     wddt.tm_isdst = -1;
 
-    parser_state->timestamp = (uint32_t) mktime(&wddt);
+    parser_state->timestamp = mktime(&wddt);
+    if (parser_state->timestamp == -1) {
+        /* WTAP_ERR_UNSUPPORTED, unlike a parse error, fails the open. */
+        parser_state->err = WTAP_ERR_UNSUPPORTED;
+        parser_state->err_info = ws_strdup_printf("ascend: date %02u/%02u/%u can't be represented",
+                                                  MONTH, MDAY, YEAR);
+    }
     parser_state->saw_timestamp = true;
 
     (void) g_strlcpy(parser_state->pseudo_header->call_num, CN_T.str_val, ASCEND_MAX_STR_LEN);
