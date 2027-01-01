@@ -775,14 +775,21 @@ static char *adb_send_and_receive(socket_handle_t sock, const char *adb_service,
 
 
 static char *adb_send_and_read(socket_handle_t sock, const char *adb_service, char *buffer,
-        int buffer_length, ssize_t *data_length) {
-    ssize_t   used_buffer_length;
+        size_t buffer_length, ssize_t *data_length) {
+    size_t    used_buffer_length;
+    size_t    bytes_to_read;
     ssize_t   result;
     char      status[4];
     size_t    adb_service_length;
 
     if (data_length)
         *data_length = 0;
+
+    /* 4 bytes of status and the terminating NUL */
+    if (buffer_length < 5) {
+        ws_warning("Buffer for response too short while sending <%s> to ADB daemon", adb_service);
+        return NULL;
+    }
 
     adb_service_length = strlen(adb_service);
     snprintf(buffer, buffer_length, ADB_HEX4_FORMAT, adb_service_length);
@@ -804,7 +811,10 @@ static char *adb_send_and_read(socket_handle_t sock, const char *adb_service, ch
     /* Leave room for the terminating NUL our callers add to the response */
     used_buffer_length = 0;
     while (used_buffer_length < 4) {
-        result = recv(sock, buffer + used_buffer_length,  (int)(buffer_length - 1 - used_buffer_length), 0);
+        bytes_to_read = buffer_length - 1 - used_buffer_length;
+        if (bytes_to_read > INT_MAX)
+            bytes_to_read = INT_MAX;
+        result = recv(sock, buffer + used_buffer_length,  (int)bytes_to_read, 0);
 
         if (result <= 0) {
             ws_warning("Broken socket connection while fetching reply status for <%s>", adb_service);
@@ -818,7 +828,10 @@ static char *adb_send_and_read(socket_handle_t sock, const char *adb_service, ch
     memcpy(status, buffer, 4);
 
     while (result > 0) {
-        result= recv(sock, buffer + used_buffer_length,  (int)(buffer_length - 1 - used_buffer_length), 0);
+        bytes_to_read = buffer_length - 1 - used_buffer_length;
+        if (bytes_to_read > INT_MAX)
+            bytes_to_read = INT_MAX;
+        result = recv(sock, buffer + used_buffer_length,  (int)bytes_to_read, 0);
 
         if (result < 0) {
             ws_warning("Broken socket connection while reading reply for <%s>", adb_service);
@@ -833,7 +846,7 @@ static char *adb_send_and_read(socket_handle_t sock, const char *adb_service, ch
 
     buffer[used_buffer_length] = '\0';
     if (data_length)
-        *data_length = used_buffer_length - 4;
+        *data_length = (ssize_t)(used_buffer_length - 4);
 
     if (memcmp(status, "OKAY", 4)) {
         ws_warning("Error while receiving by ADB for <%s>", adb_service);
