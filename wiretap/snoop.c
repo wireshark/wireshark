@@ -908,11 +908,17 @@ static bool snoop_dump(wtap_dumper *wdh, const wtap_rec *rec,
 		return false;
 	}
 
+	/* The time stamp seconds field is an unsigned 32-bit value. */
+	if (rec->ts.secs < 0 || rec->ts.secs > WTAP_NSTIME_32BIT_SECS_MAX) {
+		*err = WTAP_ERR_TIME_STAMP_NOT_SUPPORTED;
+		return false;
+	}
+
 	rec_hdr.orig_len = g_htonl(rec->rec_header.packet_header.len + atm_hdrsize);
 	rec_hdr.incl_len = g_htonl(rec->rec_header.packet_header.caplen + atm_hdrsize);
 	rec_hdr.rec_len = g_htonl(reclen);
 	rec_hdr.cum_drops = 0;
-	rec_hdr.ts_sec = g_htonl(rec->ts.secs);
+	rec_hdr.ts_sec = g_htonl((uint32_t)rec->ts.secs);
 	rec_hdr.ts_usec = g_htonl(rec->ts.nsecs / 1000);
 	if (!wtap_dump_file_write(wdh, &rec_hdr, sizeof rec_hdr, err))
 		return false;
