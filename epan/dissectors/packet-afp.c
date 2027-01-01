@@ -372,6 +372,7 @@ static expert_field ei_afp_too_many_acl_entries;
 static expert_field ei_afp_ip_port_reused;
 static expert_field ei_afp_toc_offset;
 static expert_field ei_afp_toc_index;
+static expert_field ei_afp_session_token_len;
 
 
 static int afp_tap;
@@ -3608,10 +3609,27 @@ dissect_reply_afp_map_name(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tr
 	return offset;
 }
 
+/* -------------------------- */
+static int
+add_session_token(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, proto_item *len_item,
+		int offset, uint32_t token_len)
+{
+	if (token_len > tvb_reported_length_remaining(tvb, offset)) {
+		expert_add_info(pinfo, len_item, &ei_afp_session_token_len);
+		return offset;
+	}
+
+	proto_tree_add_item(tree, hf_afp_session_token,
+			tvb, offset, (int)token_len, ENC_NA);
+
+	return offset + (int)token_len;
+}
+
 /* ************************** */
 static int
-dissect_query_afp_disconnect_old_session(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset)
+dissect_query_afp_disconnect_old_session(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
 {
+	proto_item	*len_item;
 	uint32_t token_len;
 
 	PAD(1);
@@ -3619,24 +3637,18 @@ dissect_query_afp_disconnect_old_session(tvbuff_t *tvb, packet_info *pinfo _U_, 
 	proto_tree_add_item(tree, hf_afp_session_token_type, tvb, offset, 2, ENC_BIG_ENDIAN);
 	offset += 2;
 
-	proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
+	len_item = proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
 			tvb, offset, 4, ENC_BIG_ENDIAN, &token_len);
 	offset += 4;
 
-	if ((uint32_t)offset + token_len > INT_MAX)
-		return offset;
-
-	proto_tree_add_item(tree, hf_afp_session_token,
-			tvb, offset, (int)token_len, ENC_NA);
-	offset += (int)token_len;
-
-	return offset;
+	return add_session_token(tvb, pinfo, tree, len_item, offset, token_len);
 }
 
 /* ************************** */
 static int
-dissect_query_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset)
+dissect_query_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
 {
+	proto_item	*len_item;
 	uint16_t	token;
 	uint32_t	token_len;
 
@@ -3647,7 +3659,7 @@ dissect_query_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo _U_, proto
 	if (token == kLoginWithoutID || token == kGetKerberosSessionKey) /* 0 || 8 */
 		return offset;
 
-	proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
+	len_item = proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
 			tvb, offset, 4, ENC_BIG_ENDIAN, &token_len);
 	offset += 4;
 
@@ -3657,20 +3669,14 @@ dissect_query_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo _U_, proto
 		offset += 4;
 	}
 
-	if ((uint32_t)offset + token_len > INT_MAX)
-		return offset;
-
-	proto_tree_add_item(tree, hf_afp_session_token,
-			tvb, offset, (int)token_len, ENC_NA);
-	offset += (int)token_len;
-
-	return offset;
+	return add_session_token(tvb, pinfo, tree, len_item, offset, token_len);
 }
 
 /* -------------------------- */
 static int
-dissect_reply_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo _U_, proto_tree *tree, int offset)
+dissect_reply_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo, proto_tree *tree, int offset)
 {
+	proto_item	*len_item;
 	int size;
 	uint32_t token_len;
 
@@ -3682,18 +3688,11 @@ dissect_reply_afp_get_session_token(tvbuff_t *tvb, packet_info *pinfo _U_, proto
 		offset += 2;
 	}
 	*/
-	proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
+	len_item = proto_tree_add_item_ret_uint(tree, hf_afp_session_token_len,
 			tvb, offset, size, ENC_BIG_ENDIAN, &token_len);
 	offset += size;
 
-	if ((uint32_t)offset + token_len > INT_MAX)
-		return offset;
-
-	proto_tree_add_item(tree, hf_afp_session_token,
-			tvb, offset, (int)token_len, ENC_NA);
-	offset += (int)token_len;
-
-	return offset;
+	return add_session_token(tvb, pinfo, tree, len_item, offset, token_len);
 }
 
 /* ************************** */
@@ -7295,6 +7294,7 @@ proto_register_afp(void)
 		{ &ei_afp_ip_port_reused, { "afp.ip_port_reused", PI_SEQUENCE, PI_WARN, "IP port reused, you need to split the capture file", EXPFILL }},
 		{ &ei_afp_toc_offset, { "afp.toc_offset.bogus", PI_PROTOCOL, PI_WARN, "ToC offset bogus", EXPFILL }},
 		{ &ei_afp_toc_index, { "afp.toc_index.bogus", PI_PROTOCOL, PI_WARN, "ToC index out of range", EXPFILL }},
+		{ &ei_afp_session_token_len, { "afp.session_token_len.invalid", PI_MALFORMED, PI_ERROR, "Session token length exceeds the remaining data", EXPFILL }},
 	};
 	expert_module_t* expert_afp;
 
