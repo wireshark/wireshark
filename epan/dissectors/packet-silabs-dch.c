@@ -513,6 +513,13 @@ static int dissect_silabs_efr32(tvbuff_t *tvb, packet_info *pinfo, proto_tree *t
   const ProtocolInfo *protocol;
   const Efr32AppendedInfo *appended_info;
 
+  // The appended info ends with the status and appended info cfg bytes
+  if (tvb_reported_length_remaining(tvb, offset) < 2)
+  {
+    proto_tree_add_expert_format_remaining(efr32_tree, pinfo, &ei_silabs_dch_invalid_appendedinfolen, tvb, offset, "Invalid Appended Info Length");
+    return offset;
+  }
+
   // decode radio appended info details
   last_index = offset + tvb_reported_length_remaining(tvb, offset) - 1;
   appended_info_cfg = tvb_get_uint8(tvb, last_index);

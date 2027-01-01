@@ -2443,9 +2443,12 @@ void
 nvme_add_data_tr_pkt(struct nvme_q_ctx *q_ctx,
                        struct nvme_cmd_ctx *cmd_ctx, uint32_t rkey, uint32_t frame_num)
 {
-    wmem_tree_key_t cmd_key[3];
+    wmem_tree_key_t cmd_key[] = {
+        { 1, &rkey },
+        { 1, &frame_num },
+        { 0, NULL }
+    };
 
-    nvme_build_done_frame_key(cmd_key, &rkey, &frame_num);
     wmem_tree_insert32_array(q_ctx->data_responses, cmd_key, (void*)cmd_ctx);
 }
 
@@ -2453,9 +2456,12 @@ struct nvme_cmd_ctx*
 nvme_lookup_data_tr_pkt(struct nvme_q_ctx *q_ctx,
                           uint32_t rkey, uint32_t frame_num)
 {
-    wmem_tree_key_t cmd_key[3];
+    wmem_tree_key_t cmd_key[] = {
+        { 1, &rkey },
+        { 1, &frame_num },
+        { 0, NULL }
+    };
 
-    nvme_build_done_frame_key(cmd_key, &rkey, &frame_num);
     return (struct nvme_cmd_ctx*)wmem_tree_lookup32_array(q_ctx->data_responses, cmd_key);
 }
 
