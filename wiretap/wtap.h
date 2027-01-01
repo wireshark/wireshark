@@ -2639,7 +2639,8 @@ WS_DLL_PUBLIC
 int wtap_name_to_encap(const char *short_name);
 
 /**
- * @brief check whether an encapsulation type has a pseudo-header.
+ * @brief check whether an encapsulation type uses a pseudo-header
+ *        when writing packets.
  *
  * Returns true if it does, false if it doesn't.
  *
@@ -2648,7 +2649,7 @@ int wtap_name_to_encap(const char *short_name);
  *         if it doesn't
  */
 WS_DLL_PUBLIC
-bool wtap_encap_has_pseudo_header(int encap);
+bool wtap_encap_uses_pseudo_header_when_writing(int encap);
 
 WS_DLL_PUBLIC
 const char* wtap_tsprec_string(int tsprec);

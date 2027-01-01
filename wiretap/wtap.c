@@ -1413,17 +1413,20 @@ wtap_name_to_encap(const char *name)
 	return -1;	/* no such encapsulation type */
 }
 
-/* INdicate whether an encapsulation type has a pseudo-header. */
+/* Indicate whether this uses a pseudo-header when writing packets. */
 bool
-wtap_encap_has_pseudo_header(int encap)
+wtap_encap_uses_pseudo_header_when_writing(int encap)
 {
 	/*
 	 * XXX - this shouldn't be encoded here, but this is part of a
 	 * quick fix for issue #21906.
+	 *
+	 * In addition, some of these may only provide the pseudo-header
+	 * as information for the dissector, and don't use it when
+	 * writing packets with that encapsulation type.
 	 */
 	switch (encap) {
 
-	case WTAP_ENCAP_ETHERNET:
 	case WTAP_ENCAP_LAPB:
 	case WTAP_ENCAP_FRELAY_WITH_PHDR:
 	case WTAP_ENCAP_WFLEET_HDLC:
