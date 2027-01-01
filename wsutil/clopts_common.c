@@ -100,7 +100,7 @@ get_uint32(const char *string, const char *name, uint32_t* number)
             cmdarg_err("The specified %s \"%s\" isn't a decimal number", name, string);
             return false;
         }
-        cmdarg_err("The specified %s \"%s\" is too large (greater than %d)",
+        cmdarg_err("The specified %s \"%s\" is too large (greater than %u)",
                 name, string, *number);
         return false;
     }
